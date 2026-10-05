@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 
-import { withRateLimit } from "@/lib/guards";
+import { unauthorized, withRateLimit } from "@/lib/guards";
 import { getClientIp, rateLimitKey } from "@/lib/rate-limit";
 import { badRequest, notFound, tooManyRequests } from "@/lib/problem";
+import { readSession } from "@/lib/supabase/server";
 import { revealContact } from "@/services/listing-lifecycle";
 import { listingIdSchema } from "@/validations/listing";
 
@@ -54,6 +55,15 @@ export async function POST(request: Request, context: RouteContext) {
       "Pediste demasiados contactos en poco tiempo. Probá en un rato.",
       3600,
     );
+  }
+
+  // Revealing a contact needs an account, and it is checked after both limits on
+  // purpose: see `unauthorized` in src/lib/guards.ts. Before this line nothing
+  // personal has been read and no contact has been touched.
+  const session = await readSession();
+
+  if (!session) {
+    return unauthorized();
   }
 
   const result = await revealContact(listingId);

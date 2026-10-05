@@ -1,9 +1,10 @@
 import { revalidateTag } from "next/cache";
 
-import { ipIdentifier, withRateLimit } from "@/lib/guards";
+import { ipIdentifier, unauthorized, withRateLimit } from "@/lib/guards";
 import { badRequest, fieldErrors, problemResponse } from "@/lib/problem";
 import { sanitizeUploadedPhoto } from "@/lib/photo";
 import { serializeTokenCookie } from "@/lib/token-cookie";
+import { readSession } from "@/lib/supabase/server";
 import { listListings } from "@/services/listing-queries";
 import { createListing } from "@/services/listings";
 import { LISTINGS_TAG } from "@/services/listing-queries";
@@ -69,6 +70,14 @@ export async function POST(request: Request) {
     "createPost",
     ipIdentifier(request, "post"),
     async () => {
+      // Publishing needs an account. Inside the rate limited block on purpose:
+      // see `unauthorized` in src/lib/guards.ts.
+      const session = await readSession();
+
+      if (!session) {
+        return unauthorized();
+      }
+
       const body = await request.json().catch(() => null);
 
       const parsed = createListingSchema.safeParse(body);

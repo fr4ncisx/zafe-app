@@ -1,5 +1,7 @@
 import "server-only";
 
+import { problemResponse } from "@/lib/problem";
+
 import {
   enforce,
   getClientIp,
@@ -45,6 +47,26 @@ export async function withRateLimit(
   }
 
   return response;
+}
+
+/**
+ * The answer for a route that needs an account.
+ *
+ * One function so both gated routes say the same thing and cannot drift. The
+ * detail tells the visitor what to do rather than naming the mechanism: nobody
+ * needs to be told that a session cookie was missing.
+ *
+ * Called *inside* the rate limited block, not before it. The limiter is the
+ * shield against a flood and it costs one Redis round trip; the session check
+ * costs a round trip to Supabase, so it is the expensive one and it should not run
+ * for requests that were going to be refused anyway.
+ */
+export function unauthorized(): Response {
+  return problemResponse({
+    status: 401,
+    title: "Necesitás entrar a tu cuenta",
+    detail: "Iniciá sesión y volvé a intentar.",
+  });
 }
 
 /** Convenience: the ip-scoped key for a request. */
