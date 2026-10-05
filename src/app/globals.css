@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@theme {
+  /*
+    Palette. Measured contrast against fondo (#fff9f5):
+    texto 15.1:1, primary 4.6:1, primary-dark 7.0:1,
+    hoja-dark 6.9:1, hoja 3.8:1 and durazno 2.2:1 for graphics only.
+  */
+  --color-durazno: #ff7a45;
+  --color-primary: #c2410c;
+  --color-primary-dark: #9a3412;
+  --color-hoja: #2f7a3a;
+  --color-hoja-dark: #256029;
+  --color-fondo: #fff9f5;
+  --color-texto: #2b2118;
+  --color-borde: #f0e4db;
+
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  /* Brand face. Only the wordmark uses it, so a plain sans fallback is fine. */
+  --font-marca: var(--font-script), ui-rounded, cursive;
+
+  --radius-card: 1rem;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    /*
+      The bottom navigation is fixed to the viewport, so anything the browser
+      scrolls into view has to keep clear of it. Without this, focusing a
+      control or following an anchor leaves it sitting underneath the bar, where
+      a tap lands on the navigation instead of on the control.
+    */
+    scroll-padding-bottom: 7rem;
+  }
+
+  body {
+    background-color: var(--color-fondo);
+    color: var(--color-texto);
+    font-family: var(--font-sans);
+  }
+
+  /* Focus is always visible for keyboard users. */
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-durazno);
+    color: #ffffff;
+  }
+}
+
+/*
+  Map marker drawn with CSS instead of an image asset: no extra request, no
+  extra CSP entry, and it inherits the palette.
+*/
+.ojete-pin span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--color-primary);
+  border: 3px solid #ffffff;
+  box-shadow: 0 1px 4px rgb(43 33 24 / 0.4);
+}
+
+.ojete-pin--vertex span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Leaflet renders into these classes, so keep them scoped and quiet. */
+.leaflet-container {
+  z-index: 0;
+  font-family: var(--font-sans);
+}
+
+.leaflet-control-attribution {
+  font-size: 10px;
+}

@@ -1,0 +1,202 @@
+import { foldForSearch } from "@/lib/search";
+
+/**
+ * Reads what kind of thing a notice is, and which attributes it carries, out of
+ * the text the person wrote.
+ *
+ * Two rules shape this file, both from the owner:
+ *
+ * 1. No vocabulary is written down here. There is no list of things people lose
+ *    and no keyword table. The only words listed are the Spanish function words
+ *    that carry no information about the object, which is grammar rather than
+ *    content, and the vocabulary of categories is discovered at runtime.
+ * 2. Nothing is invented. A notice gets the category its text supports, and no
+ *    category at all when the text does not make one stand out.
+ *
+ * Known limitation: this is statistics over one notice, not a language model. It
+ * is good at "perdí las llaves" and poor at "cosa brown". `TAGGER=llm` is the
+ * documented upgrade, and this file is the seam where it lands.
+ */
+
+/**
+ * Words that say nothing about what was lost.
+ *
+ * Three groups: Spanish grammar, the verbs people use when they report losing
+ * or finding something, and the generic nouns they reach for when they do not
+ * want to name the object. None of them is a category, and none of them is a
+ * thing anybody loses. The vocabulary of real categories is never written here,
+ * it is discovered from what people write.
+ */
+const FUNCTION_WORDS = new Set([
+  // Grammar.
+  "aqui", "algo", "algun", "alli", "ante", "antes", "aquel", "asi", "cada",
+  "como", "con", "contra", "cual", "cuando", "debe", "deben", "del", "desde",
+  "donde", "dos", "durante", "ella", "ellos", "entre", "era", "eran", "eres",
+  "esta", "estaba", "estan", "estar", "este", "esto", "estoy", "estuv", "fue",
+  "fueron", "habia", "hace", "hacen", "hasta", "hay", "la", "las", "le",
+  "les", "lo", "los", "mas", "me", "mi", "mis", "mientras", "muy", "nada",
+  "nadie", "ni", "no", "nos", "nuestra", "nuestro", "nunca", "o", "otro",
+  "para", "pero", "poco", "por", "porque", "primera", "primero", "pude",
+  "pudo", "que", "quedo", "quien", "se", "segun", "ser", "si", "sido",
+  "siempre", "sin", "sobre", "sola", "solo", "son", "soy", "su", "sus", "tal",
+  "tambien", "tanto", "tenia", "tengo", "tiene", "tienen", "todo", "todos",
+  "tras", "tu", "tus", "un", "una", "uno", "unos", "usted", "va", "van", "ver",
+  "vez", "y", "ya",
+  // Verbs of reporting a loss or a find. Without these, "perdi" outranks the
+  // thing that was actually lost.
+  "ayuda", "ayudo", "busco", "cayo", "deje", "dejo", "devuelvo", "encontre",
+  "encontrada", "encontrado", "extravie", "extravio", "necesito", "ofreces",
+  "ofrezco", "perdia", "perdida", "perdido", "perdi", "pierde", "pierdo",
+  "quiero", "tiene", "tienes",
+  // Generic nouns and vague places. These are what people write when they do
+  // not want to name the object, and they make terrible categories.
+  "asunto", "avenida", "aviso", "avisos", "calle", "camino", "caso", "cosa",
+  "cosas", "detalle", "detalles", "dia", "domingo", "largo", "lugar", "manana",
+  "forma", "fotos", "foto", "imagen", "medida", "mensaje", "momento", "noche",
+  "parte", "publicacion", "ruta", "tarde", "tiempo", "zona", "ayer", "hoy",
+]);
+
+/** A term shorter than this is an initial or a number, not a thing. */
+const MIN_TERM_LENGTH = 4;
+
+/** Longest term kept, so one pasted paragraph cannot become a category. */
+const MAX_TERM_LENGTH = 24;
+
+/** Terms attached to a notice as tags. */
+const MAX_TAGS = 5;
+
+/** How much a mention is worth, by where it appears. */
+const TITLE_WEIGHT = 3;
+const LOCATION_WEIGHT = 2;
+const DESCRIPTION_WEIGHT = 1;
+
+/**
+ * A term has to reach this to become the category. One mention in the title is
+ * the minimum: a word buried once in a long description is not what the notice
+ * is about.
+ */
+const MIN_CATEGORY_SCORE = TITLE_WEIGHT;
+
+export type TaggerInput = {
+  title: string;
+  description: string;
+  locationLabel: string;
+};
+
+/**
+ * Folds a term to a single form so "llaves" and "llave" do not become two
+ * categories.
+ *
+ * It only removes a trailing "s", never "es", because stripping the plural of
+ * "dientes" the usual way leaves "dient". It is a heuristic and it is allowed to
+ * be wrong: the worst case is a category and a tag that almost match.
+ */
+export function normalizeTerm(term: string): string {
+  if (term.length > MIN_TERM_LENGTH && term.endsWith("s") && !term.endsWith("ss")) {
+    return term.slice(0, -1);
+  }
+
+  return term;
+}
+
+/** Splits text into terms worth scoring. Exported for the tests. */
+export function tokenize(text: string): string[] {
+  const folded = foldForSearch(text);
+
+  return folded
+    .split(/[^a-z0-9]+/)
+    .filter((term) => {
+      if (term.length < MIN_TERM_LENGTH || term.length > MAX_TERM_LENGTH) {
+        return false;
+      }
+
+      if (/^\d+$/.test(term)) {
+        return false;
+      }
+
+      return !FUNCTION_WORDS.has(term);
+    })
+    .map(normalizeTerm)
+    .filter((term) => term.length >= MIN_TERM_LENGTH);
+}
+
+/** Weighted frequency of every term in the notice, best first. */
+export function scoreTerms(input: TaggerInput): { term: string; score: number }[] {
+  const scores = new Map<string, number>();
+  /** Where the term first shows up in the title, which decides a tie. */
+  const firstSeen = new Map<string, number>();
+
+  const add = (text: string, weight: number, trackPosition: boolean) => {
+    const terms = tokenize(text);
+
+    terms.forEach((term, index) => {
+      scores.set(term, (scores.get(term) ?? 0) + weight);
+
+      if (trackPosition && !firstSeen.has(term)) {
+        firstSeen.set(term, index);
+      }
+    });
+  };
+
+  add(input.title, TITLE_WEIGHT, true);
+  add(input.locationLabel, LOCATION_WEIGHT, false);
+  add(input.description, DESCRIPTION_WEIGHT, false);
+
+  return [...scores.entries()]
+    .map(([term, score]) => ({ term, score }))
+    .sort((a, b) => {
+      // Score first.
+      if (b.score !== a.score) {
+        return b.score - a.score;
+      }
+
+      // Then word order in the title, because in Spanish the thing comes before
+      // the place: "perdí las llaves en el parque" is about the keys, not about
+      // the park. Breaking the tie alphabetically or by length would hand the
+      // category to whichever noun happened to be longer.
+      const positionA = firstSeen.get(a.term) ?? Number.MAX_SAFE_INTEGER;
+      const positionB = firstSeen.get(b.term) ?? Number.MAX_SAFE_INTEGER;
+
+      if (positionA !== positionB) {
+        return positionA - positionB;
+      }
+
+      return b.term.length - a.term.length || a.term.localeCompare(b.term);
+    });
+}
+
+/**
+ * What kind of thing this notice is, or null when the text does not say.
+ *
+ * A null category is an honest answer. Filling it with the most common thing
+ * anyone ever loses would be worse than showing no category.
+ */
+export function suggestCategory(input: TaggerInput): string | null {
+  const [best] = scoreTerms(input);
+
+  if (!best || best.score < MIN_CATEGORY_SCORE) {
+    return null;
+  }
+
+  return best.term;
+}
+
+/**
+ * The attributes the notice carries. The category is left out, because a chip
+ * repeating the category is noise.
+ */
+export function suggestTags(input: TaggerInput): string[] {
+  const category = suggestCategory(input);
+
+  return scoreTerms(input)
+    .filter((entry) => entry.term !== category)
+    .slice(0, MAX_TAGS)
+    .map((entry) => entry.term);
+}
+
+/** Both answers at once, which is what the create service needs. */
+export function readListing(input: TaggerInput): { category: string | null; tags: string[] } {
+  const category = suggestCategory(input);
+
+  return { category, tags: suggestTags(input) };
+}

@@ -1,0 +1,353 @@
+import { expect, test } from "@playwright/test";
+
+import {
+  FAKE_PHOTO_FIXTURE,
+  PHOTO_FIXTURE,
+  TEXT_FIXTURE,
+  blockMapTiles,
+  clickMap,
+  deleteListing,
+  drawRoute,
+  formAlert,
+  mapContainer,
+  publishListing,
+  stubGeocoder,
+  uniqueTitle,
+  uploadPhoto,
+  watchRequests,
+} from "./helpers/listing";
+
+/**
+ * The publish form is the most complex thing a visitor touches: five kinds of
+ * control, a map and a real upload. This suite goes through every one of them.
+ */
+test.describe("publish form", () => {
+  test("every control answers before anything is submitted", async ({ page }) => {
+    const geocodeCalls = await stubGeocoder(page);
+
+    await page.goto("/publish");
+    await blockMapTiles(page);
+
+    // Type. There is no "qué es" control any more: the category and the tags
+    // are read out of the text when the notice is saved.
+    await expect(page.getByRole("radio", { name: "Lo perdí" })).toBeChecked();
+    await page.getByRole("radio", { name: "Lo encontré" }).check();
+    await expect(page.getByRole("radio", { name: "Lo encontré" })).toBeChecked();
+    await expect(page.getByText("¿Qué es?")).toHaveCount(0);
+
+    // Text fields.
+    await page.getByLabel("Título").fill("Cartera de cuero marrón");
+    await page.getByLabel("Descripción").fill("La perdi el jueves en la plaza San Martín.");
+    await page.getByLabel("Ubicación (texto)").fill("Plaza San Martín, centro");
+    await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 1111");
+
+    await expect(page.getByLabel("Título")).toHaveValue("Cartera de cuero marrón");
+    await expect(page.getByLabel("Cómo contactarte")).toHaveValue("WhatsApp 341 555 1111");
+
+    // Location kinds behave like a segmented control.
+    const point = page.getByRole("button", { name: "Un punto exacto" });
+    const area = page.getByRole("button", { name: "Una zona (círculo)" });
+    const route = page.getByRole("button", { name: "Una línea de colectivo" });
+
+    await expect(point).toHaveAttribute("aria-pressed", "true");
+    await expect(area).toHaveAttribute("aria-pressed", "false");
+
+    await area.click();
+    await expect(area).toHaveAttribute("aria-pressed", "true");
+    await expect(point).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByLabel(/Radio de la zona/)).toBeVisible();
+
+    await route.click();
+    await expect(route).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByLabel("Líneas conocidas")).toBeVisible();
+    await expect(page.getByLabel(/Radio de la zona/)).toHaveCount(0);
+
+    // The address search needs three characters before it enables.
+    const addressSearch = page.getByRole("button", { name: "Buscar" });
+    await expect(addressSearch).toBeDisabled();
+    await page.getByLabel("Buscar dirección").fill("Sa");
+    await expect(addressSearch).toBeDisabled();
+    await page.getByLabel("Buscar dirección").fill("San Martin");
+    await expect(addressSearch).toBeEnabled();
+
+    await addressSearch.click();
+    await expect(page.getByRole("button", { name: "San Martin 1450, Santa Fe" })).toBeVisible();
+    expect(geocodeCalls()).toBe(1);
+
+    await page.getByRole("button", { name: "San Martin 1450, Santa Fe" }).click();
+    await expect(page.getByLabel("Ubicación (texto)")).toHaveValue("San Martin 1450, Santa Fe");
+    await expect(page.getByLabel("Latitud")).toHaveValue("-31.6333");
+    await expect(page.getByLabel("Longitud")).toHaveValue("-60.7");
+
+    // Coordinates can also be typed.
+    await page.getByLabel("Latitud").fill("-31.62");
+    await page.getByLabel("Longitud").fill("-60.66");
+    await expect(page.getByLabel("Latitud")).toHaveValue("-31.62");
+
+    // The map answers a click.
+    await mapContainer(page).waitFor();
+    await clickMap(page, { x: 0.4, y: 0.6 });
+    await expect(page.getByLabel("Latitud")).not.toHaveValue("-31.62");
+
+    // And the help text explains the current mode.
+    await expect(
+      page.getByText("Hacé clic en el mapa para ir sumando puntos de la línea"),
+    ).toBeVisible();
+  });
+
+  test("the radius slider moves the zone and says how big it is", async ({ page }) => {
+    await page.goto("/publish");
+    await blockMapTiles(page);
+
+    await page.getByRole("button", { name: "Una zona (círculo)" }).click();
+
+    const slider = page.getByLabel(/Radio de la zona/);
+
+    await expect(slider).toHaveValue("300");
+    await expect(page.getByText("Radio de la zona: 300 m")).toBeVisible();
+
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+
+    await expect(page.getByText("Radio de la zona: 400 m")).toBeVisible();
+    await expect(slider).toHaveValue("400");
+  });
+
+  test("drawing a line adds, undoes and clears points", async ({ page }) => {
+    await page.goto("/publish");
+    await blockMapTiles(page);
+
+    await page.getByRole("button", { name: "Una línea de colectivo" }).click();
+
+    const undo = page.getByRole("button", { name: "Deshacer punto" });
+    const clear = page.getByRole("button", { name: "Limpiar línea" });
+
+    await expect(undo).toBeDisabled();
+    await expect(clear).toBeDisabled();
+
+    await drawRoute(page);
+    await expect(page.locator(".ojete-pin--vertex")).toHaveCount(3);
+    await expect(undo).toBeEnabled();
+    await expect(clear).toBeEnabled();
+
+    await undo.click();
+    await expect(page.locator(".ojete-pin--vertex")).toHaveCount(2);
+
+    await clear.click();
+    await expect(page.locator(".ojete-pin--vertex")).toHaveCount(0);
+    await expect(undo).toBeDisabled();
+    await expect(clear).toBeDisabled();
+  });
+
+  test("a known bus line fills the route by itself", async ({ page }) => {
+    await page.goto("/publish");
+    await blockMapTiles(page);
+
+    await page.getByRole("button", { name: "Una línea de colectivo" }).click();
+    await page.getByLabel("Líneas conocidas").selectOption({ index: 1 });
+
+    await expect(page.locator(".ojete-pin--vertex")).not.toHaveCount(1);
+    await expect(page.getByLabel("Líneas conocidas")).not.toHaveValue("");
+    await expect(page.getByLabel("Ubicación (texto)")).not.toHaveValue("");
+
+    const option = await page
+      .getByLabel("Líneas conocidas")
+      .evaluate((element) => {
+        const select = element as HTMLSelectElement;
+
+        return select.options[select.selectedIndex]?.text ?? "";
+      });
+
+    await expect(page.getByLabel("Ubicación (texto)")).toHaveValue(option.replace(" (aproximada)", ""));
+  });
+
+  test("publishing without a photo is refused before the request", async ({ page }) => {
+    await page.goto("/publish");
+
+    await page.getByLabel("Título").fill("Un título válido");
+    await page.getByLabel("Descripción").fill("Una descripción bastante larga.");
+    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
+    await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 2222");
+
+    const watcher = watchRequests(
+      page,
+      (url) => new URL(url).pathname === "/api/posts",
+    );
+
+    await page.getByRole("button", { name: "Publicar aviso" }).click();
+
+    await expect(formAlert(page)).toHaveText("Subí una foto antes de publicar.");
+    await expect(page).toHaveURL(/\/publish$/);
+
+    // Nothing was sent.
+    await page.waitForTimeout(500);
+    watcher.stop();
+
+    expect(watcher.seen).toEqual([]);
+  });
+
+  test("a line with a single point is refused with a clear message", async ({ page }) => {
+    await page.goto("/publish");
+    await blockMapTiles(page);
+
+    await page.getByLabel("Título").fill("Perdí una mochila");
+    await page.getByLabel("Descripción").fill("Mochila azul con un parche rojo.");
+    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
+    await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 3333");
+
+    await page.getByRole("button", { name: "Una línea de colectivo" }).click();
+    await clickMap(page);
+    await uploadPhoto(page, PHOTO_FIXTURE);
+
+    await page.getByRole("button", { name: "Publicar aviso" }).click();
+
+    await expect(page.getByText("Trazá la línea con al menos dos puntos")).toBeVisible();
+    await expect(page).toHaveURL(/\/publish$/);
+  });
+
+  test("the server rejects short fields with a message per input", async ({ page }) => {
+    await page.goto("/publish");
+
+    await page.getByLabel("Título").fill("a");
+    await page.getByLabel("Descripción").fill("corto");
+    await page.getByLabel("Ubicación (texto)").fill("x");
+    await page.getByLabel("Cómo contactarte").fill("w");
+    await uploadPhoto(page, PHOTO_FIXTURE);
+
+    await page.getByRole("button", { name: "Publicar aviso" }).click();
+
+    await expect(formAlert(page)).toHaveText("Revisá los datos del aviso.");
+    await expect(page.getByText("El título es muy corto")).toBeVisible();
+    await expect(page.getByText("La descripción es muy corto")).toBeVisible();
+    await expect(page.getByText("La ubicación es muy corto")).toBeVisible();
+    await expect(page.getByText("El contacto es muy corto")).toBeVisible();
+    await expect(page).toHaveURL(/\/publish$/);
+  });
+
+  test("a file that is not a photo never leaves the browser", async ({ page }) => {
+    await page.goto("/publish");
+
+    const watcher = watchRequests(page, (url) => url.includes("/api/uploads/presign"));
+
+    await page.getByLabel("Foto").setInputFiles(TEXT_FIXTURE);
+
+    await page.waitForTimeout(500);
+
+    await expect(formAlert(page)).toHaveText(
+      "La foto tiene que ser JPG, PNG, WebP o AVIF.",
+    );
+
+    const hintId = await page.getByLabel("Foto").getAttribute("aria-describedby");
+    await expect(page.locator(`[id="${hintId}"]`)).not.toHaveText("Foto lista.");
+
+    // No presign was requested: the browser stopped it on its own.
+    watcher.stop();
+
+    expect(watcher.seen).toEqual([]);
+  });
+
+  test("a file that lies about being a photo is caught by the server", async ({ page }) => {
+    // Text bytes with a jpg name: the browser accepts it, the magic bytes do not.
+    await page.goto("/publish");
+    await page.getByLabel("Título").fill("Foto que miente");
+    await page.getByLabel("Descripción").fill("El archivo dice ser una foto pero es texto.");
+    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
+    await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 4444");
+    await uploadPhoto(page, FAKE_PHOTO_FIXTURE);
+
+    await page.getByRole("button", { name: "Publicar aviso" }).click();
+
+    await expect(formAlert(page)).toHaveText("Ese archivo no es una imagen válida.");
+    await expect(page).toHaveURL(/\/publish$/);
+  });
+
+  test("a complete publish shows the private link once", async ({ page, request }) => {
+    const listing = await publishListing(page, {
+      title: uniqueTitle("Mochila azul"),
+      type: "LOST",
+    });
+
+    // The success screen is honest about the consequence.
+    await expect(page.getByRole("heading", { name: "Guardá este enlace privado" })).toBeVisible();
+    await expect(
+      page.getByText("Es la única forma de borrar o marcar como resuelto el aviso"),
+    ).toBeVisible();
+    await expect(page.locator("code")).toContainText(`/post/${listing.id}/delete?token=`);
+
+    // The link reaches the listing.
+    await page.getByRole("link", { name: "Ver mi aviso" }).click();
+    await expect(page).toHaveURL(new RegExp(`${listing.path.replace(/\//g, "\\/")}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
+
+    // Asking again hides it forever.
+    await page.goto("/published");
+    await page.getByRole("button", { name: "Ya lo guardé" }).click();
+    await expect(page).toHaveURL(/\/published$/);
+    await expect(
+      page.getByText("El enlace privado ya no está disponible"),
+    ).toBeVisible();
+
+    await page.goto("/published");
+    await expect(
+      page.getByText("El enlace privado ya no está disponible"),
+    ).toBeVisible();
+
+    await deleteListing(request, listing);
+  });
+
+  test("a found pet is filed as a pet, read out of the text", async ({
+    page,
+    request,
+  }) => {
+    const listing = await publishListing(page, {
+      title: uniqueTitle("Perro encontrado"),
+      description: "Perro colorado con collar verde, responde al nombre Fito.",
+      type: "FOUND",
+    });
+
+    await page.goto(listing.path);
+
+    await expect(page.getByText("Encontrado", { exact: true })).toBeVisible();
+    // Nobody was asked whether this was a pet or an object. The title reads
+    // "Perro encontrado ...", so the tagger reads a dog and the rest of the
+    // sentence as tags.
+    const etiquetas = page.getByRole("list", { name: "Etiquetas del aviso" });
+
+    await expect(etiquetas).toBeVisible();
+    expect(await etiquetas.getByRole("listitem").count()).toBeGreaterThan(1);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
+
+    await deleteListing(request, listing);
+  });
+
+  test("an area listing keeps its radius on the detail page", async ({ page, request }) => {
+    const listing = await publishListing(page, {
+      title: uniqueTitle("Zona de búsqueda"),
+      locationKind: "AREA",
+    });
+
+    await page.goto(listing.path);
+
+    await expect(page.getByText("Zona aproximada", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Zona de unos \d+ metros alrededor del punto/)).toBeVisible();
+
+    await deleteListing(request, listing);
+  });
+
+  test("a bus line listing keeps its route on the detail page", async ({ page, request }) => {
+    const listing = await publishListing(page, {
+      title: uniqueTitle("Perdido en el colectivo"),
+      locationKind: "ROUTE",
+    });
+
+    await page.goto(listing.path);
+
+    await expect(page.getByText("Línea de colectivo", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Recorrido dibujado de la línea donde se perdió o apareció."),
+    ).toBeVisible();
+
+    await deleteListing(request, listing);
+  });
+});

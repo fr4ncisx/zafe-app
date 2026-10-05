@@ -1,0 +1,139 @@
+import { z } from "zod";
+
+import { ALLOWED_IMAGE_TYPES } from "@/lib/image";
+import { stripHtml } from "@/lib/text";
+
+/**
+ * Bounding box for the province of Santa Fe city and its metro area, which
+ * includes Santo Tome. Anything outside is rejected before it reaches the
+ * database.
+ */
+export const SANTA_FE_BOUNDS = {
+  minLat: -32.1,
+  maxLat: -31.55,
+  minLng: -60.85,
+  maxLng: -60.6,
+} as const;
+
+export const listingTypeSchema = z.enum(["LOST", "FOUND"]);
+export const locationKindSchema = z.enum(["POINT", "AREA", "ROUTE"]);
+export const photoContentTypeSchema = z.enum(ALLOWED_IMAGE_TYPES);
+
+export const latSchema = z
+  .number()
+  .min(SANTA_FE_BOUNDS.minLat, "Coordenada fuera de Santa Fe")
+  .max(SANTA_FE_BOUNDS.maxLat, "Coordenada fuera de Santa Fe");
+
+export const lngSchema = z
+  .number()
+  .min(SANTA_FE_BOUNDS.minLng, "Coordenada fuera de Santa Fe")
+  .max(SANTA_FE_BOUNDS.maxLng, "Coordenada fuera de Santa Fe");
+
+/** Plain text with no markup, length checked after stripping. */
+function plainText(min: number, max: number, label: string) {
+  return z
+    .string()
+    .transform(stripHtml)
+    .pipe(
+      z
+        .string()
+        .min(min, `${label} es muy corto`)
+        .max(max, `${label} es muy largo`),
+    );
+}
+
+export const coordinateSchema = z.object({ lat: latSchema, lng: lngSchema });
+
+/** Polyline as `[lng, lat]` pairs, the order PostGIS and GeoJSON use. */
+export const linePointSchema = z.tuple([lngSchema, latSchema]);
+
+export const createListingSchema = z
+  .object({
+    type: listingTypeSchema,
+    
+    title: plainText(4, 120, "El título"),
+    description: plainText(10, 2000, "La descripción"),
+    locationLabel: plainText(3, 160, "La ubicación"),
+    locationKind: locationKindSchema,
+
+    lat: latSchema,
+    lng: lngSchema,
+
+    /** Required when `locationKind` is `AREA`. */
+    radiusM: z
+      .number()
+      .int("El radio debe ser un número entero")
+      .min(50, "El radio mínimo es 50 metros")
+      .max(50_000, "El radio máximo es 50 km")
+      .optional(),
+
+    /** Required when `locationKind` is `ROUTE`. Two points minimum. */
+    line: z.array(linePointSchema).min(2, "Trazá al menos dos puntos").optional(),
+
+    /** Optional predefined line identifier from `src/data/lines`. */
+    routeId: z.string().max(60).optional(),
+
+    contact: plainText(5, 120, "El contacto"),
+
+    photoKey: z
+      .string()
+      .regex(
+        /^\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|avif)$/,
+        "La foto no corresponde a una subida válida",
+      ),
+    photoContentType: photoContentTypeSchema,
+  })
+  .superRefine((value, ctx) => {
+    if (value.locationKind === "AREA" && value.radiusM === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["radiusM"],
+        message: "Indicá el radio de la zona",
+      });
+    }
+
+    if (value.locationKind === "ROUTE" && (!value.line || value.line.length < 2)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["line"],
+        message: "Trazá la línea en el mapa",
+      });
+    }
+
+    if (value.locationKind !== "ROUTE" && value.line && value.line.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["line"],
+        message: "La línea solo aplica a avisos de líneas de colectivo",
+      });
+    }
+  });
+
+export type CreateListingInput = z.infer<typeof createListingSchema>;
+
+/** Body of `POST /api/uploads/presign`. */
+export const presignUploadSchema = z.object({
+  contentType: photoContentTypeSchema,
+  /** Declared size, checked against the cap before signing. */
+  sizeBytes: z
+    .number()
+    .int()
+    .positive()
+    .max(5 * 1024 * 1024, "La foto supera el máximo de 5 MB")
+    .optional(),
+});
+
+export type PresignUploadInput = z.infer<typeof presignUploadSchema>;
+
+/** Query of `GET /api/geocode`. */
+export const geocodeQuerySchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .min(3, "Escribí al menos 3 caracteres")
+    .max(120, "La búsqueda es demasiado larga")
+    .regex(/^[\p{L}\p{N}\s.,'-]+$/u, "La búsqueda tiene caracteres inválidos"),
+});
+
+/** Path parameter shared by every listing route. */
+export const listingIdSchema = z.string().uuid("Identificador inválido");

@@ -1,0 +1,123 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { LifecycleActions } from "@/components/post/LifecycleActions";
+import { getPublicListing } from "@/services/listing-queries";
+import { listingIdSchema } from "@/validations/listing";
+
+export const metadata: Metadata = {
+  title: "Administrar tu aviso",
+  robots: { index: false, follow: false },
+};
+
+type PageProps = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+/**
+ * Reads the private token from the query string, so it renders per request and
+ * is never cached.
+ */
+export const revalidate = 0;
+
+/**
+ * Human facing confirmation page reached through the private link.
+ *
+ * This is the one place where the token may appear in a query string, because
+ * the link has to be openable from an email or a message. The page only shows
+ * what it controls; the actual calls send the token in a header.
+ */
+export default async function DeletePage({ params, searchParams }: PageProps) {
+  const { id } = await params;
+  const { token } = await searchParams;
+
+  const parsedId = listingIdSchema.safeParse(id);
+
+  if (!parsedId.success) {
+    notFound();
+  }
+
+  const tokenValue = typeof token === "string" ? token : "";
+
+  if (!tokenValue) {
+    return (
+      <section className="flex flex-col gap-4 py-6">
+        <h1 className="text-3xl font-semibold tracking-tight text-texto">
+          Falta el enlace privado
+        </h1>
+        <p className="max-w-xl text-texto/80">
+          Esta página se abre con el enlace que te dimos al publicar. Si lo
+          perdiste no hay forma de borrar ni de resolver el aviso, porque el
+          proyecto no tiene cuentas de usuario.
+        </p>
+        <Link href="/" className="font-medium text-primary hover:underline">
+          Volver al inicio
+        </Link>
+      </section>
+    );
+  }
+
+  const listing = await getPublicListing(parsedId.data, { includeResolved: true });
+
+  if (!listing) {
+    return (
+      <section className="flex flex-col gap-4 py-6">
+        <h1 className="text-3xl font-semibold tracking-tight text-texto">
+          Este aviso ya no existe
+        </h1>
+        <p className="max-w-xl text-texto/80">
+          Puede que ya lo hayas borrado, o que el enlace sea de otro aviso.
+        </p>
+        <Link href="/" className="font-medium text-primary hover:underline">
+          Volver al inicio
+        </Link>
+      </section>
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-6 py-4">
+      <div className="flex flex-col gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight text-texto">
+          Tu aviso: {listing.title}
+        </h1>
+        <p className="max-w-xl text-texto/80">
+          Con este enlace administrás el aviso sin necesidad de cuenta. Decidí
+          qué querés hacer: marcarlo como resuelto lo saca de los listados pero
+          deja el link funcionando, borrarlo lo elimina por completo.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-4 rounded-card border border-borde bg-white p-6">
+        {listing.status === "ACTIVE" ? (
+          <LifecycleActions
+            listingId={listing.id}
+            token={tokenValue}
+            action="resolve"
+          />
+        ) : (
+          <p className="text-sm text-texto/70">
+            Este aviso ya está marcado como resuelto.
+          </p>
+        )}
+
+        <hr className="border-borde" />
+
+        <LifecycleActions
+          listingId={listing.id}
+          token={tokenValue}
+          action="delete"
+        />
+      </div>
+
+      <Link
+        href={`/post/${listing.id}`}
+        className="font-medium text-primary hover:underline"
+      >
+        Volver al aviso
+      </Link>
+    </section>
+  );
+}

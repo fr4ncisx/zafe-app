@@ -1,0 +1,70 @@
+{
+  "name": "ojeteapp",
+  "version": "0.7.0",
+  "private": true,
+  "packageManager": "bun@1.4.2",
+  "engines": {
+    "node": ">=22",
+    "bun": ">=1.4"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "typecheck:watch": "tsc --noEmit --watch",
+    "test": "vitest run --project unit --passWithNoTests",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:watch": "vitest",
+    "audit": "bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm",
+    "storage:local": "bun run scripts/local-storage.ts",
+    "photo:sample": "bun run scripts/make-sample-photo.ts",
+    "brand:peach": "bun run scripts/build-peach.ts",
+    "photo:inspect": "bun run scripts/inspect-photo.ts",
+    "fixtures:images": "bun run scripts/make-test-fixtures.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1146.0",
+    "@aws-sdk/s3-request-presigner": "^3.1146.0",
+    "@prisma/adapter-pg": "7",
+    "@prisma/client": "7.10.0",
+    "@sentry/nextjs": "^11.4.0",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.117.2",
+    "@upstash/ratelimit": "^2.2.0",
+    "@upstash/redis": "^1.39.0",
+    "leaflet": "^1.9.4",
+    "next": "16.3.8",
+    "pg": "^8.23.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-leaflet": "^5.0.0",
+    "server-only": "^0.0.1",
+    "sharp": "^0.35.5",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@tailwindcss/postcss": "^4",
+    "@types/leaflet": "^1.9.22",
+    "@types/node": "^24.19.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "dotenv": "^18.0.5",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.3.8",
+    "prisma": "7.10.0",
+    "s3rver": "^3.7.1",
+    "tailwindcss": "^4",
+    "typescript": "6.0.3",
+    "vitest": "^5.0.3"
+  },
+  "overrides": {
+    "busboy": "1.6.0",
+    "deepmerge-ts": "8.0.2",
+    "mysql2": "3.24.5"
+  }
+}

@@ -1,0 +1,186 @@
+name: Continuous integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new push makes a running job pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: 1.4.2
+
+jobs:
+  verify:
+    name: Lint, types and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Unit tests
+        run: bun run test
+
+      - name: Dependency audit
+        run: bun run audit
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgis:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ojetetest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ojetetest?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/ojetetest?schema=public
+      # Placeholder values, validated by the environment schema on boot.
+      CONTACT_ENCRYPTION_KEY: Y2lwaGVyLWtleS1mb3ItdGVzdHMtb25seS0zMmJ5dGVzIQ==
+      TOKEN_SECRET: dG9rZW4tc2VjcmV0LWZvci10ZXN0cy1vbmx5LTMyYnl0ZXMh
+      B2_ACCOUNT_ID: test
+      B2_REGION: us-west-004
+      B2_ACCESS_KEY_ID: S3RVER
+      B2_SECRET_ACCESS_KEY: S3RVER
+      B2_BUCKET: ojetetest
+      B2_ENDPOINT: http://127.0.0.1:4568
+      B2_PUBLIC_BASE_URL: http://127.0.0.1:4568/ojetetest
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The migration that enables PostGIS needs the extension in the template
+      # database too, because Prisma builds a shadow database from it.
+      - name: Enable PostGIS in the template database
+        run: |
+          docker run --rm --network host postgis/postgis:16-3.5 \
+            psql "postgresql://postgres:postgres@localhost:5432/postgres" \
+            -c 'CREATE EXTENSION IF NOT EXISTS postgis;'
+
+      - name: Apply migrations
+        run: bunx prisma migrate deploy
+
+      - name: Start the object storage
+        run: bun run storage:local &
+
+      - name: Wait for the object storage
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4568 > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "the object storage did not start" && exit 1
+
+      - name: Integration tests
+        run: bun run test:integration
+
+  e2e:
+    name: End to end tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgis:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ojeteapp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ojeteapp?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/ojeteapp?schema=public
+      CONTACT_ENCRYPTION_KEY: Y2lwaGVyLWtleS1mb3ItdGVzdHMtb25seS0zMmJ5dGVzIQ==
+      TOKEN_SECRET: dG9rZW4tc2VjcmV0LWZvci10ZXN0cy1vbmx5LTMyYnl0ZXMh
+      B2_ACCOUNT_ID: test
+      B2_REGION: us-west-004
+      B2_ACCESS_KEY_ID: S3RVER
+      B2_SECRET_ACCESS_KEY: S3RVER
+      B2_BUCKET: ojeteapp-test
+      B2_ENDPOINT: http://127.0.0.1:4568
+      B2_PUBLIC_BASE_URL: http://127.0.0.1:4568/ojeteapp-test
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3100
+      ALLOW_PRIVATE_PHOTO_HOST: "1"
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Enable PostGIS in the template database
+        run: |
+          docker run --rm --network host postgis/postgis:16-3.5 \
+            psql "postgresql://postgres:postgres@localhost:5432/postgres" \
+            -c 'CREATE EXTENSION IF NOT EXISTS postgis;'
+
+      - name: Apply migrations
+        run: bunx prisma migrate deploy
+
+      - name: Generate the image fixtures
+        run: bun run fixtures:images
+
+      - name: Cache the browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install the browser
+        run: bunx playwright install --with-deps chromium
+
+      - name: End to end tests
+        run: bun run test:e2e
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

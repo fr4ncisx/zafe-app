@@ -1,0 +1,339 @@
+# WALKTHROUGH
+
+Living progress tracker for ojete app. Updated at the end of every work session, before any commit.
+
+Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED`.
+
+---
+
+## 1. Current state
+
+| Field | Value |
+|---|---|
+| Current milestone | M5 — E2E, k6, CI, monitoring, deploy |
+| Current status | IN PROGRESS. Code complete, deploy pending |
+| Current version | `0.7.0`, development. `MAJOR` reserved for the production release |
+| Last updated | 2026-10-05 |
+| Repository | Not initialized as a git repository. No commits created |
+| Deployed environments | None |
+
+## 2. Milestone board
+
+| Milestone | Scope | Status | Depends on |
+|---|---|---|---|
+| M0 | Scaffold, tokens, logo, headers, env, Amicro | DONE | — |
+| M1 | Data layer, crypto, rate limits, storage | DONE | M0 |
+| M2 | Publish flow with map picker | DONE | M1 |
+| M3 | Listings, detail, contact, delete, resolve, 404 | DONE | M2 |
+| M4 | SEO, OG images, stubs | DONE | M3 |
+| M5 | Tests, CI, monitoring, deploy | IN PROGRESS | M4 |
+
+## 3. Milestones
+
+### M0 — Scaffold and design system
+
+- [ ] Initialize the git repository and the first commit. Deferred by explicit user decision, see D13
+- [x] `create-next-app` with TypeScript, Tailwind, App Router, `src` directory, no repository created
+- [x] Verify the Next.js, React, and TypeScript versions are the latest stable the toolchain supports
+- [x] Migrate the project to Bun: `bun.lock`, `bun install`, no `package-lock.json`
+- [x] Gate scripts green with Bun and `tsc`: `typecheck`, `lint`, `test`, `audit`, `build`
+- [x] Design tokens in `src/app/globals.css`: `durazno`, `primary`, `primary-dark`, `hoja`, `hoja-dark`, `fondo`, `texto`, `borde`
+- [x] Contrast audit of every text pair against WCAG AA, recorded in SDD section 10
+- [x] Figtree through `next/font`
+- [x] Peach logo. Started as a hand-authored SVG, replaced by the owner's own artwork on 2026-10-05:
+      `src/components/brand/peach.png` is the source, `bun run brand:peach` derives
+      `public/brand/peach.png` for the interface and `src/components/brand/peach-og.png` for the Open
+      Graph images
+- [x] `src/app/icon.png` generated from the same artwork, `favicon.ico` removed
+- [x] Security headers in `next.config.ts`: CSP, HSTS, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, COOP
+- [x] `src/lib/env.ts` with Zod validation and `import 'server-only'`, covered by `src/lib/env.test.ts`
+- [x] `.env.example` with every variable documented
+- [ ] Install Amicro buttons, loaders, cards, and text animations. Deferred to M2 and M3, see D17
+- [x] Base layout: header with logo and nav, `main`, footer
+- [x] `not-found.tsx` skeleton with search box
+- [x] Placeholder routes `/publish`, `/posts/lost`, `/posts/found` so no link in the shell is dead
+
+### M1 — Data, crypto, rate limits, storage
+
+- [x] Prisma schema for `Listing` with English identifiers
+- [x] Migration with raw SQL: PostGIS extension, `geom geography(Geometry, 4326)`, GIST index, area radius check
+- [x] `NotificationSubscription` stub model for Phase 2
+- [x] `src/lib/prisma.ts` singleton with the `pg` driver adapter
+- [x] `src/lib/crypto.ts`: AES-256-GCM with versioned key prefix, HMAC-SHA256 token hashing, `timingSafeEqual`
+- [x] `src/lib/rate-limit.ts`: Upstash sliding window, per-IP and per-listing keys, client IP extraction
+- [x] `src/lib/storage.ts`: B2 client, presigned PUT with fixed content type, magic byte verification, delete
+- [x] `src/lib/image.ts`: allowed formats, size cap, magic byte sniffing
+- [x] Unit tests for crypto, image, rate limits, storage, and env
+- [x] Integration tests against a real PostGIS database, including the GIST index usage check
+- [ ] EXIF strip on upload, server-side re-encode. Lands with the publish flow in M2
+
+### M2 — Publish flow
+
+- [x] Zod schemas shared between the form and the route
+- [x] `POST /api/uploads/presign` with MIME and size constraints
+- [x] EXIF strip and server-side re-encode before the listing is created
+- [x] `GET /api/geocode` proxy with a strict host allowlist
+- [x] `/publish` form: type, category, title, description, location, contact, photo
+- [x] Map picker: pin, circle with radius, free polyline plus predefined routes
+- [x] Predefined route GeoJSON in `src/data/lines/`, starting with Santa Fe to Santo Tome
+- [x] Keyboard fallback: address search and manual coordinates
+- [x] `POST /api/posts` with rate limiting and HTML stripping
+- [x] `/published` showing the private delete link, once, through an HttpOnly cookie
+- [ ] Orphan cleanup lifecycle rule on the B2 bucket. Documented, pending bucket configuration
+- [ ] Curated bus line data from OpenStreetMap. The bundled line is an approximation
+
+### M3 — Listings, detail, contact, lifecycle
+
+- [x] `GET /api/posts` with pagination, filters, capped `limit`, escaped wildcards
+- [x] Home page with search, filters, grid, pagination, ISR
+- [x] `/posts/lost` and `/posts/found`
+- [x] `/post/[id]/[slug]` with canonical slug redirect and read-only map
+- [x] `POST /api/contact/:id` with dual rate limiting and PII-free logs
+- [x] `DELETE /api/posts/:id` with `x-delete-token` header
+- [x] `/post/[id]/delete` confirmation page
+- [x] `PATCH /api/posts/:id/resolved`
+- [x] Share button with Web Share API and clipboard fallback
+- [x] Full 404 page
+- [x] Cache invalidation on publish, resolve and delete, with immediate expiry
+- [x] Verified end to end against the local stack: publish, detail, contact, wrong token 401, resolve with badge, delete with 404
+
+### M4 — SEO and stubs
+
+- [x] `generateMetadata` per route with Spanish titles and unique descriptions
+- [x] Canonical URLs and Open Graph tags
+- [x] Static home OG image and dynamic per-listing OG image, both with the peach mark
+- [x] Twitter summary card
+- [x] `robots.ts` and dynamic `sitemap.ts`
+- [x] `/map` stub for Phase 3
+- [x] Phase 2 stub for notification subscriptions, answering 501 with a known contract
+
+### M5 - Quality and operations
+
+- [x] Vitest suites for crypto, schemas, slug builder, rate limits, geo queries
+- [x] Playwright E2E covering the full lifecycle
+- [x] Every button, form and flow an ordinary visitor uses, in a desktop and a phone viewport
+- [x] A regression guard for the Content Security Policy: console, nonces, failed requests, hydration
+- [x] k6 load script for reads and contact reveal
+- [x] GitHub Actions: lint, typecheck, unit, integration, E2E with `postgis/postgis` service
+- [x] `bun audit --audit-level=high` gate
+- [x] Dependabot configured for weekly updates
+- [x] Sentry with the restrictive `dataCollection` baseline
+- [x] Search folds accents and matches every word, in any order
+- [x] Deploy sequence, verification checklist and restore procedure written in `DEPLOY.md`
+- [x] Migrations applied by hand through a workflow, never on every push
+- [x] `.gitignore` audited against every file on disk: dumps, credentials, generated fixtures and agent residue excluded
+- [x] Phone shaped layout, bottom navigation, brand face and redrawn peach, privacy and data rights page
+- [ ] Staging deploy on Vercel, then production. Blocked on accounts the owner has to create
+- [ ] Point-in-time recovery verified, restore procedure rehearsed once
+- [ ] Promote version to `1.0.0` once production is verified end to end
+
+### Defects the browser suite found
+
+Every one of these passed a check that read HTML or a status code, and none of them would have been
+visible to a visitor using curl. This is the argument for having the suite.
+
+| # | Symptom a visitor saw | Cause | Fix |
+|---|---|---|---|
+| 1 | Nothing on the site was clickable, no form worked, the list stayed a skeleton | `script-src 'self'` with no nonce blocked the thirteen inline scripts Next.js emits, so no page ever hydrated | Nonce per request in `src/proxy.ts`, per request rendering where client components ship, plus `hydration.spec.ts` as the guard |
+| 2 | Photos never appeared | The image optimizer refuses a private host as an SSRF vector, and local storage is on `127.0.0.1` | `dangerouslyAllowLocalIP` behind `ALLOW_PRIVATE_PHOTO_HOST`, only for a private host |
+| 3 | Typing in the search box and pressing Buscar returned the whole list | A radio group always submits, so `type=` and `category=` arrived and failed validation, and the page fell back to listing everything | Empty values are read as no filter, in the schema, with unit tests |
+| 4 | "Falló la subida de la foto" on every publish | `connect-src 'self'` blocked the presigned `PUT` to the object storage. It would have failed in production too | Photo origin added to `connect-src`, and a CORS rule on the bucket |
+| 5 | Choosing "Una zona (círculo)" and publishing was always refused | The slider showed 300 m while the value stayed empty | `withLocationKind` sets the radius when the kind becomes `AREA`, as pure logic with tests |
+| 6 | "Ya lo guardé" did not hide the private link | The cookie was written with `Path=/published` and deleted with `/` | Both use `TOKEN_COOKIE_PATH` |
+| 7 | "Ver mi aviso" after publishing led to a 404 | The link had no slug and no route accepted a bare identifier | `/post/[id]` redirects to the canonical url |
+| 8 | On `/posts/lost`, choosing "Encontrados" silently did nothing | The route segment always wins over the query | The type control becomes links on the type pages |
+| 9 | Tapping a card or the share button did nothing, and drawing a route on the publish form lost points | The new bottom navigation is fixed to the viewport and covered whatever sat at the bottom of the screen | `scroll-padding-bottom` so the browser keeps scrolled-to content clear of the bar, and the floating publish button is hidden where the corner is interactive |
+| 10 | Revealing a contact crashed the page into "This page couldn't load" | The condensing header changed the document height, the browser compensated the scroll position to keep content still, and the single threshold flipped the header back and forth until React gave up | Hysteresis band, wider than the height the header loses |
+| 11 | The privacy page would have rendered but never worked | It was the only page with no client component, so it was the only one prerendered, and a prerendered page ships a nonce that no longer matches the per request policy | `connection()` in the root layout, so every page renders per request |
+
+### Phase 1 of the redesign: what shipped
+
+Mobile only, the brand, and the bottom navigation. The peach was redrawn three times before it stopped
+looking like an apple: the cues that matter at 24 px are a silhouette taller than it is wide, a base that
+narrows, a cleft that dips well below the lobes, and a leaf that does not sit on top of the cleft.
+105 end to end tests, up from 97.
+
+### Phase 2 of the redesign: what shipped
+
+Two halves, one session. The first half is the data underneath the filters: the category and the tags are
+read out of the text instead of asked for. The second half is the interface over it: two tabs, a debounced
+search, and an ordering.
+
+The category is no longer asked for. It is read.
+
+- [x] `ListingCategory` enum dropped, `categories` table added, `listings.categoryId` and
+      `listings.tags` added, GIN index on `tags`
+- [x] `src/lib/tagger.ts`, pure logic with 20 unit tests
+- [x] Category row created on first use, so the vocabulary grows with what people write
+- [x] `notification_subscriptions` dropped: this site sends no mail, so the table had no reason to exist
+- [x] Tags searchable, `search_text` carries them
+- [x] Filter chips built from the tags two or more notices carry, as links with `aria-pressed`
+- [x] "Qué es" removed from the publish form, and `listingCategorySchema` with it
+- [x] Category and tags shown on the card and on the detail page
+- [x] Two polished tabs: `/` is the lost tab and `/posts/lost` answers 308 to it
+- [x] `/posts/[type]` replaced by `/posts/found`, since one value does not need a segment
+- [x] 400 ms debounced search, `router.replace` in a transition, hidden inputs keep the no-js form
+- [x] Ordering chips: `recent` and `oldest`, the default never travelling in a url
+- [x] `id` added as a tie breaker so two avisos sharing a timestamp cannot swap pages
+- [x] Bottom navigation down to three destinations, and `buildPageHref` moved to `src/lib/link-query.ts`
+- [x] 404 no longer links to the route that moved
+
+Gates: 215 unit, 37 integration, 111 E2E.
+
+Two things the tests caught that are worth keeping in mind when the tagger is improved. The word that
+names the thing becomes the category and is deliberately **not** offered as a filter chip, so a chip bar
+never repeats the category. And the choice is not always the noun a human would pick: for "Llave con
+llavero de madera" the category came out as `Llavero`, because the tagger weighs the description too and
+"llavero" appears there. That is the correct behaviour for statistics, so the browser tests assert the
+group exists and the wording is left to the tagger's own unit tests.
+
+## 4. Decision log
+
+| # | Date | Decision | Reason |
+|---|---|---|---|
+| D1 | 2026-10-04 | Next.js monolithic, no Express | One deploy, no CORS, shared types. Separation adds cost without benefit at this scale |
+| D2 | 2026-10-04 | Vercel hosting | Native ISR, edge, previews, OG images |
+| D3 | 2026-10-04 | Supabase PostgreSQL with PostGIS | Managed Postgres with branch-per-environment and geo support |
+| D4 | 2026-10-04 | Backblaze B2 for photos | S3-compatible, cheap egress, CDN included |
+| D5 | 2026-10-04 | Rate limiting only, no captcha | Publishing stays under 30 seconds. Captcha added later only if abuse appears |
+| D6 | 2026-10-04 | English routes and code, Spanish UI | Consistency across the codebase with a Spanish-speaking audience |
+| D7 | 2026-10-04 | Amicro for micro-interactions | Ready components instead of hand-written animation code |
+| D8 | 2026-10-04 | Map in Phase 1 for publish and detail | Location is core value for lost and found. Exploration map stays in Phase 3 |
+| D9 | 2026-10-04 | Free polyline plus predefined routes | Works for any bus line without blocking on data curation |
+| D10 | 2026-10-04 | Amendments E1 to E9 accepted | Original SDD revised for privacy, leakage, and abuse risks |
+| D11 | 2026-10-04 | Resolve endpoint in the MVP | Gives the `status` field a purpose and reduces duplicate posts |
+| D12 | 2026-10-04 | Semantic versioning with `package.json` as the only source | `MINOR` for features, `PATCH` for fixes, `MAJOR` only for the production-ready release |
+| D13 | 2026-10-04 | No repository or commits without an explicit request | Version control stays under user control |
+| D14 | 2026-10-04 | TypeScript 6.0.3 and ESLint 9.39.5 instead of 7.x and 10.x | `typescript-eslint` peers cap at `<6.1.0` and `eslint-plugin-react` peers cap at `^9.7`. Newest versions the full lint pipeline supports |
+| D15 | 2026-10-04 | `bun audit --audit-level=high` as the security gate | Bun has no `--omit=dev`, so the gate names the single documented dev-only advisory by GHSA instead |
+| D16 | 2026-10-04 | Bun as the only toolchain, `tsc` for type checking | Explicit user decision. `packageManager` field pins the version, npm lockfile removed |
+| D17 | 2026-10-04 | Static CSP with experimental SRI instead of nonces | Nonces force dynamic rendering and kill ISR on the listing pages. SRI keeps static output and removes `unsafe-inline` from `script-src` |
+| D18 | 2026-10-04 | Amicro components deferred to M2 and M3 | The library ships as copy-paste source with no CLI, and the site is a client-rendered app. Components land with the first interactive UI, together with the `motion` dependency |
+| D19 | 2026-10-04 | Palette split into `primary` plus `primary-dark` and `hoja` plus `hoja-dark` | `durazno` under white text measured 2.6:1 and `hoja` 4.0:1. Both now decoration only, with dedicated dark variants for surfaces |
+| D20 | 2026-10-04 | Prisma 7.10.0 stable, not the 8.0 release candidate | An RC is not a stable release. Revisit when 8 goes stable and the adapter API settles |
+| D21 | 2026-10-04 | Geo handled by a hand written SQL migration instead of Prisma extensions | Declaring `extensions = [postgis]` reported drift on managed providers and in the shadow database. PostGIS lives in `template1` locally and in CI, and is enabled once on Supabase |
+| D22 | 2026-10-04 | npm overrides for `deepmerge-ts` 8.0.2 and `mysql2` 3.24.5 | Both carry high advisories through the Prisma CLI only. Patched versions exist, so no exception list entry is needed |
+| D23 | 2026-10-04 | Generated Prisma client gitignored, `build` runs `prisma generate` first | Keeps generated code out of the tree while Vercel still gets a working client |
+| D24 | 2026-10-04 | Vitest split into `unit` and `integration` projects | Unit tests need no database. Integration tests fail loudly instead of silently skipping when PostGIS is missing |
+| D25 | 2026-10-04 | Predefined routes live in `src/data/lines/*.json`, imported by the client | The original `data/lines` path cannot be bundled by the map component. GeoJSON stays the format and stays hand editable |
+| D26 | 2026-10-04 | Private token travels in an HttpOnly cookie, not in the response body | Client JavaScript never reads it, and it survives a refresh or a closed tab, which session storage does not. Scoped to `/published` with a ten minute lifetime |
+| D27 | 2026-10-04 | Photo pipeline split into `image-sanitizer.ts` pure and `photo.ts` storage | The re-encode rules are testable with sharp alone, no bucket and no environment |
+| D28 | 2026-10-04 | Rate limiting degrades to a per instance window instead of failing closed | Failing closed took publishing offline during a Redis outage. The shared counter stays authoritative when reachable, and `degraded` is reported for alerting |
+| D29 | 2026-10-04 | `B2_ENDPOINT` override plus a local S3 server for development | The whole publishing path, including EXIF stripping, is verified locally without a Backblaze account. MinIO is gone from Docker Hub, so `s3rver` serves locally |
+| D30 | 2026-10-04 | Photon called without the `lang` parameter | Photon only accepts de, en, fr and it and answers 400 otherwise. Spanish goes through the accept-language header |
+| D31 | 2026-10-04 | Cache Components dropped in favour of `unstable_cache` and `revalidate` | With Cache Components the detail route became partially prerendered, so `notFound()` and `redirect()` could no longer set the HTTP status: a wrong slug answered 200 instead of 307, and a missing id answered 200 instead of 404. Correct status codes are a hard requirement of the spec |
+| D32 | 2026-10-04 | The public view model carries ISO strings instead of `Date` | The data cache serializes results, so a cached `Date` comes back as a string and `relativeTime` crashed with `a.getTime is not a function` |
+| D33 | 2026-10-04 | Mutations invalidate with `{ expire: 0 }` instead of the `max` profile | With stale-while-revalidate, resolving or deleting left one stale response where the user still saw an active listing. A person waiting on their own action needs the truth now |
+| D34 | 2026-10-04 | Query functions split from cached wrappers | `use cache` and `unstable_cache` only exist inside the Next.js runtime. Keeping `run*` functions plain is what makes them testable against the real database |
+| D35 | 2026-10-05 | The policy moved from `next.config.ts` to `src/proxy.ts`, with a nonce per request | A static `script-src 'self'` looks strict and passes every check that reads HTML, and leaves a site that renders but never hydrates. A nonce needs a fresh value per request, which only the proxy can produce |
+| D36 | 2026-10-05 | Pages that ship client components render per request through `connection()` | A prerendered page carries scripts without a nonce, which the browser refuses. Only three pages had to change, and data caching is untouched |
+| D37 | 2026-10-05 | `dangerouslyAllowLocalIP` exists, gated behind a private host and an explicit flag | The image optimizer blocks private addresses on purpose. Local development needs it, production never does, and the flag alone cannot weaken a public host |
+| D38 | 2026-10-05 | `RATE_LIMIT_RELAXED=1` exists for the end to end suite only | The suite publishes more in ten minutes than the production limit allows in an hour. The flag is absent from `.env.example` and warns loudly on every boot |
+| D39 | 2026-10-05 | Empty query values mean no filter, in the schema | A radio group always submits, so `type=` is what a normal search sends. Treating it as invalid made the search return everything, which looks like a successful search |
+| D40 | 2026-10-05 | The type control becomes links on `/posts/{type}` | The route segment already fixes the type, so a radio group there accepted a choice and ignored it |
+| D41 | 2026-10-05 | Sentry 11 with `dataCollection` spelled out, replacing `sendDefaultPii: false` | Version 11 removed the old option and its defaults collect more. Each category is switched off for a named reason: bodies carry the contact, query strings carry the token |
+| D42 | 2026-10-05 | Search stays a literal substring match for now | It matches the documented `ILIKE` behaviour, and a folded column with a trigram index is a schema change that belongs to its own milestone. Recorded as a known limitation |
+| D43 | 2026-10-05 | A folded `search_text` column, written by the application and matched one word at a time | `ILIKE` against the original columns meant `camara` found nothing for `Cámara` and two words in the wrong order found nothing at all. The folding lives in `foldForSearch` because Postgres has no immutable accent folding function for a generated column |
+| D44 | 2026-10-05 | `search_text` is required with no default | A write path that forgets it becomes a type error instead of a notice that silently cannot be found. It is exactly the failure the integration tests hit while this was being built |
+| D45 | 2026-10-05 | No trigram index yet | `ILIKE '%term%'` on one narrow column answers in milliseconds at this size and the data cache absorbs the repeats. `pg_trgm` is one more extension to enable on Supabase and in CI, and it is documented as the next step rather than paid for now |
+| D46 | 2026-10-05 | Migrations run through a manual workflow, never on every push | A migration applied automatically by a branch would leave production expecting a schema the deploy does not have. Manual, after a person reads the diff |
+| D47 | 2026-10-05 | The deploy sequence lives in `DEPLOY.md` | The order touches accounts and a database that cannot be undone. Writing it down once means the staging rehearsal and the production run follow the same steps |
+| D48 | 2026-10-05 | `tests/fixtures` is generated and gitignored, not committed | The three fixture files are written by `bun run fixtures:images` with sharp, so their bytes follow the installed version. Committing them means a binary diff in the history whenever sharp changes a byte, for files no human reads. The E2E job already ran the command on its own. A missing fixture now fails with the command that builds it |
+| D49 | 2026-10-05 | `.gitignore` covers database dumps and credentials under other extensions | `DEPLOY.md` tells you to take a `pg_dump` before a restore. A custom format dump holds every listing, contacts included as ciphertext, and nothing ignored it. Also added `*.key`, `*.p12`, `*.pfx`, `*.sqlite*`, `*.db` |
+| D50 | 2026-10-05 | `CLAUDE.md` is removed and ignored | It was a one line `@AGENTS.md` pointer for a tool this project does not use. Next.js re-creates it on `next dev` when it detects an agent, so ignoring it keeps it out of the repository instead of leaving it to be re-added. `AGENTS.md` is the single set of rules |
+| D51 | 2026-10-05 | Amicro stays deferred: `@subhanhq/amicro` publishes no binary | The command its own site documents fails with "could not determine executable to run". The components are copy paste source and they need `motion` as a runtime dependency. Adopting it is a decision for the phase that brings the carousel and the animated grid, and it goes through the dependency audit with it |
+| D52 | 2026-10-05 | The site is designed for a phone only, one centred column everywhere | A desktop layout duplicates every decision and every test. On a larger screen the column is capped and centred, so there is one shape to keep correct. The desktop E2E project stays as a smoke check |
+| D53 | 2026-10-05 | Navigation moves to a fixed bottom bar, and the header carries the brand only | The header was wordmark plus two links, which does not fit a 390 px screen next to a script wordmark. Putting navigation at the bottom means the condensed header has nothing to hide, and it gives the two type tabs a permanent home |
+| D54 | 2026-10-05 | The floating publish button only appears on listing routes | It sits over the bottom right corner. On the publish form that corner is the map, on the detail page it is the contact button, and on the map page it is the whole surface. A floating control may not cover interactive content |
+| D55 | 2026-10-05 | The condensing header uses a hysteresis band, 48 px to condense and 16 px to expand | Condensing changes the document height, the browser compensates the scroll position to keep content still, and a single threshold turns that compensation into an endless update loop. The browser suite found it as a crash while revealing a contact |
+| D56 | 2026-10-05 | The root layout calls `connection()` so every page renders per request | The header and the bottom bar are client components, and a prerendered page would ship a stale nonce, which is the exact failure that broke hydration in M5. One line in the layout states the invariant for every route, present and future |
+| D57 | 2026-10-05 | `scroll-padding-bottom` on `html` | The bottom bar is fixed to the viewport, so anything the browser scrolls into view has to keep clear of it. Without this, focusing a control leaves it under the bar and the tap lands on the navigation |
+| D58 | 2026-10-05 | The site is called `Ojete`, not `ojete app` | The owner named it. `siteName`, every title, the Open Graph alt text, the header and two tests follow |
+| D59 | 2026-10-05 | A privacy and data rights page at `/privacidad`, with the Instagram as the contact channel | The notice says what is stored, what is not, the two cookies that exist and what deleting an aviso means. There is no mail and no email address, so the channel is the private link or the Instagram |
+| D60 | 2026-10-05 | The category is read out of the text and nobody is asked for it | The owner asked for it and for the argument: `OBJECT` and `PET` were two boxes that everyone answered wrong half the time, and the vocabulary of what people actually lose fits in neither. The category is nullable on purpose, because no category is an honest answer and a guess is not |
+| D61 | 2026-10-05 | The tagger writes no vocabulary of things down | Only three lists are in the code, and none of them is a category: Spanish function words, the verbs people use to report a loss, and the vague nouns they reach for when they do not want to name the object. Everything else is discovered at runtime, so a site about mondadientes has never heard of mondadientes and still files them |
+| D62 | 2026-10-05 | A tie on term weight is broken by position in the title | "Perdí las llaves en el parque" scores `llave` and `parque` the same. Breaking it alphabetically or by length handed the category to whichever noun was longer, so a park became a category. In Spanish the thing comes before the place, and word order is what carries that |
+| D63 | 2026-10-05 | A tag is offered as a chip only from its second occurrence | With no threshold the first ten avisos fill the chip bar with words that filter down to exactly one result. That reads as a broken filter and teaches people not to touch it. The threshold is a number in one place, `MIN_TAG_OCCURRENCES` |
+| D64 | 2026-10-05 | The category is not offered as a filter chip | It repeats the card's own category chip. Chips filter on the attributes, the category is read from the title, and a visitor who wants that kind of thing searches for its name |
+| D65 | 2026-10-05 | Every list on the page is named with `aria-label` | Three `ul` elements now sit under `main`, and the responsive test that counted columns by `main ul li` started counting wrapped chips. Named lists are also what lets a test say what it means instead of reaching for a selector |
+| D66 | 2026-10-05 | `/` is the lost tab and `/posts/lost` answers 308 to it | Someone who opens the site wants to know what was lost. A third view showing both was a tab that hid half of what you came for. The redirect lives in `next.config.ts` because it is the only place that can answer 308: `redirect()` in a page is a 307, which tells a crawler the move might be undone |
+| D67 | 2026-10-05 | The type is fixed by the route and never travels in the query string | A hand edited `?type=FOUND` on `/` used to be obeyed. Now the route decides, so a shared link cannot smuggle in the other tab |
+| D68 | 2026-10-05 | The tabs are links with `aria-current`, not `role="tab"` | `role="tab"` promises panels that follow the selection in place. These are separate urls that have to survive being shared, bookmarked and opened without javascript, and `aria-current="page"` is the honest marker |
+| D69 | 2026-10-05 | Switching tab drops the filters | Carrying a search for "llave" into the found tab finds nothing, and a tab that lands on an empty list reads as a broken site rather than as a fresh start |
+| D70 | 2026-10-05 | The search debounces 400 ms and navigates with `router.replace` in a transition, with no fetch and no AbortController | One request per pause instead of one per letter, and one history entry instead of one per letter, which would make the back button useless. A hand rolled request would mean reading the rendered list out of a string and replacing it: the same result with more code and a second place where the list can be wrong. `router.replace` inside a transition already discards a superseded result |
+| D71 | 2026-10-05 | The search is still a real form, with the applied filters as hidden inputs | The debounce is an enhancement. With javascript off it is an ordinary `GET` form that carries the tags and the order with it, so the feature does not depend on the enhancement |
+| D72 | 2026-10-05 | Two orderings, `recent` and `oldest`, and the default never in a url | Every option beyond those two would be an ordering nobody asked for, and an ordering nobody uses is a sort the database plans for on every request. Leaving the default out keeps the commonest link on the site short |
+| D73 | 2026-10-05 | `id` breaks the ordering tie | Two avisos published in the same millisecond would otherwise swap places between page 1 and page 2, which looks like a pagination that loses results. The uuid is an arbitrary order, and an arbitrary order that does not move is exactly what is needed |
+| D74 | 2026-10-05 | `buildPageHref` moved to `src/lib/link-query.ts` | Both a server component and a client component need it. Importing it from a view module drags that module's graph, and anything a client component pulls in has to survive being bundled for the browser |
+| D75 | 2026-10-05 | The bottom bar has three destinations | With `/` being the lost tab, an "Inicio" tab was the same place under a different name, and a fourth tab would be a state between the two |
+| D76 | 2026-10-05 | `pageOpenGraph` in `src/lib/site.ts` | Next merges page metadata over the layout field by field, and a page that declares `openGraph.title` came out without the `type` the layout set. A page that says anything about itself now says all of it |
+| D77 | 2026-10-05 | The peach is the owner's artwork, a raster, and the hand-drawn SVG is gone | Explicitly requested. The drawing had been redrawn three times to stop reading as an apple, which is what a drawing this simple costs; a photograph does not have that problem. What is lost is resolution independence, so the derivation is explicit: see D78 |
+| D78 | 2026-10-05 | Two derived files from one source, and a script that owns the difference | The interface renders by url, because a `data:` uri would put 9 kB of base64 into the html of every page with the wordmark. Satori cannot fetch a url while rendering, so the Open Graph images get the bytes inline from a server only module. Two consumers that cannot share one mechanism is the reason there are two files and not one |
+| D79 | 2026-10-05 | `PeachLogo.tsx` may not import `node:fs`; the bytes live in `peach-og.ts` | The build failed with "the chunking context does not support external modules (request: node:fs)". The logo is in the browser graph, so anything it imports has to survive being bundled for the browser. The split is also the right shape: a rendering component and an asset reader |
+| D80 | 2026-10-05 | The build script zeroes the colour under transparent pixels | The supplied artwork carries the peach's own shadow in the RGB channels of pixels whose alpha is zero. Most renderers premultiply and never look at it, so the file looks right in every tool, and anything that resamples in straight alpha drags that dark red into the visible edge. 8 478 of 16 000 pixels were affected |
+| D81 | 2026-10-05 | The png encoder option `palette` is never named, not even as `false` | Measured, not guessed: naming it sends sharp down a different path that encodes the same pixels to 48 kB instead of 9 kB. A comment in the script so the next person does not "tidy" it back |
+| D82 | 2026-10-05 | The tokens and the wordmark were left alone when the mark became a photograph | `#ff7a45` was already within a few points of the peach in the image, so the palette still belongs to the mark. What did change is that the mark is now a photograph next to a script wordmark, which mixes two visual languages. That is the owner's call and it stands |
+| D83 | 2026-10-05 | Live updates arrive over SSE and the payload is a count, not a listing | The owner's decision was a button that says how many avisos are new. A card appearing at the top of a list moves the card the visitor is reading, and on a phone that shift loses a paragraph. The route sends `{count}` and nothing else, and the client refreshes |
+| D84 | 2026-10-05 | The cursor is `createdAt` plus `id`, not a timestamp | Two avisos in the same millisecond are ordinary: double tapping the publish button is enough. A timestamp only cursor leaves the second one behind forever, and it never appears in anybody's live list. The integration suite pins exactly that, and it is the one test a simpler design could not pass |
+| D85 | 2026-10-05 | The stream closes itself after 25 seconds and lets the browser reconnect | This runs on serverless, where a function is killed at a maximum life. A stream that lives until the platform kills it ends in an error the browser cannot tell from a network fault. Closing on our own terms is a clean end of stream, `EventSource` reconnects by itself and sends `Last-Event-ID`, so nothing published in between is missed |
+| D86 | 2026-10-05 | The count is per tab and ignores the text search and the tags | A pill that crosses tabs teaches people to ignore it. One that counts avisos a search will never show is worse than no pill, so the wording stays on what is certain: avisos in this tab. Making it exact means a second implementation of the listing query that can disagree with it |
+| D87 | 2026-10-05 | A rate limited stream answers 429 and lets the connection die | The alternative is a stream that stays open and silent, which needs the client to poll a second endpoint to learn it was throttled. One visitor losing their live updates is the correct outcome for abuse, and the site keeps serving |
+| D88 | 2026-10-05 | The SSE framing lives in `src/lib/sse.ts` and the cursor logic in `src/services/notice-cursor.ts` | The framing is a handful of string rules that are one missing newline away from working in a test and dropping every message in production. The cursor is pure on purpose: importing it from the module that holds Prisma dragged env validation into a unit test about a string, which is what actually happened |
+| D89 | 2026-10-05 | `NOTIFY` is recorded as the next step rather than built | It needs a dedicated `LISTEN` connection, a trigger on insert, and a pool that survives a restart: three more things to be wrong at three in the morning, for a range read an index answers in well under a millisecond |
+
+## 5. Risks and open questions
+
+| Item | State | Note |
+|---|---:|---|
+| Supabase free tier pauses idle databases | Open | E7 covers PITR. Confirm plan tier before launch |
+| OSM and CARTO tile usage policy | Open | Fine at MVP traffic. Check fair-use limits before growth |
+| Predefined bus line data | Open | Curate Santa Fe to Santo Tome from OSM, then extend |
+| Token in confirmation page URL | Accepted | E4 keeps the API header-based. Magic-link exposure is unavoidable without accounts |
+| Web Crypto availability on the runtime | Open | Verify AES-GCM support on Vercel Node runtime during M1 |
+| Geocoder provider | Open | Photon proposed. Fallback is Nominatim with a compliant User-Agent |
+| TypeScript 7 upgrade | Blocked | `typescript-eslint` declares `typescript >=4.8.4 <6.1.0`. Revisit when the peer range widens |
+| ESLint 10 upgrade | Blocked | `eslint-plugin-react` 7.37.5 declares `eslint ^3 ... ^9.7`. Revisit with the plugin release that adds v10 |
+| Search index | Open | No trigram index, by D45. Watch the p95 of `GET /api/posts` after launch, the migration comment says where to add it |
+| Backblaze bucket CORS | Open | The browser uploads with a presigned `PUT`, which needs a CORS rule. The local server ships one. The rule to apply is written out in `DEPLOY.md` |
+| CI has never run on GitHub | Open | The workflow is written and the same steps pass locally. The first push will be its first execution, and the PostGIS service container is the part most likely to need a tweak |
+| Staging and production deploy | Blocked | Needs accounts the owner creates: Vercel, Supabase with point-in-time recovery, Backblaze, Upstash and Sentry. The sequence is in `DEPLOY.md` |
+| Dev-only high advisory in `braces` | Accepted | Reached through `eslint-config-next` to `fast-glob`. No patched version exists upstream, npm suggests downgrading Next config to 14.x. Lint-time only, absent from the production bundle. Runtime audit reports zero findings |
+| `NODE_ENV=development` in the local shell | Open | Breaks `next build` prerendering with `useContext` errors. Build with `NODE_ENV=production` or remove it from the shell profile |
+| Next.js agent files generator | Open | `next dev` re-adds its rules block to `AGENTS.md`. Keep our sections intact above the markers |
+| `unrs-resolver` postinstall blocked by Bun | Accepted | Bun blocks install scripts by default and lint passes without it. Keep it blocked unless a resolver breaks, then add it to `trustedDependencies` deliberately |
+| PostGIS in the Prisma shadow database | Open | `migrate dev` needs PostGIS in `template1`. Applied locally, and the CI service container does the same in both jobs |
+| PostGIS on Supabase | Open | Must be enabled once from the Supabase SQL editor before the first migration deploys |
+| `prisma migrate reset` requires explicit consent | Accepted | Prisma blocks destructive commands in AI harnesses. Never needed: the search migration was reconciled with one `ALTER COLUMN` on the local database instead of a reset |
+| Local S3 server for development | Done | `s3rver` on port 4568 backs the local upload flow and now ships the CORS rule the real bucket needs. Both CI jobs run it |
+| Backblaze bucket configuration | Open | Lifecycle rule for orphan cleanup and the public CDN URL are still pending in the real bucket. Both are in `DEPLOY.md` |
+| Predefined bus line accuracy | Open | The bundled Santa Fe to Santo Tome line is an approximation and is flagged as such. Replace with OpenStreetMap `route=bus` data |
+
+## 6. Session log
+
+| Date | Milestone | What was done | Next step |
+|---|---|---|---|
+| 2026-10-04 | Planning | SDD drafted, stack fixed, amendments E1 to E9 accepted, docs created | Initialize the repo and run M0 |
+| 2026-10-04 | M0 | Created `SDD.md`, `WALKTHROUGH.md`, `AGENTS.md`, `README.md`, `.env.example`, `.gitignore`, `.dockerignore` | Run `create-next-app`, then apply the design tokens |
+| 2026-10-04 | M0 | Scaffolded Next.js 16.3.8 with React 19.2.8, Tailwind 4, `src` dir. Restored `AGENTS.md` after the generator replaced it. Pinned TypeScript 6.0.3 and ESLint 9.39.5 after hitting upstream peer walls. All five gates green | Design tokens, peach SVG logo, security headers, `src/lib/env.ts` |
+| 2026-10-04 | M0 | Migrated to Bun 1.4.2 with `bun.lock`, removed `package-lock.json`, upgraded Vitest to 5.0.3. `tsc` is the typecheck gate. Audit gate names the ignored GHSA | Design tokens, peach SVG logo, security headers, `src/lib/env.ts` |
+| 2026-10-04 | M0 | Design tokens, peach logo, `icon.svg`, Figtree, static CSP with SRI, validated env with 6 unit tests, header, footer, 404 with search, placeholder routes. Fixed two contrast failures in the hover palette. Version bumped to 0.1.0 | M1: Prisma schema, raw PostGIS migration, crypto, rate limits, B2 storage |
+| 2026-10-04 | M1 | Prisma 7.10.0 with the `pg` adapter, schema and two migrations applied against a real PostGIS 3.5 container. Crypto, image, rate limit, storage and env libraries with 46 unit tests and 8 integration tests. Fixed two advisories with overrides. Version bumped to 0.2.0 | M2: publish flow, presigned upload, map picker, geocode proxy |
+| 2026-10-04 | M2 | Publish flow verified end to end against a local S3 server: presign, PUT, create 201, HttpOnly cookie, `/published` link, and the stored photo re-encoded from 2400x1800 with EXIF to 1200x1600 without it. 127 unit tests. Version bumped to 0.3.0 | M3: listings, detail, contact reveal, delete, resolve, 404 |
+| 2026-10-04 | M3 | Listings, filters, detail with read-only map, contact reveal, share, resolve and delete verified end to end. Tried Cache Components and reverted it: partial prerendering swallowed the 404 and the canonical redirect. Fixed a cache serialization crash by moving dates to ISO strings. 159 unit and 26 integration tests. Version bumped to 0.4.0 | M4: SEO, OG images, robots, sitemap, stubs |
+| 2026-10-04 | M4 | `robots.txt`, dynamic `sitemap.xml`, static home OG image and per-listing OG image with the shared peach geometry, verified as rendered PNGs. `/map` stub and a 501 notifications contract for the next phases. Version bumped to 0.5.0 | M5: E2E, k6, CI, Sentry, deploy |
+| 2026-10-05 | M5 | Playwright suite of 97 tests over every button, form and flow a visitor uses, in a desktop and a phone viewport, plus a policy and hydration guard. It found eight defects, including a policy that blocked hydration, photos the optimizer refused, a search that silently returned everything, an upload the policy refused, a zone that could not be published and a private link that would not hide. Fixed all of them, replaced Sentry's removed `sendDefaultPii` with an explicit `dataCollection` baseline, added CI in three jobs, Dependabot and the k6 script. 170 unit and 26 integration tests. Version bumped to 0.6.0 | Create the Vercel, Supabase, B2, Upstash and Sentry accounts, then staging |
+| 2026-10-05 | M5 | Search folded: a required `search_text` column written by the application, one `contains` per word, so `camara` finds "Cámara" and two words match in any order. Verified in the browser, 185 unit and 30 integration tests. Added `DEPLOY.md` with the account sequence, the bucket CORS rule, the verification checklist, the restore procedure and the launch gate, plus a manual migration workflow. Version bumped to 0.7.0 | Create the accounts, deploy staging, rehearse the restore |
+| 2026-10-05 | M5 | Audited `.gitignore` against every file on disk instead of trusting the patterns. Found the one that mattered: `DEPLOY.md` tells you to take a `pg_dump` before a restore and nothing ignored `*.dump`, so a `git add .` after a restore rehearsal would have pushed every listing. Added dumps, credentials under other extensions, generated fixtures, editor and OS residue. Removed the duplicate `/src/generated/prisma` and the redundant `/tests/load/.env`. Deleted `CLAUDE.md`, a pointer file for a tool the project does not use, which Next.js re-creates on `next dev`. `tests/fixtures` is now gitignored: the three files are written by `bun run fixtures:images` with sharp, so their bytes follow the installed version and committing them only churns the history. The E2E helper now fails with the command that builds them instead of an `ENOENT`. No version bump: repository hygiene only, nothing shipped changed | Create the repository and run `git status --porcelain` as the final check |
+| 2026-10-05 | M5 | Redesign phase 1: the site is now a phone shaped column with a fixed bottom navigation, the brand is Pacifico next to a peach redrawn until it stopped reading as an apple, the header carries the brand alone and condenses on scroll, the floating publish button only appears where it cannot cover something interactive, and `/privacidad` states what is stored and how to erase it. Three defects found by the suite and fixed: the bottom bar swallowing taps, the condensing header looping until React crashed the page, and the privacy page being the one route left prerendered without a matching nonce. 105 end to end tests. Amicro did not land: the published package exposes no binary, so D18 stands and nothing was installed. No version bump, this session already moved to 0.7.0 | Phase 2: two tabs, debounced search, chips, dynamic categories and tags |
+| 2026-10-05 | M5 | Redesign phase 2, part one: the category is read out of the text instead of asked for. Dropped the `ListingCategory` enum for a `categories` table the site fills in itself, added `tags` with a GIN index, and wrote `src/lib/tagger.ts`, pure logic that weighs a term by where it appears and breaks a tie on word order, with no vocabulary of things written down anywhere. Removed the "Qué es" control from the publish form and the fixed category radios, and put the filter chips back as tags two or more avisos carry. Dropped `notification_subscriptions`, which had no reason to exist on a site that sends no mail. The unit tests found two real defects in the tagger before it ever ran in a browser: the reporting verbs outranked the thing that was lost, and a park became a category because it was a longer noun. 205 unit, 33 integration and 106 E2E tests. No version bump, this session already moved to 0.7.0 | Phase 2, part two: the two type tabs, 400 ms debounced search, ordering |
+| 2026-10-05 | M5 | Redesign phase 2, part two: the interface over the tags. `/` is now the lost tab and `/posts/lost` answers 308 to it from the config, because that is the only place that can be permanent, so there are two listing routes and not three. `/posts/[type]` became `/posts/found` rather than a segment that accepts one value. The tabs are links with `aria-current` and not `role="tab"`, because each one is a url that has to survive being shared and opened without javascript, and switching tab drops the filters on purpose. The search waits 400 ms after the last keystroke and navigates with `router.replace` inside a transition, with no fetch and no AbortController; it is still a real `GET` form with the applied filters as hidden inputs, so the debounce is an enhancement and not a dependency. Two orderings, with `id` as a tie breaker so two avisos sharing a timestamp cannot swap pages. Moved `buildPageHref` out of the view module, because a client component now needs it and everything a client component imports has to survive being bundled for the browser. The 404 was still linking to the route that moved, which is the one defect the suite caught: the browser suite refused it as a failed request because the redirect made Next prefetch the destination over https on a local http server. 215 unit, 37 integration and 111 E2E tests. No version bump, this session already moved to 0.7.0 | Phase 3: SSE with a database cursor, and the pill that says how many avisos are new |
+| 2026-10-05 | M5 | The peach is now the owner's own artwork. The hand-drawn SVG and `peach-paths.ts` are gone, and with them the reason the drawing existed: it had been redrawn three times to stop reading as an apple, which is what a drawing this simple costs. The artwork is a 160 px png that already had a transparent background, so the first thing it needed was not a background removed but its own shadow erased: it carried the peach's colour in the RGB channels under alpha 0, and 8 478 pixels were affected. `bun run brand:peach` owns the difference between the two consumers that cannot share one mechanism, the interface by url at 9 kB and satori by inline bytes at 27 kB. Measured on the way: naming sharp's png `palette` option, even as `false`, encodes the same pixels to 48 kB. The build then failed with "the chunking context does not support external modules" because `node:fs` had reached the browser graph, so the bytes moved to a server only module. One false alarm worth recording: a screenshot looked like the mark was squashed, and measuring the boxes showed three exact squares. The 320 px Open Graph version is an upscale and cannot be otherwise; Lanczos3 with a light sharpen is as close as a soft rendered object gets. 215 unit, 37 integration and 111 E2E tests. No version bump, this session already moved to 0.7.0 | Phase 3: SSE with a database cursor, and the pill that says how many avisos are new |
+| 2026-10-05 | M5 | Redesign phase 3: live updates. `GET /api/stream` is a real Server Sent Events stream that polls every three seconds and sends `{count}`. The cursor is `createdAt` plus `id`, because two avisos in the same millisecond are ordinary and a timestamp only cursor would leave the second one behind forever; the integration suite pins that case and it is the test a simpler design could not pass. The stream closes itself after 25 seconds because serverless kills long lived functions and a killed stream ends in an error the browser cannot tell from a network fault: closing on our own terms is a clean end of stream, `EventSource` reconnects by itself and sends `Last-Event-ID` back. `Last-Event-ID` is untrusted input, and a header that is not a cursor starts from now rather than from the beginning. The button sits in the flow and says how many avisos are new in this tab, and the count ignores the text search and the tags on purpose: making it exact means a second implementation of the listing query that can disagree with it. The framing lives in `src/lib/sse.ts` and the cursor in `src/services/notice-cursor.ts`, both pure, because importing the cursor from the module that holds Prisma dragged env validation into a unit test about a string, which is exactly what happened. `NOTIFY` is recorded as the next step and not built. 237 unit, 43 integration and 115 E2E tests. No version bump, this session already moved to 0.7.0 | Phase 4: Supabase local, session, the 401 gates, and the registration modal |
+
+## 7. Update rules
+
+1. Mark a checkbox the moment the item is verified, not when it is written.
+2. Move the milestone board and current state before writing the session log entry.
+3. Record every new decision in the decision log on the same session.
+4. Keep a blocked item visible with the reason, never silently skipped.
+5. Never mark `DONE` while the CI pipeline is red.

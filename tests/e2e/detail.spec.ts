@@ -1,0 +1,188 @@
+import { expect, test } from "@playwright/test";
+
+import {
+  blockMapTiles,
+  deleteListing,
+  mapContainer,
+  publishListing,
+  uniqueTitle,
+} from "./helpers/listing";
+
+/**
+ * The detail page is where a visitor decides whether to call. The contact is
+ * hidden until asked for, the map is read only, and a wrong url has to end up
+ * on the canonical one.
+ */
+let listing: Awaited<ReturnType<typeof publishListing>>;
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+
+  listing = await publishListing(page, {
+    title: uniqueTitle("Llave con llavero dewood"),
+    description:
+      "La perdi el viernes a la tarde. Tiene un llavero de madera con las iniciales M y A.",
+    contact: "WhatsApp 341 555 7777",
+  });
+
+  await context.close();
+});
+
+test.afterAll(async ({ request }) => {
+  await deleteListing(request, listing);
+});
+
+test("shows the whole notice and where to look", async ({ page }) => {
+  await blockMapTiles(page);
+  await page.goto(listing.path);
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
+  await expect(page.getByText("Perdido", { exact: true })).toBeVisible();
+  await expect(page.getByText("Punto exacto", { exact: true })).toBeVisible();
+
+  // The category and the tags were read out of the text. Nobody was asked to
+  // classify this notice, so the test asserts the group exists rather than which
+  // words the tagger happened to pick: the wording is the tagger's business and
+  // is pinned by its own unit tests.
+  const etiquetas = page.getByRole("list", { name: "Etiquetas del aviso" });
+
+  await expect(etiquetas).toBeVisible();
+  expect(await etiquetas.getByRole("listitem").count()).toBeGreaterThan(1);
+  await expect(page.getByText(/Publicado (recién publicado|hace)/)).toBeVisible();
+
+  await expect(
+    page.getByText("La perdi el viernes a la tarde. Tiene un llavero de madera"),
+  ).toBeVisible();
+
+  await expect(page.getByRole("heading", { name: "Dónde buscarlo" })).toBeVisible();
+  await expect(page.getByText("Ubicación aproximada, no exacta.")).toBeVisible();
+
+  // The photo is a real image with an accessible name.
+  const photo = page.getByRole("img", { name: listing.title }).first();
+  await expect(photo).toBeVisible();
+
+  // The map renders read only.
+  await expect(mapContainer(page)).toBeVisible();
+  await expect(page.getByText("OpenStreetMap")).toBeVisible();
+});
+
+test("the contact stays hidden until it is asked for", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(listing.path);
+
+  const reveal = page.getByRole("button", { name: "Ver contacto" });
+
+  await expect(reveal).toBeVisible();
+  await expect(
+    page.getByText("El contacto está cifrado. Solo se muestra cuando vos lo pedís."),
+  ).toBeVisible();
+
+  // Not in the html before the click.
+  expect(await page.content()).not.toContain("341 555 7777");
+
+  await reveal.click();
+
+  await expect(page.getByText("341 555 7777")).toBeVisible();
+  await expect(reveal).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Copiar" }).click();
+  await expect(page.getByRole("button", { name: "Copiado" })).toBeVisible();
+
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clipboard).toBe("WhatsApp 341 555 7777");
+});
+
+test("the contact is not in the server response", async ({ page }) => {
+  const response = await page.request.get(listing.path);
+
+  expect(response.status()).toBe(200);
+  expect(await response.text()).not.toContain("341 555 7777");
+});
+
+test("share copies the canonical link", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(listing.path);
+
+  await page.getByRole("button", { name: "Compartir" }).click();
+
+  await expect(page.getByText("Link copiado.")).toBeVisible();
+
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clipboard).toContain(`/post/${listing.id}/`);
+});
+
+test("a wrong slug is redirected to the canonical url", async ({ page }) => {
+  const wrong = `/post/${listing.id}/slug-incorrecto`;
+
+  const redirect = await page.request.get(wrong, { maxRedirects: 0 });
+
+  expect(redirect.status()).toBe(307);
+  expect(redirect.headers().location).toBe(listing.path);
+
+  await page.goto(wrong);
+  await expect(page).toHaveURL(new RegExp(`${listing.path.replace(/\//g, "\\/")}$`));
+});
+
+test("an unknown id answers 404 with the search form", async ({ page }) => {
+  const id = crypto.randomUUID();
+
+  const response = await page.request.get(`/post/${id}/cualquier-cosa`);
+
+  expect(response.status()).toBe(404);
+
+  await page.goto(`/post/${id}/cualquier-cosa`);
+
+  await expect(
+    page.getByRole("heading", { name: "No encontramos esta página" }),
+  ).toBeVisible();
+  await expect(page.getByPlaceholder("Buscar por nombre, objeto o mascota")).toBeVisible();
+
+  await page.getByRole("link", { name: "Avisos de cosas perdidas" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("a malformed id answers 404 without touching the database", async ({ page }) => {
+  const response = await page.request.get("/post/no-es-un-uuid/cualquier-cosa");
+
+  expect(response.status()).toBe(404);
+
+  await page.goto("/post/no-es-un-uuid/cualquier-cosa");
+  await expect(
+    page.getByRole("heading", { name: "No encontramos esta página" }),
+  ).toBeVisible();
+});
+
+test("a resolved notice hides the contact and explains why", async ({ page, request }) => {
+  const resolved = await publishListing(page, {
+    title: uniqueTitle("Ya lo encontré"),
+    description: "Apareció debajo de un banco en la plaza, ya está en casa.",
+  });
+
+  const marked = await request.patch(`/api/posts/${resolved.id}/resolved`, {
+    headers: { "x-delete-token": resolved.token },
+  });
+
+  expect(marked.status()).toBe(200);
+
+  await page.goto(resolved.path);
+
+  await expect(page.getByText("Resuelto", { exact: true })).toBeVisible();
+  await expect(page.getByText("Este aviso ya fue resuelto")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ver contacto" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Compartir" })).toBeVisible();
+
+  await deleteListing(request, resolved);
+});
+
+test("a card in the list leads to its notice", async ({ page }) => {
+  await page.goto(`/?q=${encodeURIComponent(listing.title)}`);
+
+  const card = page.getByRole("heading", { level: 2, name: listing.title });
+
+  await expect(card).toBeVisible();
+  await card.click();
+
+  await expect(page).toHaveURL(new RegExp(`${listing.path.replace(/\//g, "\\/")}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
+});

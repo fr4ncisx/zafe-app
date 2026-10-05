@@ -1,0 +1,48 @@
+# Dependencies and build artifacts
+node_modules
+.next
+out
+build
+dist
+coverage
+.nyc_output
+playwright-report
+test-results
+.vercel
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+**/.env.local
+
+# Version control
+.git
+.gitignore
+.github
+
+# Tests and load scripts
+tests
+
+# Documentation and agent instructions
+*.md
+!README.md
+
+# Editor and OS noise
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Caches
+.cache
+tmp
+temp

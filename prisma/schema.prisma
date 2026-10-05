@@ -1,0 +1,119 @@
+// Prisma schema for ojete app.
+//
+// Identifiers are English. Geo columns come from raw SQL migrations because
+// Prisma does not model the geography type.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ListingType {
+  LOST
+  FOUND
+}
+
+enum ListingCategory {
+  OBJECT
+  PET
+}
+
+enum ListingStatus {
+  ACTIVE
+  RESOLVED
+}
+
+enum LocationKind {
+  /// Single pin dropped by the user.
+  POINT
+
+  /// Circle of a given radius in meters.
+  AREA
+
+  /// Free polyline, used for bus lines.
+  ROUTE
+}
+
+/// A lost or found object or pet. Contact is never stored in plaintext.
+model Listing {
+  id String @id @default(uuid()) @db.Uuid
+
+  type   ListingType
+  status ListingStatus @default(ACTIVE)
+
+  /// What kind of thing this is, decided by the tagger from the text. Nullable
+  /// on purpose: when nothing stands out there is no honest category, and
+  /// inventing one is worse than leaving it out.
+  categoryId String?   @db.Uuid
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  /// Attributes the tagger read out of the text, folded and lowercase. Public,
+  /// unlike `searchText`: they are what the filter chips are built from.
+  tags String[] @default([]) @map("tags")
+
+  title       String  @db.VarChar(120)
+  description String  @db.Text
+  locationLabel String @db.VarChar(160)
+
+  /// Lowercase, accent free copy of title, description and location label.
+  /// Written once on create and matched with one `contains` per searched word,
+  /// so a visitor finds "Cámara" typing "camara". Required, with no default on
+  /// purpose: forgetting it has to be a type error, not an unsearchable notice.
+  /// Never sent to the client.
+  searchText String @map("search_text") @db.Text
+
+  locationKind LocationKind @default(POINT)
+
+  /// Centroid of `geom`, kept in sync on write. Used by cards, OG images
+  /// and ordering, where a full geometry read is wasteful.
+  lat Float
+  lng Float
+
+  /// Radius in meters for `AREA` locations.
+  radiusM Int?
+
+  /// Point, polygon, or line. Managed through raw SQL.
+  geom Unsupported("geography(Geometry, 4326)")?
+
+  /// AES-256-GCM ciphertext with a versioned key prefix.
+  contactCiphertext String @db.Text
+
+  photoKey String @db.VarChar(255)
+  photoUrl String @db.VarChar(1024)
+
+  /// HMAC-SHA256 of the private token. The token itself is shown once.
+  deletionTokenHash String @unique @db.VarChar(128)
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  resolvedAt DateTime?
+
+  @@index([type, status, createdAt])
+  @@index([categoryId, status])
+  @@index([status, createdAt])
+  @@map("listings")
+}
+
+/**
+ * A kind of thing, learned from what people write instead of being written down
+ * beforehand. "Llaves", "Gato", "Mochila". The vocabulary grows with the site:
+ * the first person to write about a lost key creates the row.
+ */
+model Category {
+  id    String @id @default(uuid()) @db.Uuid
+
+  /// Folded and lowercase, so "Llaves" and "llaves" are the same row.
+  slug String @unique @db.VarChar(60)
+
+  /// As written by the first person, used as the chip label.
+  label String @db.VarChar(60)
+
+  createdAt DateTime  @default(now())
+  listings  Listing[]
+
+  @@map("categories")
+}

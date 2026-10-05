@@ -1,0 +1,129 @@
+import "server-only";
+
+import { createTokenPair, encryptContact } from "@/lib/crypto";
+import { prisma } from "@/lib/prisma";
+import { listingSearchText } from "@/lib/search";
+import { listingPath } from "@/lib/slug";
+import { publicPhotoUrl } from "@/lib/storage";
+import { readListing } from "@/lib/tagger";
+import type { CreateListingInput } from "@/validations/listing";
+
+/** "llave" reads as "Llave" when it becomes a chip. */
+function capitalize(term: string): string {
+  return term.charAt(0).toUpperCase() + term.slice(1);
+}
+
+export type CreatedListing = {
+  id: string;
+  path: string;
+  /** Shown exactly once. Never stored, never sent to a server again. */
+  token: string;
+  photoUrl: string;
+};
+
+/**
+ * Builds the WKT for the geometry. Values already passed Zod as finite
+ * numbers inside the Santa Fe box, and `toFixed` removes any chance of
+ * surprising characters reaching the statement.
+ */
+function toWkt(input: CreateListingInput): string {
+  const point = (lat: number, lng: number) => `${lng.toFixed(6)} ${lat.toFixed(6)}`;
+
+  if (input.locationKind === "ROUTE" && input.line && input.line.length >= 2) {
+    const coordinates = input.line.map(([lng, lat]) => point(lat, lng)).join(", ");
+
+    return `SRID=4326;LINESTRING(${coordinates})`;
+  }
+
+  return `SRID=4326;POINT(${point(input.lat, input.lng)})`;
+}
+
+/**
+ * Creates a listing and its geometry in one transaction.
+ *
+ * `lat` and `lng` are recomputed from the geometry by the database, so the
+ * cheap centroid columns can never drift away from the authoritative shape.
+ */
+export async function createListing(
+  input: CreateListingInput,
+): Promise<CreatedListing> {
+  const { token, tokenHash } = createTokenPair();
+  const photoUrl = publicPhotoUrl(input.photoKey);
+
+  // Read out of the text what was written. The category row is created on first
+  // use, which is how the vocabulary grows without anyone maintaining a list.
+  const read = readListing(input);
+
+  const listing = await prisma.$transaction(async (tx) => {
+    let categoryId: string | null = null;
+
+    if (read.category) {
+      const category = await tx.category.upsert({
+        where: { slug: read.category },
+        create: { slug: read.category, label: capitalize(read.category) },
+        update: {},
+        select: { id: true },
+      });
+
+      categoryId = category.id;
+    }
+
+    const created = await tx.listing.create({
+      data: {
+        type: input.type,
+        categoryId,
+        tags: read.tags,
+        title: input.title,
+        description: input.description,
+        locationLabel: input.locationLabel,
+        // Folded once here so the search can compare folded terms later. The
+        // tags go in too, so a tag is also something you can search for.
+        searchText: listingSearchText({ ...input, tags: read.tags }),
+        locationKind: input.locationKind,
+        lat: input.lat,
+        lng: input.lng,
+        radiusM: input.radiusM ?? null,
+        contactCiphertext: encryptContact(input.contact),
+        photoKey: input.photoKey,
+        photoUrl,
+        deletionTokenHash: tokenHash,
+      },
+      // Explicit select. Contact ciphertext is not needed past this point.
+      select: { id: true, title: true },
+    });
+
+    if (input.locationKind === "AREA" && input.radiusM !== undefined) {
+      await tx.$executeRaw`
+        UPDATE listings
+        SET geom = ST_Buffer(
+              ST_SetSRID(ST_MakePoint(${input.lng}, ${input.lat}), 4326)::geography,
+              ${input.radiusM}
+            )
+        WHERE id = ${created.id}::uuid
+      `;
+    } else {
+      await tx.$executeRaw`
+        UPDATE listings
+        SET geom = ST_GeogFromText(${toWkt(input)})
+        WHERE id = ${created.id}::uuid
+      `;
+    }
+
+    await tx.$executeRaw`
+      UPDATE listings
+      SET lat = ST_Y(ST_Centroid(geom::geometry)),
+          lng = ST_X(ST_Centroid(geom::geometry))
+      WHERE id = ${created.id}::uuid
+        AND geom IS NOT NULL
+    `;
+
+    return created;
+  });
+
+  return {
+    id: listing.id,
+    path: listingPath(listing.id, listing.title),
+    token,
+    photoUrl,
+  };
+}

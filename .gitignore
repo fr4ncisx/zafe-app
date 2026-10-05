@@ -1,0 +1,131 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment variables. .env.example is committed on purpose
+.env
+.env.*
+!.env.example
+.envrc
+
+# Tests
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+.playwright/
+tests/.output/
+
+# Generated test fixtures. Rebuilt by `bun run fixtures:images`, which the end
+# to end job runs on its own. Committing them would put binary churn in the
+# history every time the installed sharp version changes a byte
+/tests/fixtures/
+
+# Vercel
+.vercel
+
+# Generated Prisma client
+/src/generated/
+
+# Prisma generated agent skills and config helpers
+/.agents/
+/.windsurf/
+/.claude/
+skills-lock.json
+
+# Supabase CLI
+supabase/.branches
+supabase/.temp
+
+# Logs
+logs/
+*.log
+*.log.*
+nohup.out
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editors and IDEs
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Secrets and keys. `.pem` is above; these are the other names a credential
+# turns up with, plus the database dumps DEPLOY.md tells you to take before a
+# restore
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+*.db
+
+# Database exports. A custom format dump holds every listing, so it must never
+# reach a repository
+*.dump
+*.sql.gz
+*.tar.gz
+*.zip
+
+# Screenshots and captures dropped in the project root. Anchored on purpose:
+# images that belong to the project live in `public` or `src`, and this does not
+# reach them
+/*.png
+/*.jpg
+/*.jpeg
+/*.webm
+
+# Editor residue
+*.bak
+*.orig
+*.rej
+*.tmp
+*~
+
+# OS residue, beyond the ones above
+._*
+__MACOSX/
+ehthumbs.db
+
+# Agent rules for tools this project does not use. AGENTS.md is the single set
+# of rules; a pointer file is not a document of the project
+CLAUDE.md
+.opencode/
+
+# Misc
+.cache/
+tmp/
+temp/
+*.pem
+
+# Local development storage server
+.s3rver/
+
+# Supabase CLI. `config.toml` is committed on purpose: it is the local stack this
+# project develops against. `.temp` holds a downloaded binary and the per machine
+# port map, `.branches` is per developer git state, and `snippets` is the SQL the
+# CLI bind mounts into the database container, which is empty until somebody writes
+# a snippet.
+supabase/.temp/
+supabase/.branches/
+supabase/snippets/
+supabase/volumes/

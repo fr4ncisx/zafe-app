@@ -1,0 +1,16 @@
+# Line endings are normalized in the repository and kept LF in the working tree.
+#
+# Without this the same file is CRLF on Windows and LF on CI, and every diff
+# between the two is the entire file. It also matters for the shell scripts under
+# `scripts/`, which a CRLF shebang stops the kernel from executing.
+* text=auto eol=lf
+
+# Assets that must never be touched by a text conversion. `public/brand/peach.png`
+# is the owner's artwork and `icon.png` is derived from it, and both are read by
+# satori at build time: a corrupted byte here is a broken share preview.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.woff binary
+*.woff2 binary

@@ -1,0 +1,244 @@
+# Deploy
+
+Everything needed to take ojete app from this repository to production, in the order it has to
+happen. Nothing here is automated on purpose: the first deploy touches a database that cannot be
+undone, so each step waits for a person.
+
+Read `SDD.md` for what the system is and `AGENTS.md` for the rules. This file is only the order of
+the operations.
+
+---
+
+## 1. Accounts to create
+
+| # | Service | What to create | What to write down |
+|---|---|---|---|
+| 1 | GitHub | The repository, if it does not exist yet | The clone url |
+| 2 | Supabase | One project per environment, `staging` and `production` | `DATABASE_URL` (pooler, port 6543) and `DIRECT_URL` (direct, port 5432) |
+| 3 | Backblaze B2 | One bucket per environment | Bucket name, region, an application key with `writeFiles`, `readFiles`, `deleteFiles` |
+| 4 | Upstash Redis | One database per environment | REST url and REST token |
+| 5 | Vercel | One project, connected to the repository | Project id, and the production domain |
+| 6 | Sentry | One project, `Next.js` platform | DSN, org, project, an auth token for source maps |
+
+Generate the crypto material **per environment**. Reusing a key between staging and production means
+a staging leak decrypts in production.
+
+```bash
+openssl rand -base64 32   # CONTACT_ENCRYPTION_KEY
+openssl rand -base64 32   # TOKEN_SECRET
+```
+
+---
+
+## 2. Database, per environment
+
+1. In the Supabase dashboard, open **Settings → Database → Extensions** and enable `postgis`. The
+   schema migration creates a `geography` column and will fail without it.
+2. Open **Settings → Database → Connection string** and copy both:
+   - the **session pooler** string, port `6543`, into `DATABASE_URL`
+   - the **direct** string, port `5432`, into `DIRECT_URL`
+3. Turn on **point-in-time recovery**. It is what makes the restore procedure in section 8 possible,
+   and the free tier has to be confirmed to include it.
+4. Run the migrations, either locally against the production url or through the workflow:
+
+   ```bash
+   # Actions → Database migrations → Run workflow, choose the environment
+   ```
+
+   Or from a machine with the production values in `.env`:
+
+   ```bash
+   bunx prisma migrate deploy
+   ```
+
+   Never `migrate dev` against production. It wants a shadow database and it wants to write.
+
+---
+
+## 3. Object storage, per environment
+
+1. Create the bucket, private. Nothing reads it by listing.
+2. Add the CORS rule below. **The browser uploads the photo straight to the bucket**, and without
+   this rule every publish ends in "Falló la subida de la foto".
+
+   | Setting | Value |
+   |---|---|
+   | Allowed origin | `https://your-domain` and `https://your-domain.vercel.app` |
+   | Allowed methods | `PUT`, `GET`, `HEAD` |
+   | Allowed headers | `*` |
+   | Expose headers | `ETag` |
+   | Max age | `3000` |
+
+   In XML, for the dashboard's advanced editor:
+
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <CORSConfiguration>
+     <CORSRule>
+       <AllowedOrigin>https://your-domain</AllowedOrigin>
+       <AllowedMethod>PUT</AllowedMethod>
+       <AllowedMethod>GET</AllowedMethod>
+       <AllowedMethod>HEAD</AllowedMethod>
+       <AllowedHeader>*</AllowedHeader>
+       <ExposeHeader>ETag</ExposeHeader>
+       <MaxAgeSeconds>3000</MaxAgeSeconds>
+     </CORSRule>
+     <CORSRule>
+       <AllowedOrigin>https://your-domain.vercel.app</AllowedOrigin>
+       <AllowedMethod>PUT</AllowedMethod>
+       <AllowedMethod>GET</AllowedMethod>
+       <AllowedMethod>HEAD</AllowedMethod>
+       <AllowedHeader>*</AllowedHeader>
+       <ExposeHeader>ETag</ExposeHeader>
+       <MaxAgeSeconds>3000</MaxAgeSeconds>
+     </CORSRule>
+   </CORSConfiguration>
+   ```
+
+3. Add the lifecycle rule that deletes orphans. A listing photo lives in `YYYY/MM/<uuid>.<ext>`, so
+   one rule per day on the whole bucket, deleting anything older than two days, is enough: anything
+   referenced by a live listing is younger than that.
+
+4. Set `B2_PUBLIC_BASE_URL` to the bucket's public download base, for example
+   `https://f000.backblazeb2.com/file/ojeteapp`. The image optimizer reads from it, so it has to be
+   reachable without a key.
+
+---
+
+## 4. Environment variables
+
+Same names in both environments. `.env.example` is the list, and `src/lib/env.ts` refuses to boot
+without them.
+
+| Variable | Where it comes from |
+|---|---|
+| `DATABASE_URL` | Supabase session pooler |
+| `DIRECT_URL` | Supabase direct connection |
+| `CONTACT_ENCRYPTION_KEY` | `openssl rand -base64 32`, unique per environment |
+| `TOKEN_SECRET` | `openssl rand -base64 32`, unique per environment |
+| `B2_ACCOUNT_ID`, `B2_REGION`, `B2_ACCESS_KEY_ID`, `B2_SECRET_ACCESS_KEY`, `B2_BUCKET` | Backblaze |
+| `B2_PUBLIC_BASE_URL` | Backblaze download base |
+| `B2_ENDPOINT` | **Empty in production.** It exists only to point at the local storage server |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash |
+| `GEOCODER_ALLOWED_HOSTS` | `photon.komoot.io`, comma separated |
+| `NEXT_PUBLIC_SITE_URL` | The public origin, `https://your-domain` with no trailing slash |
+| `NEXT_PUBLIC_SENTRY_DSN` | Sentry |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Sentry, only for the build that uploads source maps |
+
+Two variables exist for local work and must stay unset in production:
+
+| Variable | Why it must not be set |
+|---|---|
+| `ALLOW_PRIVATE_PHOTO_HOST` | The image optimizer refuses private hosts to avoid being an SSRF proxy. Only the local storage server on `127.0.0.1` needs it |
+| `RATE_LIMIT_RELAXED` | Disables rate limiting entirely and warns on every boot |
+
+---
+
+## 5. Vercel
+
+1. Import the repository. Set the package manager to **Bun**, which Vercel reads from
+   `packageManager` in `package.json`.
+2. Add the environment variables of the chosen environment to the project, and keep them out of
+   preview deployments unless a preview is meant to write to production data. Previews pointing at
+   the production bucket is how a preview URL leaks a listing into a real visitor's search.
+3. Deploy. `bun run build` runs `prisma generate` and `next build`; no custom build command.
+4. Attach the domain. `NEXT_PUBLIC_SITE_URL` has to be that domain before the deploy that matters,
+   because the canonical urls, the sitemap and the Open Graph images are built from it.
+5. After the domain is live, deploy once more so the canonicals and the sitemap use it.
+
+---
+
+## 6. Sentry
+
+1. Create the project with the **Next.js** platform.
+2. Paste the DSN into `NEXT_PUBLIC_SENTRY_DSN`. Without it nothing is sent: the sdk is not even
+   imported.
+3. For readable production stack traces, create an auth token and set `SENTRY_ORG`,
+   `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` in the project settings. Source maps upload during the
+   build.
+4. Confirm the baseline stayed restrictive: an error report must contain no cookies, no request
+   body, no query string and no IP. Trigger an error on a preview and read the event.
+
+---
+
+## 7. Verification before calling it live
+
+Do this on staging first, then on the production url. Each step is a thing a visitor does.
+
+| # | Check | How |
+|---|---|---|
+| 1 | The home page answers with a nonce policy | `curl -sI https://your-domain` shows `content-security-policy` with `strict-dynamic` |
+| 2 | The site hydrates | Open it in a browser, click a card |
+| 3 | Photos load through the optimizer | A card shows its picture, and `/_next/image` answers 200 in the network tab |
+| 4 | Publishing works end to end | Publish a notice with a photo. The success screen shows the private link |
+| 5 | The private link resolves and deletes | Open it, mark it resolved, then delete it. The detail page answers 404 afterwards |
+| 6 | The contact is not in the listing response | `curl -s https://your-domain/api/posts?limit=1` has no `contact` |
+| 7 | The contact reveals on demand | Click "Ver contacto" on the published notice |
+| 8 | Rate limits are on | Publishing more than five notices in ten minutes answers 429. Do not run this in production with real data at hand, use the preview |
+| 9 | Crawlers see the right urls | `/robots.txt` and `/sitemap.xml` answer, and the sitemap holds the published notice |
+| 10 | Error monitoring is on | Trigger a 404 on a nonsense url and find the event in Sentry |
+| 11 | Migrations are applied | `bunx prisma migrate status` against production reports no pending migration |
+
+Delete the notices created by steps 4 and 5 through their private links. Production starts empty.
+
+---
+
+## 8. Restore procedure
+
+Point-in-time recovery on Supabase restores the whole database to a moment in time. It is the answer
+to "someone deleted the table" and to "a deploy wrote bad rows".
+
+1. Supabase dashboard → the project → **Settings → Database → Point-in-time recovery**.
+2. Pick a moment before the damage. Take the newest one that is still before it.
+3. Restore. Supabase restores into the same project, so the current data is gone: take a logical
+   dump of whatever is still worth keeping first.
+
+   ```bash
+   pg_dump "$DIRECT_URL" --format=custom --file="before-restore-$(date +%F).dump"
+   ```
+
+4. Compare the dump against what was live and merge by hand if it is worth keeping. A restore is not
+   a merge.
+5. Verify after the restore:
+
+   ```bash
+   bunx prisma migrate status
+   curl -s "$NEXT_PUBLIC_SITE_URL/api/posts?limit=1"
+   ```
+
+6. Record the incident in `WALKTHROUGH.md`.
+
+**This procedure has to be rehearsed once before production**, on staging, with a restore that is
+then thrown away. A restore nobody has ever run is a plan, not a procedure. Tick that box in
+`WALKTHROUGH.md` only after doing it.
+
+---
+
+## 9. Rollback
+
+| What broke | What to do |
+|---|---|
+| A bad deploy | Vercel instant rollback, or redeploy the previous commit |
+| A bad migration | A forward fix. `migrate deploy` never rolls back on its own |
+| Bad rows written by a deploy | Restore to a point before the deploy, section 8 |
+| A leaked secret | Rotate it: `CONTACT_ENCRYPTION_KEY` needs a re-encrypt of every contact, `TOKEN_SECRET` invalidates every outstanding private link |
+
+Rolling back the code but not the database is usually enough, because every migration in this project
+is additive.
+
+---
+
+## 10. Launch checklist
+
+Everything below is what turns the version into `1.0.0`.
+
+- [ ] Staging verified, section 7
+- [ ] Production verified, section 7
+- [ ] Point-in-time recovery enabled **and rehearsed**
+- [ ] Restore procedure walked once, section 8
+- [ ] A real notice published by a real person on a real phone, deleted with its private link
+- [ ] Backblaze lifecycle rule active
+- [ ] Sentry alerts configured on the error rate
+- [ ] CI green on the default branch
+- [ ] Custom domain live, `NEXT_PUBLIC_SITE_URL` matching it
+- [ ] `WALKTHROUGH.md` updated, version moved to `1.0.0`
