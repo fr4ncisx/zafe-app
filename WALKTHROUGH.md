@@ -14,7 +14,7 @@ Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED`.
 | Current status | IN PROGRESS. Code complete, deploy pending |
 | Current version | `0.7.0`, development. `MAJOR` reserved for the production release |
 | Last updated | 2026-10-05 |
-| Repository | Not initialized as a git repository. No commits created |
+| Repository | `git@github.com:fr4ncisx/ojeteapp-v2.git`, branch `main`, two commits, **nothing pushed** |
 | Deployed environments | None |
 
 ## 2. Milestone board
@@ -32,7 +32,7 @@ Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED`.
 
 ### M0 — Scaffold and design system
 
-- [ ] Initialize the git repository and the first commit. Deferred by explicit user decision, see D13
+- [x] Git repository and first commit. Done on explicit instruction, see D90. 153 files in one commit, nothing pushed
 - [x] `create-next-app` with TypeScript, Tailwind, App Router, `src` directory, no repository created
 - [x] Verify the Next.js, React, and TypeScript versions are the latest stable the toolchain supports
 - [x] Migrate the project to Bun: `bun.lock`, `bun install`, no `package-lock.json`
@@ -280,6 +280,9 @@ group exists and the wording is left to the tagger's own unit tests.
 | D87 | 2026-10-05 | A rate limited stream answers 429 and lets the connection die | The alternative is a stream that stays open and silent, which needs the client to poll a second endpoint to learn it was throttled. One visitor losing their live updates is the correct outcome for abuse, and the site keeps serving |
 | D88 | 2026-10-05 | The SSE framing lives in `src/lib/sse.ts` and the cursor logic in `src/services/notice-cursor.ts` | The framing is a handful of string rules that are one missing newline away from working in a test and dropping every message in production. The cursor is pure on purpose: importing it from the module that holds Prisma dragged env validation into a unit test about a string, which is what actually happened |
 | D89 | 2026-10-05 | `NOTIFY` is recorded as the next step rather than built | It needs a dedicated `LISTEN` connection, a trigger on insert, and a pool that survives a restart: three more things to be wrong at three in the morning, for a range read an index answers in well under a millisecond |
+| D90 | 2026-10-05 | The repository exists, with one initial commit and nothing pushed | Explicit owner instruction, which supersedes the rule against `git init` on our own. Remote `git@github.com:fr4ncisx/ojeteapp-v2.git`, branch `main`. **Nothing is pushed until the owner says so**, and the instruction is explicit about that |
+| D91 | 2026-10-05 | One initial commit rather than a reconstructed history | The project was developed without version control, so any split would have fabricated states that never existed, and the intermediate ones would not have compiled. `WALKTHROUGH.md` already is the history: milestones, eleven defects, D1 to D89 and a session log |
+| D92 | 2026-10-05 | `.gitattributes` normalizes line endings to LF | Without it every file is CRLF on Windows and LF on CI, so a diff between them is the whole file. It also matters for the shell scripts under `scripts/`, which a CRLF shebang stops the kernel from executing. The brand PNGs are marked binary: satori reads them at build time and a corrupted byte is a broken share preview |
 
 ## 5. Risks and open questions
 
