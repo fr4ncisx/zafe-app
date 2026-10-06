@@ -6,7 +6,7 @@ import { getPublicListing } from "@/services/listing-queries";
 import { listingIdSchema } from "@/validations/listing";
 import { listingPath } from "@/lib/slug";
 
-export const alt = "Aviso en ojete app";
+export const alt = "Aviso en Ojete";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 

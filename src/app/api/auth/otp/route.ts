@@ -72,6 +72,6 @@ export async function GET() {
   return problemResponse({
     status: 405,
     title: "Método incorrecto",
-    detail: "Este endpoint acepta POST.",
+    detail: "Este recurso acepta POST.",
   });
 }

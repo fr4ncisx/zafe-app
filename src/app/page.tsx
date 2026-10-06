@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { Wordmark } from "@/components/brand/Wordmark";
+
 import {
   ListingGrid,
   Pagination,
@@ -29,7 +29,7 @@ import { parseListingQuery, toLinkQuery } from "@/validations/listing-query";
  */
 const TITLE = "Cosas perdidas en Santa Fe";
 const DESCRIPTION =
-  "Avisos de objetos y mascotas perdidas en Santa Fe, Argentina. Buscá por texto, tag o zona.";
+  "Avisos de objetos y mascotas perdidas en Santa Fe, Argentina. Buscá por texto, etiqueta o zona.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -72,7 +72,14 @@ async function HomeContent({ searchParams }: PageProps) {
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <Wordmark size="lg" sparkle className="text-primary" />
+        {/*
+          No wordmark here, on purpose.
+
+          The header is the brand and it is on every page, so a second mark a few
+          centimetres below it repeated the name twice on the first screen anybody
+          sees. It was written before the header existed. What is left is the line
+          that says what the site is, which the mark was not saying anyway.
+        */}
         <h1 className="text-2xl font-semibold tracking-tight text-texto">
           Cosas perdidas en Santa Fe
         </h1>
