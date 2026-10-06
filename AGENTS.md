@@ -47,7 +47,7 @@ src/prisma/           Schema, migrations, client
 3. Shared validation schemas live in `src/validations/` and are imported by both the route and the form.
 4. Extraction of a separate backend happens only with a measurable reason: WebSockets, long jobs, or a second client. Not for tidiness.
 5. One layout, phone shaped. The content column is capped and centred on a larger screen. Do not add a second breakpoint: two layouts mean every decision and every test exists twice.
-6. A fixed or floating control may never cover something interactive. The bottom navigation owns the bottom of the viewport and `html` carries `scroll-padding-bottom` so the browser keeps scrolled-to content clear of it. The floating publish button is hidden on the routes where the corner belongs to the map or to another button.
+6. A fixed or floating control may never cover something interactive. There is no fixed control at the bottom of the viewport: the bottom navigation and the floating publish button were both removed, because a translucent tab bar with a pill above it read as a native app and it covered the photograph on a card, which is a link. Publishing is a header link, the map is a link beside the tabs, and `html` carries no `scroll-padding-bottom`. If a fixed control ever comes back, the scroll padding comes back with it.
 7. A header that changes height on scroll needs a hysteresis band. Condensing changes the document height, the browser compensates the scroll position, and a single threshold turns that into an endless update loop. The band must be wider than the height the header loses.
 
 ## 4. Data and security conventions
