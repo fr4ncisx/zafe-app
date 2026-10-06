@@ -16,6 +16,8 @@ Read `SDD.md` before designing anything. Update `WALKTHROUGH.md` before every co
 6. **Bun is the only toolchain.** Bun installs, runs scripts, and executes binaries. Never use npm, yarn, pnpm, or npx. Type checking always goes through `tsc`, never through the transpiler.
 7. **Never create a repository or a commit unless the user explicitly asks.** No `git init`, no `git commit`, no remote configuration. Prepare the work, report it, and wait.
 8. **Never let scaffolding overwrite project documents.** `SDD.md`, `WALKTHROUGH.md`, `AGENTS.md`, and `README.md` belong to this project. Re-read and restore them if a generator replaces them.
+9. **Answer with the conclusion first.** The owner reads on a phone. Every reply opens with the answer in a line or two, and the detail follows only if it is asked for. A long explanation of work that is already done and verified is noise, and so is restating a diff. Lead with what changed, what is green, and what needs the owner, in that order.
+
 
 ## 2. Server and client boundary
 
