@@ -81,3 +81,28 @@ export async function readSession(): Promise<Session | null> {
 
   return { userId: user.id, email: user.email ?? null };
 }
+
+/**
+ * Whether the browser carries a session, without asking Supabase.
+ *
+ * This exists for exactly one caller: whether to draw the "Entrar" button. That is
+ * a statement about the person looking at the page, not an authorization decision
+ * about a request, so it does not pay for the round trip `readSession` makes. That
+ * function is what every gated route uses and it does not change to this.
+ *
+ * The gap is bounded and worth saying out loud. `getSession` trusts the cookie
+ * rather than verifying it, so a cookie that outlived a sign out somewhere else
+ * would hide the button for somebody who has no account. The consequence is not a
+ * wall: publishing and revealing a contact both answer 401 and open the same
+ * dialog, so a visitor in that state is one press away from the screen that fixes
+ * it. Verified rather than trusted is the right call for a gate and the wrong one
+ * for a label.
+ */
+export async function hasSessionCookie(): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  return Boolean(session);
+}

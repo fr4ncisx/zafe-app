@@ -198,3 +198,81 @@ test.describe("the account dialog", () => {
     await expect(svg).toHaveAttribute("aria-hidden", "true");
   });
 });
+
+/**
+ * The button in the header.
+ *
+ * Separate describe because it is the one thing on the site that is about being
+ * signed in, and the two cases are opposites: what a stranger sees and what
+ * somebody with an account sees. Both have to be true, and the second one is the
+ * easier half to forget.
+ */
+test.describe("the sign in button", () => {
+  test.describe("without a session", () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test("it opens the dialog without anybody filling anything first", async ({
+      page,
+    }) => {
+      /*
+        This is the whole reason the button exists. The other two tests reach the
+        dialog by pressing send on a form and being refused, which is a visitor who
+        already wanted something. Somebody who wants an account and nothing else
+        had nowhere to go until now.
+      */
+      await page.goto("/");
+
+      await page.getByRole("button", { name: "Entrar" }).click();
+
+      const dialog = page.getByRole("dialog");
+
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("heading", { name: "Entrá a tu cuenta" })).toBeVisible();
+      await expect(dialog.getByLabel("Correo electrónico")).toBeFocused();
+    });
+
+    test("it stays in both scroll states, because a control that appears on scroll is not there when you arrive", async ({
+      page,
+    }) => {
+      await page.goto("/");
+
+      const header = page.getByRole("banner");
+      const button = page.getByRole("button", { name: "Entrar" });
+
+      await expect(header).toHaveAttribute("data-compact", "false");
+      await expect(button).toBeVisible();
+
+      const tall = (await header.boundingBox())?.height;
+
+      await page.mouse.wheel(0, 600);
+      await expect(header).toHaveAttribute("data-compact", "true");
+      await expect(button).toBeVisible();
+
+      const short = (await header.boundingBox())?.height;
+
+      /*
+        The header still condenses, so the hysteresis band is still doing its job.
+        What is asserted here is the budget: the button must not make the header
+        lose more height than the band is wide, or the browser's compensation for
+        the changed document height becomes a loop the visitor watches happen.
+      */
+      expect(tall).toBeGreaterThan(0);
+      expect(short).toBeGreaterThan(0);
+      expect(tall! - short!).toBeLessThan(48 - 16);
+    });
+  });
+
+  test.describe("with a session", () => {
+    test("it is not drawn, because offering to enter is wrong once you are in", async ({
+      page,
+    }) => {
+      // This describe runs with the state the whole suite shares.
+      await page.goto("/");
+
+      await expect(page.getByRole("button", { name: "Entrar" })).toHaveCount(0);
+
+      // And the rest of the header is untouched: the mark, and nothing else.
+      await expect(page.getByRole("banner").getByRole("link", { name: "Ojete" })).toBeVisible();
+    });
+  });
+});

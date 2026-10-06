@@ -6,6 +6,7 @@ import { AccountProvider } from "@/components/account/AccountProvider";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { hasSessionCookie } from "@/lib/supabase/server";
 import { siteDescription, siteName, siteUrl } from "@/lib/site";
 
 import "./globals.css";
@@ -65,6 +66,14 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
    */
   await connection();
 
+  /*
+    Read once per request, from the cookie, to decide whether the header draws the
+    "Entrar" button. No round trip: this runs on every page of the site and a
+    network call to the auth server on every render of a page that does not need an
+    account would be a price paid by every visitor to label one button.
+  */
+  const signedIn = await hasSessionCookie();
+
   return (
     <html lang="es-AR" className={`${figtree.variable} ${script.variable} h-full`}>
       {/* Phone first: the content column is capped at phone width and centred on a
@@ -79,7 +88,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           somebody presses the Google button.
         */}
         <AccountProvider>
-          <SiteHeader />
+          <SiteHeader signedIn={signedIn} />
           <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">{children}</main>
           <SiteFooter />
           <BottomNav />

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 
 import { Wordmark } from "@/components/brand/Wordmark";
+import { useAccount } from "@/components/account/AccountProvider";
 
 /**
  * Scroll distance after which the header condenses.
@@ -51,17 +52,20 @@ function neverScrolled() {
 }
 
 /**
- * Sticky header carrying the brand and nothing else.
+ * Sticky header carrying the brand and, for a visitor without an account, the one
+ * button that starts one.
  *
- * Navigation lives in the bottom bar, which is why the compact state has
- * nothing to hide: there is only ever the mark here.
+ * Navigation lives in the bottom bar, which is why the compact state has almost
+ * nothing to hide. What it does have is the sign in button, and it stays visible
+ * in both states: a control that appears when you scroll is a control that is not
+ * there when you arrive.
  *
  * The condensed state is read with `useSyncExternalStore` instead of an effect
  * that sets state, because the server snapshot has to agree with the first
  * client render. An effect would paint the tall header and then jump, and the
  * hydration suite watches for exactly that.
  */
-export function SiteHeader() {
+export function SiteHeader({ signedIn }: { signedIn: boolean }) {
   const compact = useSyncExternalStore(subscribe, isScrolled, neverScrolled);
 
   return (
@@ -72,18 +76,58 @@ export function SiteHeader() {
       }`}
     >
       <div
-        className={`mx-auto flex w-full max-w-md items-center px-4 transition-[padding] duration-200 ${
+        className={`mx-auto flex w-full max-w-md items-center justify-between gap-3 px-4 transition-[padding] duration-200 ${
           compact ? "py-2" : "py-3"
         }`}
       >
         <Link
           href="/"
           aria-label="Ojete"
-          className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           <Wordmark size={compact ? "sm" : "md"} />
         </Link>
+
+        {/*
+          Hidden from somebody who is already inside: a button that offers to enter
+          when you already entered is worse than no button. The decision was made on
+          the server from the cookie, so it is right on the first paint and there is
+          nothing to correct after hydration.
+        */}
+        {signedIn ? null : <SignInButton />}
       </div>
     </header>
+  );
+}
+
+/**
+ * The one control in the header.
+ *
+ * Its height is fixed in both scroll states, and that is load bearing rather than
+ * tidy. The header changes height when it condenses, that changes the height of
+ * the document, and the browser compensates the scroll position, which is the loop
+ * the hysteresis band above exists to break. A control whose height does not vary
+ * cannot widen that delta: the band is 32 pixels wide and the header loses 8,
+ * whether or not something of a fixed size sits beside the mark.
+ *
+ * Outlined rather than filled, because the header is already a filled orange band
+ * and a second solid block on it would read as a call to action louder than
+ * publishing an aviso, which is what the site is actually for.
+ */
+function SignInButton() {
+  const { openAccount } = useAccount();
+
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        openAccount(
+          "Entrá con tu correo o con tu cuenta de Google y volvé a lo que estabas haciendo.",
+        )
+      }
+      className="h-9 shrink-0 rounded-full border border-white/70 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+    >
+      Entrar
+    </button>
   );
 }
