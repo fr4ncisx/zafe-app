@@ -186,3 +186,56 @@ test("a card in the list leads to its notice", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`${listing.path.replace(/\//g, "\\/")}$`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
 });
+
+  /*
+    One framing, and no crop.
+   
+    The card drew the photo in a 4/3 box and the detail page drew the same
+    photograph in a 3/2 box, both with object-cover. So the same picture was cut
+    two different ways depending on where you were looking at it, and on a site
+    whose whole question is "is this the thing I lost", losing the edges of the
+    frame is a functional failure. Now both are 4/3 and both let the whole photo
+    show.
+  */
+  test("the photo is framed the same on the card and on the notice", async ({
+    page,
+  }) => {
+    const listing = await publishListing(page, {
+      title: uniqueTitle("Mochila con un parche"),
+      description: "Mochila azul marino con un parche bordado y una Correa rota.",
+    });
+
+    try {
+      const ratio = async (locator: import("@playwright/test").Locator) => {
+        const box = await locator.boundingBox();
+
+        return box ? box.width / box.height : 0;
+      };
+
+      const fit = async (locator: import("@playwright/test").Locator) =>
+        locator.evaluate((node) => getComputedStyle(node).objectFit);
+
+      await page.goto("/");
+
+      const cardImage = page.getByRole("article").filter({ hasText: listing.title }).locator("img");
+      const cardRatio = await ratio(cardImage);
+
+      await page.goto(listing.path);
+
+      const detailImage = page.getByRole("img", { name: listing.title }).first();
+      const detailRatio = await ratio(detailImage);
+
+      expect(cardRatio).toBeGreaterThan(0);
+      expect(detailRatio).toBeGreaterThan(0);
+
+      // The same box, so the same crop, so the person comparing the two sees the
+      // same photograph rather than two framings of it.
+      expect(Math.abs(cardRatio - detailRatio)).toBeLessThan(0.05);
+
+      // And nothing is cut off: 4/3 is the box, the photo keeps its own shape.
+      expect(await fit(cardImage)).toBe("contain");
+      expect(await fit(detailImage)).toBe("contain");
+    } finally {
+      await deleteListing(page.request, listing);
+    }
+  });

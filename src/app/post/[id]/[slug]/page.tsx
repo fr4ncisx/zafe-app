@@ -155,14 +155,14 @@ export default async function PostPage({ params }: PageProps) {
         </p>
       </header>
 
-      <div className="relative aspect-3/2 overflow-hidden rounded-card border border-borde bg-durazno/10">
+      <div className="relative aspect-4/3 overflow-hidden rounded-card border border-borde bg-durazno/10">
         <Image
           src={listing.photoUrl}
           alt={listing.title}
           fill
           priority
           sizes="(max-width: 1024px) 100vw, 960px"
-          className="object-cover"
+          className="object-contain"
         />
       </div>
 
