@@ -68,16 +68,21 @@ powershell -c "[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -M
 
 Fill every value before starting. The server refuses to boot with a missing or malformed variable.
 
-**3. Start PostGIS and prepare the database**
+**3. Start Supabase, which carries the database**
 
 ```bash
-docker run -d --name ojeteapp-postgis -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=ojeteapp -p 5433:5432 postgis/postgis:17-3.5
-docker exec ojeteapp-postgis psql -U postgres -d template1 -c "CREATE EXTENSION IF NOT EXISTS postgis;"
-bunx prisma migrate dev
+bunx supabase start
+bunx prisma migrate deploy
 ```
 
-The second command installs PostGIS into `template1` so the Prisma shadow database inherits it.
-The migration creates the geography column, its spatial index, and the radius constraint.
+Postgres listens on `54322`, the API on `54321`, and everything Supabase sends lands in the
+mail catcher on `54324`. One stack, so `auth.users` sits next to `listings` instead of in a second
+database that would need its own credentials and its own migrations.
+
+`migrate deploy` and not `migrate dev`: nothing is deployed, so there is nothing to diff a schema
+against. The first migration creates the `extensions` schema and puts PostGIS in it, so the
+geometry columns and their spatial indexes are part of the migration rather than a manual step
+somebody has to remember.
 
 **4. Start a local object storage server**
 
@@ -85,8 +90,11 @@ The migration creates the geography column, its spatial index, and the radius co
 bun run storage:local
 ```
 
-It prints the exact values for `B2_ENDPOINT`, the keys, the bucket, and `B2_PUBLIC_BASE_URL`. Copy
-them into `.env` to exercise the full upload flow without a Backblaze account.
+It prints the exact values for `OBJECT_STORAGE_ENDPOINT`, the keys, the bucket, and
+`OBJECT_STORAGE_PUBLIC_BASE_URL`. Copy them into `.env` to exercise the full upload flow with
+nothing deployed anywhere. The photo host is not named in the code: `s3rver` serves it while
+there is nothing to deploy, and MinIO takes over on a machine of its own by changing six values
+in `.env`.
 
 **5. Start the dev server**
 
@@ -154,7 +162,7 @@ The system consists of 6 main components:
 1. **Pages** (`app/**/page.tsx`) — Server Components that render listings, detail views, and metadata.
 2. **Route Handlers** (`app/api/**/route.ts`) — The REST API for listings, uploads, geocoding, and contact reveal.
 3. **Services** (`services/`) — Business rules, token verification, rate-limit orchestration, and geo queries.
-4. **Libraries** (`lib/`) — Crypto, Backblaze B2 storage, Upstash rate limiting, slug builder, SEO helpers, validated environment.
+4. **Libraries** (`lib/`) - Crypto, S3 object storage, Supabase session, Upstash rate limiting, slug builder, SEO helpers, validated environment.
 5. **Components** (`components/`) — Publishing form, listing cards, map picker, contact button, header, bottom navigation, brand marks.
 6. **Data layer** (`prisma/`) — Schema, migrations, and the PostGIS geography column with its GIST index.
 
@@ -166,9 +174,9 @@ The system consists of 6 main components:
 
 - **Bun** 1.4 or newer as the package manager and script runner
 - **Node.js** 22 or newer for the Next.js toolchain
-- **Docker** for the local PostGIS database
-- **Supabase** project with PostGIS available
-- **Backblaze B2** bucket with an application key
+- **Docker**, for the Supabase local stack
+- **Supabase** hosted project with point in time recovery
+- A **MinIO** server, or any S3 compatible host, for the photos
 - **Upstash Redis** database for rate limiting
 - **Vercel** account for deployment
 
@@ -180,13 +188,13 @@ The system consists of 6 main components:
 | `DIRECT_URL` | none | Direct Postgres connection string used by migrations |
 | `CONTACT_ENCRYPTION_KEY` | none | Base64 32-byte key for AES-256-GCM contact encryption |
 | `TOKEN_SECRET` | none | Secret for HMAC-SHA256 signing of private tokens |
-| `B2_ACCOUNT_ID` | none | Backblaze account identifier |
-| `B2_REGION` | none | Backblaze region slug, for example `us-west-004` |
-| `B2_ACCESS_KEY_ID` | none | Backblaze application key id |
-| `B2_SECRET_ACCESS_KEY` | none | Backblaze application key |
-| `B2_BUCKET` | none | Bucket that stores listing photos |
-| `B2_PUBLIC_BASE_URL` | none | CDN base URL that serves the bucket publicly |
-| `B2_ENDPOINT` | empty | S3 endpoint override, pointed at the local storage server during development |
+| `OBJECT_STORAGE_ENDPOINT` | none | Address of the S3 server. `bun run storage:local` prints it |
+| `OBJECT_STORAGE_REGION` | `us-east-1` | Ignored by the servers in use; the S3 clients still insist on one |
+| `OBJECT_STORAGE_ACCESS_KEY_ID` | none | Key on that server |
+| `OBJECT_STORAGE_SECRET_ACCESS_KEY` | none | Secret on that server |
+| `OBJECT_STORAGE_BUCKET` | none | Bucket that stores listing photos |
+| `OBJECT_STORAGE_PUBLIC_BASE_URL` | none | CDN base URL that serves the bucket publicly |
+| `OBJECT_STORAGE_ENDPOINT` | empty | S3 endpoint override, pointed at the local storage server during development |
 | `UPSTASH_REDIS_REST_URL` | none | Upstash REST endpoint |
 | `UPSTASH_REDIS_REST_TOKEN` | none | Upstash REST token |
 | `GEOCODER_ALLOWED_HOSTS` | none | Comma-separated allowlist for the geocoding proxy |
@@ -198,7 +206,7 @@ The system consists of 6 main components:
 
 > **Warning:** Never prefix a secret with `NEXT_PUBLIC_`. Every variable carrying that prefix is compiled into the browser bundle and is readable by any visitor.
 
-> **Note:** The Backblaze bucket needs a CORS rule allowing `PUT` from the site origin. The browser uploads the photo straight to storage, and without the rule the visitor sees "Falló la subida de la foto". The local storage server already ships one.
+> **Note:** The bucket needs a CORS rule allowing `PUT` from the site origin. The browser uploads the photo straight to storage, and without the rule the visitor sees "Falló la subida de la foto". The local storage server already ships one.
 
 ---
 
@@ -235,8 +243,8 @@ The system consists of 6 main components:
 | Suite | Command | Needs |
 |---|---|---|
 | Unit | `bun run test` | nothing |
-| Integration | `bun run test:integration` | the PostGIS container |
-| End to end | `bun run test:e2e` | PostGIS, `bun run storage:local`, and Chromium from `bunx playwright install chromium` |
+| Integration | `bun run test:integration` | `bunx supabase start` |
+| End to end | `bun run test:e2e` | Supabase, and Chromium from `bunx playwright install chromium`. It starts the object storage on its own |
 | Image fixtures | `bun run fixtures:images` | nothing, run it once before the end to end suite. The files are generated, not committed, because their bytes follow the installed sharp version |
 | Brand mark | `bun run brand:peach` | nothing. Derives `public/brand/peach.png` for the interface and `src/components/brand/peach-og.png` for the Open Graph images from `src/components/brand/peach.png`. Run it after replacing the artwork, never edit a derived file |
 | Load | `k6 run tests/load/listings.js` | a running server |
@@ -259,8 +267,10 @@ Every change passes six commands before it is reported as done.
 | Security | `bun run audit` | High and critical advisories in shipped dependencies |
 | Build | `bun run build` | Type check plus prerender |
 
-GitHub Actions runs the first six in three jobs on every pull request, against a
-`postgis/postgis` service container.
+GitHub Actions runs the first six in three jobs on every pull request. The database is a
+`postgis/postgis` service container for the integration job, and the local Supabase stack for
+the end to end one, because that job signs in with a real magic link before anything else.
+The object storage is started by the suite in both.
 
 ---
 
@@ -299,15 +309,15 @@ production. Migrations run by hand through the **Database migrations** workflow,
 | **Database connection exhausted** | Point `DATABASE_URL` at the Supabase pooler port and keep `DIRECT_URL` on the direct port. |
 | **Migration fails on geography** | PostGIS must exist. Enable it on Supabase, or install it into `template1` of the local container as shown in the Quickstart. |
 | **Prisma reports drift on extensions** | The project does not manage extensions through Prisma. Keep `extensions` out of the schema and let the SQL migration own PostGIS. |
-| **Photo upload returns 403** | Check the key pair, the bucket name, `B2_REGION`, and `B2_PUBLIC_BASE_URL` against the bucket region endpoint. |
+| **Photo upload returns 403** | Check the key pair, the bucket name, `OBJECT_STORAGE_REGION`, and `OBJECT_STORAGE_PUBLIC_BASE_URL` against the bucket region endpoint. |
 | **Map renders blank** | Confirm the map is inside a client component loaded with `next/dynamic` and `ssr: false`. |
 | **Rate limit blocks local testing** | Point `UPSTASH_REDIS_REST_URL` and its token at a scratch database, then restart the dev server. |
-| **Photos do not load locally** | The image optimizer refuses private addresses on purpose. Set `ALLOW_PRIVATE_PHOTO_HOST="1"` next to a `B2_PUBLIC_BASE_URL` that points at `127.0.0.1`. |
+| **Photos do not load locally** | The image optimizer refuses private addresses on purpose. Set `ALLOW_PRIVATE_PHOTO_HOST="1"` next to a `OBJECT_STORAGE_PUBLIC_BASE_URL` that points at `127.0.0.1`. |
 | **Upload fails with "Falló la subida de la foto"** | The bucket has no CORS rule for `PUT`. Apply one allowing the site origin, or restart `bun run storage:local`, which ships it. |
 | **Nothing on a page is clickable** | The policy is missing its nonce. `src/proxy.ts` must be running and the page must render per request; `bun run test:e2e` fails loudly when this happens. |
 | **Search returns everything** | A filter parameter arrived empty. `bun run test:integration` and the end to end suite both cover it. |
-| **Integration tests fail to connect** | Start the PostGIS container and check that `DATABASE_URL` points at port `5433`. |
-| **End to end suite cannot start** | Run `bun run fixtures:images` once, then `bunx playwright install chromium`. It also needs the PostGIS container running. |
+| **Integration tests fail to connect** | Run `bunx supabase start` and check that `DATABASE_URL` points at port `54322`. |
+| **End to end suite cannot start** | Run `bun run fixtures:images` once, then `bunx playwright install chromium`. It also needs `bunx supabase start` running, because the suite signs in with a real magic link before anything else. |
 | **Audit reports the `braces` advisory** | Expected. The gate ignores `GHSA-vfj7-8cjw-p6xm` on purpose: it reaches the linter only and never ships. |
 | **Audit reports a `dicer` advisory** | Already fixed. The local storage server pulls `busboy`, and an override moves it to 1.6, which drops `dicer` entirely. |
 

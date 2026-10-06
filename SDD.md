@@ -59,7 +59,7 @@ security advisories are patched the same day.
 | Database | PostgreSQL on Supabase with PostGIS | Listings, geo queries, GIST index |
 | ORM | Prisma 7.10.0 with the `pg` driver adapter | Typed client and migrations. Raw SQL for the geography column and the GIST index |
 | Validation | Zod | One schema set shared by API routes and forms |
-| Image storage | Backblaze B2 via `@aws-sdk/client-s3` | S3-compatible object storage with presigned uploads. `B2_ENDPOINT` overrides the regional host for local development |
+| Image storage | Any S3-compatible server via `@aws-sdk/client-s3` | Presigned uploads, path-style addressing, and an endpoint that is configured rather than derived. No provider is named in the code |
 | Image delivery | B2 CDN plus `next/image` | WebP and AVIF conversion, lazy loading, LCP priority |
 | Photo pipeline | sharp | Re-encodes every upload, which strips EXIF including GPS, caps the longest edge, and defuses polyglot files |
 | Rate limiting and cache | Upstash Redis via `@upstash/ratelimit` | Sliding-window limits per IP and per listing, with a per instance fallback when Redis is unreachable |
@@ -672,8 +672,16 @@ disables rate limiting, because a run publishes more notices in ten minutes than
 allows in an hour, and `ALLOW_PRIVATE_PHOTO_HOST=1` lets the image optimizer read the local object
 storage on `127.0.0.1`.
 
-CI runs against a `postgis/postgis` service container, with the `postgis` extension also enabled in
-the template database because Prisma builds a shadow database from it.
+The integration job runs against a `postgis/postgis` service container, with the `postgis` extension
+also enabled in the template database because Prisma builds a shadow database from it. The end to
+end job runs against the local Supabase stack instead, because the suite signs in with a real
+magic link before anything else and a bare Postgres container has no auth server and no mail
+catcher to catch it with.
+
+The photo storage is named nowhere in the code. Every server in play, `s3rver` during development
+and MinIO on a machine of its own, speaks S3 and is addressed by a URL that is configured, so
+there is no provider to derive a host from and no variable to rename when one is chosen over
+another.
 
 ### Known limitations
 

@@ -15,7 +15,7 @@ the operations.
 |---|---|---|---|
 | 1 | GitHub | The repository, if it does not exist yet | The clone url |
 | 2 | Supabase | One project per environment, `staging` and `production` | `DATABASE_URL` (pooler, port 6543) and `DIRECT_URL` (direct, port 5432) |
-| 3 | Backblaze B2 | One bucket per environment | Bucket name, region, an application key with `writeFiles`, `readFiles`, `deleteFiles` |
+| 3 | MinIO, or any S3 compatible host | One bucket per environment | Bucket name, an access key that can write, read and delete, and the public base url of the bucket |
 | 4 | Upstash Redis | One database per environment | REST url and REST token |
 | 5 | Vercel | One project, connected to the repository | Project id, and the production domain |
 | 6 | Sentry | One project, `Next.js` platform | DSN, org, project, an auth token for source maps |
@@ -99,8 +99,8 @@ openssl rand -base64 32   # TOKEN_SECRET
    one rule per day on the whole bucket, deleting anything older than two days, is enough: anything
    referenced by a live listing is younger than that.
 
-4. Set `B2_PUBLIC_BASE_URL` to the bucket's public download base, for example
-   `https://f000.backblazeb2.com/file/ojeteapp`. The image optimizer reads from it, so it has to be
+4. Set `OBJECT_STORAGE_PUBLIC_BASE_URL` to the bucket's public download base, for example
+   public address of the bucket. The image optimizer reads from it, so it has to be
    reachable without a key.
 
 ---
@@ -116,9 +116,9 @@ without them.
 | `DIRECT_URL` | Supabase direct connection |
 | `CONTACT_ENCRYPTION_KEY` | `openssl rand -base64 32`, unique per environment |
 | `TOKEN_SECRET` | `openssl rand -base64 32`, unique per environment |
-| `B2_ACCOUNT_ID`, `B2_REGION`, `B2_ACCESS_KEY_ID`, `B2_SECRET_ACCESS_KEY`, `B2_BUCKET` | Backblaze |
-| `B2_PUBLIC_BASE_URL` | Backblaze download base |
-| `B2_ENDPOINT` | **Empty in production.** It exists only to point at the local storage server |
+| `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY`, `OBJECT_STORAGE_BUCKET` | The object storage server |
+| `OBJECT_STORAGE_PUBLIC_BASE_URL` | Public base of the bucket, which is what the optimizer reads |
+| `OBJECT_STORAGE_ENDPOINT` | **Empty in production.** It exists only to point at the local storage server |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash |
 | `GEOCODER_ALLOWED_HOSTS` | `photon.komoot.io`, comma separated |
 | `NEXT_PUBLIC_SITE_URL` | The public origin, `https://your-domain` with no trailing slash |
@@ -237,7 +237,7 @@ Everything below is what turns the version into `1.0.0`.
 - [ ] Point-in-time recovery enabled **and rehearsed**
 - [ ] Restore procedure walked once, section 8
 - [ ] A real notice published by a real person on a real phone, deleted with its private link
-- [ ] Backblaze lifecycle rule active
+- [ ] Object storage lifecycle rule active
 - [ ] Sentry alerts configured on the error rate
 - [ ] CI green on the default branch
 - [ ] Custom domain live, `NEXT_PUBLIC_SITE_URL` matching it
