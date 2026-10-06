@@ -42,7 +42,7 @@ test.describe("sharing and indexing", () => {
   });
 
   test("a notice has its own title, description and image", async ({ page }) => {
-    const listing = await seedListing(page.request, {
+    const listing = await seedListing(page, {
       title: uniqueTitle("Parlante azul"),
       description: "Parlante Bluetooth con una mueca en el costado.",
     });
@@ -95,7 +95,7 @@ test.describe("sharing and indexing", () => {
   });
 
   test("the sitemap lists the static pages and the notices", async ({ page }) => {
-    const listing = await seedListing(page.request, {
+    const listing = await seedListing(page, {
       title: uniqueTitle("Silla de madera"),
     });
 
@@ -132,7 +132,7 @@ test.describe("sharing and indexing", () => {
   });
 
   test("a resolved notice leaves the sitemap but stays readable", async ({ page }) => {
-    const listing = await seedListing(page.request, {
+    const listing = await seedListing(page, {
       title: uniqueTitle("Silla plegable"),
     });
 

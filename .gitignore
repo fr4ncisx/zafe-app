@@ -31,6 +31,11 @@ tests/.output/
 # history every time the installed sharp version changes a byte
 /tests/fixtures/
 
+# The signed in session the browser suite runs with, written by `global-setup.ts`
+# on every run. A cookie jar is a credential, so it never belongs in the history
+# even though it is only good for an hour against a local database.
+/tests/.auth/
+
 # Vercel
 .vercel
 

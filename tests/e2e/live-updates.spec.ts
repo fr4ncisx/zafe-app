@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
   deleteAll,
@@ -25,11 +25,13 @@ test.describe("live updates", () => {
   // a strict locator into an ambiguous one.
   let published: PublishedListing[] = [];
 
+  // Seeded through the page, like every other helper: seeding goes through
+  // `POST /api/posts`, which is behind an account.
   const publish = async (
-    request: Parameters<typeof seedListing>[0],
+    page: Page,
     overrides: Parameters<typeof seedListing>[1],
   ) => {
-    const listing = await seedListing(request, overrides);
+    const listing = await seedListing(page, overrides);
     published.push(listing);
 
     return listing;
@@ -42,10 +44,9 @@ test.describe("live updates", () => {
 
   test("says nothing until something is published, then says how much", async ({
     page,
-    request,
   }) => {
     // Published before the page opens, so only the stream can know about the next.
-    await publish(request, {
+    await publish(page, {
       title: uniqueTitle("Gato perdido antes de abrir"),
       type: "LOST",
     });
@@ -59,7 +60,7 @@ test.describe("live updates", () => {
       page.getByRole("button", { name: /avisos? nuevos? en/ }),
     ).toHaveCount(0);
 
-    const later = await publish(request, {
+    const later = await publish(page, {
       title: uniqueTitle("Gato perdido despues de abrir"),
       type: "LOST",
     });
@@ -77,10 +78,10 @@ test.describe("live updates", () => {
     ).toBeVisible();
   });
 
-  test("does not count the other tab's avisos", async ({ page, request }) => {
+  test("does not count the other tab's avisos", async ({ page }) => {
     await page.goto("/posts/found");
 
-    await publish(request, {
+    await publish(page, {
       title: uniqueTitle("Perdido que no va en esta pestana"),
       type: "LOST",
     });
@@ -100,9 +101,8 @@ test.describe("live updates", () => {
 
   test("does not count an aviso that arrived before the page opened", async ({
     page,
-    request,
   }) => {
-    const listing = await publish(request, {
+    const listing = await publish(page, {
       title: uniqueTitle("Ya estaba antes de abrir"),
       type: "LOST",
     });
@@ -123,11 +123,10 @@ test.describe("live updates", () => {
 
   test("works from the keyboard and says which tab it means", async ({
     page,
-    request,
   }) => {
     await page.goto("/posts/found");
 
-    const listing = await publish(request, {
+    const listing = await publish(page, {
       title: uniqueTitle("Encontrado con teclado"),
       type: "FOUND",
     });

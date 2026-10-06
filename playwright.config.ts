@@ -5,6 +5,18 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 const isCI = Boolean(process.env.CI);
 
 /**
+ * Where the signed in session lives.
+ *
+ * `global-setup.ts` writes it and every context starts from it, because
+ * publishing is behind an account. A file rather than a fixture on purpose: the
+ * session has to come from a real magic link, and asking for one per test would
+ * run into GoTrue's own limit of one link per address every five seconds.
+ *
+ * Generated, like the image fixtures, so it is never committed.
+ */
+const AUTH_STATE = "tests/.auth/user.json";
+
+/**
  * End to end tests exercise what an ordinary visitor does: browse, search,
  * publish, reveal a contact, and manage a notice through the private link.
  *
@@ -31,9 +43,11 @@ export default defineConfig({
     : [["list"], ["html", { open: "never" }]],
   timeout: 60_000,
   expect: { timeout: 10_000 },
+  globalSetup: "./tests/e2e/global-setup.ts",
 
   use: {
     baseURL: BASE_URL,
+    storageState: AUTH_STATE,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

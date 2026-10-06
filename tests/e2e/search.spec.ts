@@ -17,7 +17,7 @@ import {
 test.describe("search and pagination", () => {
   test("a text search finds the notice and its card is complete", async ({ page }) => {
     const title = uniqueTitle("Termómetro de mercurio");
-    const listing = await seedListing(page.request, {
+    const listing = await seedListing(page, {
       title,
       description: "Termómetro de vidrio que marca la temperatura de la casa.",
     });
@@ -58,7 +58,7 @@ test.describe("search and pagination", () => {
 
   test("search folds the accents a phone keyboard leaves out", async ({ page }) => {
     const title = uniqueTitle("Cámara fotográfica");
-    const listing = await seedListing(page.request, {
+    const listing = await seedListing(page, {
       title,
       description: "Se perdió en el recorrido del colectivo.",
     });
@@ -86,7 +86,7 @@ test.describe("search and pagination", () => {
 
   test("every word has to match, in any order", async ({ page }) => {
     const title = uniqueTitle("Gato naranja con collar verde");
-    const listing = await seedListing(page.request, {
+    const listing = await seedListing(page, {
       title,
       description: "Responde al nombre Miel.",
     });
@@ -112,7 +112,7 @@ test.describe("search and pagination", () => {
     page,
   }) => {
     const title = uniqueTitle("Cámara Canon");
-    const listing = await seedListing(page.request, {
+    const listing = await seedListing(page, {
       title,
       description: "Cámara fotográfica con su funda de tela.",
     });
@@ -135,7 +135,7 @@ test.describe("search and pagination", () => {
   });
 
   test("the kind filter narrows the list by location type", async ({ page }) => {
-    const point = await seedListing(page.request, {
+    const point = await seedListing(page, {
       title: uniqueTitle("Aviso en un punto"),
     });
 
@@ -156,7 +156,7 @@ test.describe("search and pagination", () => {
   test("the pager walks every page and keeps the filters", async ({ page }) => {
     test.slow();
 
-    const seeded = await seedListings(page.request, 21);
+    const seeded = await seedListings(page, 21);
 
     try {
       await page.goto("/");
@@ -288,7 +288,7 @@ test.describe("search and pagination", () => {
   });
 
   test("the public feed answers with the same data and no contact", async ({ page }) => {
-    const seeded = await seedListings(page.request, 2);
+    const seeded = await seedListings(page, 2);
 
     try {
       const response = await page.request.get("/api/posts?limit=2");
@@ -325,10 +325,10 @@ test.describe("search and pagination", () => {
     const newer: PublishedListing[] = [];
 
     try {
-      older.push(await seedListing(page.request, { title: uniqueTitle("Aviso viejo") }));
+      older.push(await seedListing(page, { title: uniqueTitle("Aviso viejo") }));
       // A second of separation is more than enough for a created_at ordering.
       await page.waitForTimeout(1_100);
-      newer.push(await seedListing(page.request, { title: uniqueTitle("Aviso nuevo") }));
+      newer.push(await seedListing(page, { title: uniqueTitle("Aviso nuevo") }));
 
       await page.goto("/");
 

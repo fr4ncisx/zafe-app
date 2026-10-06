@@ -149,7 +149,7 @@ test.describe("accessibility", () => {
   });
 
   test("the publish form can be filled and sent from the keyboard", async ({ page }) => {
-    const listing: PublishedListing = await seedListing(page.request, {
+    const listing: PublishedListing = await seedListing(page, {
       title: uniqueTitle("Teclado"),
       contact: "WhatsApp 341 555 9999",
     });

@@ -10,6 +10,12 @@ import { uniqueTitle } from "./helpers/listing";
  * form. Everything the visitor sees is built on top of these two answers.
  */
 test.describe("gated routes", () => {
+  // The whole suite runs with a session, because publishing needs one. These are
+  // the tests that check what happens without it, so this file opts out. Without
+  // this line they would be asserting that an authenticated caller gets a 401,
+  // which is not a contract anything should have.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
   test("publishing without a session answers 401 and creates nothing", async ({
     request,
   }) => {

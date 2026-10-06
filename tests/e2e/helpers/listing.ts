@@ -4,6 +4,8 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { requireSession } from "./auth";
+
 /**
  * Helpers for the end to end suite.
  *
@@ -107,10 +109,19 @@ export type PublishOptions = {
  *
  * The caller stays on `/published` so the token screen itself can be asserted.
  */
-export async function publishListing(
+/**
+ * Fills the publish form the way a visitor does, up to the send button.
+ *
+ * Split out of `publishListing` for one reason: the tests that check the account
+ * gate need a full form and then need to be stopped. `publishListing` insists on
+ * a session and asserts a 201, so it cannot express a visitor without an account.
+ * Filling the form without pressing anything is exactly what those tests need, and
+ * the field labels live here rather than being written a second time.
+ */
+export async function fillPublishForm(
   page: Page,
   options: PublishOptions = {},
-): Promise<PublishedListing> {
+): Promise<{ title: string; contact: string }> {
   const title = options.title ?? uniqueTitle("Gato con collar verde");
   const description =
     options.description ??
@@ -145,6 +156,17 @@ export async function publishListing(
   if (photo) {
     await uploadPhoto(page, photo);
   }
+
+  return { title, contact };
+}
+
+export async function publishListing(
+  page: Page,
+  options: PublishOptions = {},
+): Promise<PublishedListing> {
+  await requireSession(page);
+
+  const { title, contact } = await fillPublishForm(page, options);
 
   const created = page.waitForResponse(
     (response) =>
@@ -300,16 +322,19 @@ export async function stubGeocoder(
  * from the `set-cookie` header, which is where the browser would find it too.
  */
 export async function seedListing(
-  request: APIRequestContext,
+  page: Page,
   overrides: Partial<{
     title: string;
     description: string;
     type: "LOST" | "FOUND";
-        locationKind: "POINT" | "AREA" | "ROUTE";
+    locationKind: "POINT" | "AREA" | "ROUTE";
     locationLabel: string;
     contact: string;
   }> = {},
 ): Promise<PublishedListing> {
+  await requireSession(page);
+
+  const request = page.request;
   const bytes = await readFile(PHOTO_FIXTURE);
   const presign = await request.post("/api/uploads/presign", {
     data: { contentType: "image/jpeg", sizeBytes: bytes.byteLength },
@@ -361,7 +386,7 @@ export async function seedListing(
 
 /** Seeds `count` notices and returns them so the caller can clean up. */
 export async function seedListings(
-  request: APIRequestContext,
+  page: Page,
   count: number,
 ): Promise<PublishedListing[]> {
   const created: PublishedListing[] = [];
@@ -374,7 +399,7 @@ export async function seedListings(
   for (let start = 0; start < count; start += batchSize) {
     const batch = Array.from(
       { length: Math.min(batchSize, count - start) },
-      (_, index) => seedListing(request, { title: `Aviso sembrado ${start + index + 1}` }),
+      (_, index) => seedListing(page, { title: `Aviso sembrado ${start + index + 1}` }),
     );
 
     created.push(...(await Promise.all(batch)));

@@ -118,7 +118,7 @@ test.describe("small viewport", () => {
   });
 
   test("a notice reads well on a phone", async ({ page, request }) => {
-    const listing = await seedListing(page.request, {
+    const listing = await seedListing(page, {
       title: uniqueTitle("Gorro de lana"),
       description: "Gorro de lana gris, lo perdí cerca de la terminal.",
       contact: "WhatsApp 341 555 5252",
@@ -152,7 +152,7 @@ test.describe("small viewport", () => {
   });
 
   test("the private link page works on a phone", async ({ page, request }) => {
-    const listing = await seedListing(page.request, {
+    const listing = await seedListing(page, {
       title: uniqueTitle("Paraguas azul"),
     });
 
