@@ -13,6 +13,13 @@ export type TagChip = {
   count: number;
 };
 
+/** A category the site learned, with how many active notices carry it. */
+export type CategoryChip = {
+  slug: string;
+  label: string;
+  count: number;
+};
+
 /** What each type tab is worth, so the visitor knows before tapping. */
 export type TypeCounts = {
   lost: number;
@@ -92,7 +99,13 @@ type FiltersProps = {
   tags: TagChip[];
   /** The ordering applied, from the url. */
   order: string;
+  /** The one category applied, from the url, or nothing. */
+  category?: string;
+  /** The location kind applied, from the url, or nothing. */
+  kind?: string;
   total: number;
+  /** What the site has learned to call things, with counts. */
+  categories?: CategoryChip[];
 };
 
 /** Adds or removes a tag from the applied list, keeping it free of duplicates. */
@@ -108,12 +121,46 @@ export function SearchFilters({
   selectedTags,
   tags,
   order,
+  category,
+  kind,
   total,
+  categories = [],
 }: FiltersProps) {
   const orders = [
     { value: "recent", label: "Más recientes" },
     { value: "oldest", label: "Más antiguos" },
   ] as const;
+
+  /*
+    The three ways a notice can be pinned, in the words of the publish form rather
+    than the words of the database. `kind` was validated, wired into the query and
+    tested from the first day and had no control at all, which is the worst kind of
+    missing: the capability was there and nobody could reach it.
+  */
+  const kinds = [
+    { value: "POINT", label: "Un punto" },
+    { value: "AREA", label: "Una zona" },
+    { value: "ROUTE", label: "Una línea" },
+  ] as const;
+
+  /*
+    Windows rather than a date picker. A phone date input is a small target that
+    opens a calendar nobody thinks of as a filter, and the answer to "show me what
+    is new today" is a tap, not a date. The values are computed once per render
+    from the current time rather than hardcoded, so the window does not drift.
+  */
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const weekAgo = new Date(startOfToday);
+  weekAgo.setDate(weekAgo.getDate() - 7);
+
+  const dates = [
+    { value: startOfToday.toISOString(), label: "Hoy" },
+    { value: weekAgo.toISOString(), label: "Esta semana" },
+  ] as const;
+
+  const activeFrom = typeof query.from === "string" ? String(query.from) : "";
 
   return (
     <section
@@ -134,6 +181,54 @@ export function SearchFilters({
               scroll={false}
               aria-pressed={order === value}
               className={chipClass(order === value)}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+
+        {/* Cuando está activo, el chip es el que lo saca. Un filtro sin salida es un callejón. */}
+        {/*
+          Always drawn. The first version only drew this row when a date was
+          already applied, which made it impossible to ever apply one: the control
+          that sets the filter was hidden behind the filter. A filter with no way
+          in is worse than no filter, because the page still claims to be
+          filterable.
+        */}
+        <nav aria-label="Fecha" className="flex flex-wrap items-center gap-2">
+          <span aria-hidden="true" className="text-sm text-texto/60">
+            Fecha
+          </span>
+          {dates.map(({ value, label }) => (
+            <Link
+              key={value}
+              href={buildPageHref(basePath, query, {
+                from: activeFrom === value ? undefined : value,
+                page: 1,
+              })}
+              scroll={false}
+              aria-pressed={activeFrom === value}
+              className={chipClass(activeFrom === value)}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+
+        <nav aria-label="Tipo de lugar" className="flex flex-wrap items-center gap-2">
+          <span aria-hidden="true" className="text-sm text-texto/60">
+            Dónde
+          </span>
+          {kinds.map(({ value, label }) => (
+            <Link
+              key={value}
+              href={buildPageHref(basePath, query, {
+                kind: kind === value ? undefined : value,
+                page: 1,
+              })}
+              scroll={false}
+              aria-pressed={kind === value}
+              className={chipClass(kind === value)}
             >
               {label}
             </Link>
@@ -169,6 +264,35 @@ export function SearchFilters({
                 </Link>
               );
             })}
+          </nav>
+        ) : null}
+
+        {/*
+          The category is one at a time, not a set. Tags stack because a lost key
+          is also a lost thing that is also metal, and narrowing helps. The category
+          is the site's own guess at what the notice is, so two of them together is
+          a contradiction rather than a narrowing.
+        */}
+        {categories.length > 0 ? (
+          <nav aria-label="Categoría" className="flex flex-wrap items-center gap-2">
+            <span aria-hidden="true" className="text-sm text-texto/60">
+              Qué es
+            </span>
+            {categories.map((entry) => (
+              <Link
+                key={entry.slug}
+                href={buildPageHref(basePath, query, {
+                  category: category === entry.slug ? undefined : entry.slug,
+                  page: 1,
+                })}
+                scroll={false}
+                aria-pressed={category === entry.slug}
+                className={chipClass(category === entry.slug)}
+              >
+                {entry.label}
+                <span className="ml-1.5 text-xs opacity-70">{entry.count}</span>
+              </Link>
+            ))}
           </nav>
         ) : null}
 

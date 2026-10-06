@@ -15,6 +15,7 @@ import { pageOpenGraph } from "@/lib/site";
 import {
   countActiveListings,
   listListings,
+  listCategoryCloud,
   listTagCloud,
 } from "@/services/listing-queries";
 import { parseListingQuery, toLinkQuery } from "@/validations/listing-query";
@@ -59,15 +60,18 @@ async function HomeContent({ searchParams }: PageProps) {
   // cannot smuggle in the other tab.
   const query = { ...parseListingQuery(params), type: "LOST" } as const;
 
-  const [page, counts, tags] = await Promise.all([
+  const [page, counts, tags, categories] = await Promise.all([
     listListings(query),
     countActiveListings(),
     listTagCloud("LOST"),
+    listCategoryCloud("LOST"),
   ]);
 
   const linkQuery = toLinkQuery({ ...query, type: undefined });
 
-  const isFiltered = Boolean(query.q || query.tags.length > 0);
+  const isFiltered = Boolean(
+    query.q || query.tags.length > 0 || query.category || query.kind || query.from,
+  );
 
   return (
     <section className="flex flex-col gap-6">
@@ -101,7 +105,10 @@ async function HomeContent({ searchParams }: PageProps) {
         query={linkQuery}
         selectedTags={query.tags}
         tags={tags}
+        categories={categories}
         order={query.order}
+        category={query.category}
+        kind={query.kind}
         total={page.total}
       />
 

@@ -339,4 +339,124 @@ test.describe("search and pagination", () => {
       await deleteAll(page.request, [...older, ...newer]);
     }
   });
+  /*
+    The three filters that were validated, wired into the query and tested from the
+    first day, and that had no control at all. Each one is asserted through the
+    chip a visitor taps and through the url, because a chip that looks pressed and
+    does not narrow the list is the failure worth catching.
+  */
+  test("the location kind chip narrows the list to one kind of place", async ({
+    page,
+  }) => {
+    const title = uniqueTitle("Zanja en la vereda");
+    const area = await seedListing(page, {
+      title,
+      description: "Abreron una zanja en la vereda del barrio y no la taparon.",
+      locationKind: "AREA",
+      radiusM: 300,
+    });
+    const point = await seedListing(page, {
+      title: uniqueTitle("Bicicleta uphill"),
+      description: "Bicicleta roja con manillar alto,olvidada en la esquina.",
+    });
+
+    try {
+      await page.goto("/");
+      await page.getByRole("navigation", { name: "Tipo de lugar" }).getByRole("link", { name: "Una zona" }).click();
+
+      await expect(page).toHaveURL(/kind=AREA/);
+      await expect(page.getByRole("article").filter({ hasText: title })).toHaveCount(1);
+      await expect(
+        page.getByRole("article").filter({ hasText: point.title }),
+      ).toHaveCount(0);
+
+      // And the chip is pressed, so the state is visible rather than implied.
+      await expect(
+        page.getByRole("navigation", { name: "Tipo de lugar" }).getByRole("link", { name: "Una zona" }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Tapping it again takes the filter off. A chip with no way out is a trap.
+      await page.getByRole("navigation", { name: "Tipo de lugar" }).getByRole("link", { name: "Una zona" }).click();
+      await expect(page.getByRole("article").filter({ hasText: point.title })).toHaveCount(1);
+    } finally {
+      await deleteAll(page.request, [area, point]);
+    }
+  });
+
+  test("the date chips are there before any date is applied", async ({ page }) => {
+    /*
+      This one exists because of a mistake. The row used to render only when a date
+      was already in the url, which meant the control that sets a date filter was
+      hidden behind having a date filter. The test asserts the row is present on a
+      plain visit, with nothing applied.
+    */
+    await page.goto("/");
+
+    const nav = page.getByRole("navigation", { name: "Fecha" });
+
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Hoy" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    await nav.getByRole("link", { name: "Hoy" }).click();
+
+    await expect(page).toHaveURL(/from=/);
+    await expect(nav.getByRole("link", { name: "Hoy" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });  test("the category chip filters by it, and comes back off", async ({ page }) => {
+    /*
+      Two avisos about keys on purpose, because a brand new category is invisible
+      until two notices carry it: the cloud has the same two-occurrence floor as
+      the tag cloud.
+
+      What this does NOT assert is that both land in the same category. The tagger
+      decides per notice and it can call one "Llave" and the other "Llaves", and
+      that judgement belongs to the tagger's own unit tests. So the assertions are
+      about the filter, not about what the tagger decided: the category reaches
+      the url, the chip shows itself as on, the result is never larger than before,
+      and tapping it again takes the filter off.
+    */
+    const first = await seedListing(page, {
+      title: uniqueTitle("Llave suelta de la casa"),
+      description: "Una sola llave de la casa, sin llavero y con una etiqueta de cartón.",
+    });
+    const second = await seedListing(page, {
+      title: uniqueTitle("Otro juego de llaves de la casa"),
+      description: "Tres llaves que eran de la casa, con un llavero de plástico.",
+    });
+
+    try {
+      await page.goto("/");
+
+      const nav = page.getByRole("navigation", { name: "Categoría" });
+      const chip = nav.getByRole("link", { name: /[Ll]ave/ }).first();
+
+      await expect(chip).toBeVisible();
+
+      const count = async () => Number.parseInt(await resultCount(page).innerText(), 10);
+
+      const before = await count();
+
+      await chip.click();
+
+      await expect(page).toHaveURL(/category=/);
+      await expect(chip).toHaveAttribute("aria-pressed", "true");
+
+      const after = await count();
+
+      // A filter can only narrow. If it grows, the chip is not filtering.
+      expect(after).toBeLessThanOrEqual(before);
+
+      await chip.click();
+
+      await expect(page).not.toHaveURL(/category=/);
+      await expect(chip).toHaveAttribute("aria-pressed", "false");
+    } finally {
+      await deleteAll(page.request, [first, second]);
+    }
+  });
 });

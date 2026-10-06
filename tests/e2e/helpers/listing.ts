@@ -97,6 +97,8 @@ export type PublishOptions = {
   description?: string;
   type?: "LOST" | "FOUND";
   locationKind?: "POINT" | "AREA" | "ROUTE";
+  /** Required by the api whenever the kind is an area, and easy to forget. */
+  radiusM?: number;
   locationLabel?: string;
   contact?: string;
   /** `null` skips the upload, which is how the missing photo case is tested. */
@@ -328,6 +330,8 @@ export async function seedListing(
     description: string;
     type: "LOST" | "FOUND";
     locationKind: "POINT" | "AREA" | "ROUTE";
+    /** The api rejects an area without a radius, so seeding one needs it too. */
+    radiusM: number;
     locationLabel: string;
     contact: string;
   }> = {},

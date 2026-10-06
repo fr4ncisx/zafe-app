@@ -13,6 +13,7 @@ import { pageOpenGraph } from "@/lib/site";
 import {
   countActiveListings,
   listListings,
+  listCategoryCloud,
   listTagCloud,
 } from "@/services/listing-queries";
 import { parseListingQuery, toLinkQuery } from "@/validations/listing-query";
@@ -61,10 +62,11 @@ async function FoundContent({ searchParams }: PageProps) {
   // string.
   const query = { ...parseListingQuery(params), type: "FOUND" } as const;
 
-  const [page, counts, tags] = await Promise.all([
+  const [page, counts, tags, categories] = await Promise.all([
     listListings(query),
     countActiveListings(),
     listTagCloud("FOUND"),
+    listCategoryCloud("FOUND"),
   ]);
 
   const linkQuery = toLinkQuery({ ...query, type: undefined });
@@ -89,7 +91,10 @@ async function FoundContent({ searchParams }: PageProps) {
         query={linkQuery}
         selectedTags={query.tags}
         tags={tags}
+        categories={categories}
         order={query.order}
+        category={query.category}
+        kind={query.kind}
         total={page.total}
       />
 

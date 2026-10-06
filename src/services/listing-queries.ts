@@ -359,6 +359,43 @@ export const listTagCloud = unstable_cache(
   { revalidate: LISTING_REVALIDATE_SECONDS, tags: [LISTINGS_TAG] },
 );
 
+/**
+ * The categories the site has learned, with how many active notices carry each.
+ *
+ * The same shape and the same caps as the tag cloud, because the two answer the
+ * same question, and one of them offering 400 chips while the other offers 12
+ * would be a bug rather than a feature. The category is joined rather than read
+ * out of the tags array: `categoryId` is already a column with an index on it.
+ */
+export async function runCategoryCloud(
+  type?: "LOST" | "FOUND",
+): Promise<{ slug: string; label: string; count: number }[]> {
+  const rows = await prisma.$queryRaw<
+    { slug: string; label: string; count: number }[]
+  >`
+    SELECT
+      c."slug",
+      c."label",
+      COUNT(*)::int AS count
+    FROM listings l
+    JOIN categories c ON c."id" = l."categoryId"
+    WHERE l."status" = 'ACTIVE'
+      ${type ? Prisma.sql`AND l."type" = ${type}::"ListingType"` : Prisma.empty}
+    GROUP BY c."slug", c."label"
+    HAVING COUNT(*) >= ${MIN_TAG_OCCURRENCES}
+    ORDER BY count DESC, c."label" ASC
+    LIMIT 24
+  `;
+
+  return rows;
+}
+
+export const listCategoryCloud = unstable_cache(
+  async (type?: "LOST" | "FOUND") => runCategoryCloud(type),
+  ["category-cloud"],
+  { revalidate: LISTING_REVALIDATE_SECONDS, tags: [LISTINGS_TAG] },
+);
+
 export const getListingGeometry = unstable_cache(
   async (id: string): Promise<ListingGeometry | null> =>
     runListingGeometryQuery(id),
