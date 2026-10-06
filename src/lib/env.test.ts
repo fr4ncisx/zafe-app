@@ -8,12 +8,12 @@ const validEnv = {
   DIRECT_URL: "postgres://user:pass@db.example.com:5432/postgres",
   CONTACT_ENCRYPTION_KEY: KEY_32_BYTES,
   TOKEN_SECRET: KEY_32_BYTES,
-  B2_ACCOUNT_ID: "account",
-  B2_REGION: "us-west-004",
-  B2_ACCESS_KEY_ID: "key-id",
-  B2_SECRET_ACCESS_KEY: "secret",
-  B2_BUCKET: "bucket",
-  B2_PUBLIC_BASE_URL: "https://cdn.example.com",
+  OBJECT_STORAGE_REGION: "us-east-1",
+  OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:4568",
+  OBJECT_STORAGE_ACCESS_KEY_ID: "key-id",
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: "secret",
+  OBJECT_STORAGE_BUCKET: "bucket",
+  OBJECT_STORAGE_PUBLIC_BASE_URL: "https://cdn.example.com",
   UPSTASH_REDIS_REST_URL: "https://redis.example.com",
   UPSTASH_REDIS_REST_TOKEN: "redis-token",
   GEOCODER_ALLOWED_HOSTS: "photon.komoot.io, nominatim.openstreetmap.org",
@@ -39,7 +39,7 @@ describe("env", () => {
   it("parses a complete environment", async () => {
     const { env } = await importEnv();
 
-    expect(env.B2_BUCKET).toBe("bucket");
+    expect(env.OBJECT_STORAGE_BUCKET).toBe("bucket");
     expect(env.CONTACT_ENCRYPTION_KEY).toBe(KEY_32_BYTES);
   });
 

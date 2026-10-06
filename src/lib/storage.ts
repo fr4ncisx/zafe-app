@@ -14,21 +14,34 @@ import { extensionForType, type AllowedImageType } from "@/lib/image";
 const PRESIGN_TTL_SECONDS = 120;
 
 /**
- * Backblaze derives its host from the region. `B2_ENDPOINT` overrides that,
- * which is what lets the integration suite run against a local S3 server.
+ * Where the photos live.
+ *
+ * There is no fallback host and no region to build one from. The address is
+ * configured, because every server this project talks to is an S3 compatible one
+ * whose address is known: s3rver on a laptop, MinIO on a machine we choose. A
+ * default would only ever be right for one of them, and a default that is right
+ * for one is a bug waiting for the other.
  */
-export const storageEndpoint =
-  env.B2_ENDPOINT || `https://s3.${env.B2_REGION}.backblazeb2.com`;
+export const storageEndpoint = env.OBJECT_STORAGE_ENDPOINT;
 
 export function createStorageClient(): S3Client {
   return new S3Client({
-    region: env.B2_REGION,
+    region: env.OBJECT_STORAGE_REGION,
     endpoint: storageEndpoint,
-    // Local S3 servers need path style addressing; Backblaze does not.
-    forcePathStyle: env.B2_ENDPOINT !== "",
+    /*
+      Path style addressing, which is `host/bucket/key` rather than
+      `bucket.host/key`, and it is not negotiable here.
+
+      s3rver and MinIO both need it; a bucket in their host name is a bucket they
+      cannot resolve. Backblaze wanted the other one, which is the only reason this
+      used to be conditional. The provider is gone from the code, so the flag is
+      not a setting: a knob with one reachable position is a variable that will be
+      set wrongly. Putting it back is one line if a host ever needs the other style.
+    */
+    forcePathStyle: true,
     credentials: {
-      accessKeyId: env.B2_ACCESS_KEY_ID,
-      secretAccessKey: env.B2_SECRET_ACCESS_KEY,
+      accessKeyId: env.OBJECT_STORAGE_ACCESS_KEY_ID,
+      secretAccessKey: env.OBJECT_STORAGE_SECRET_ACCESS_KEY,
     },
   });
 }
@@ -49,7 +62,7 @@ export function buildPhotoKey(contentType: AllowedImageType): string {
 
 /** Public CDN URL for a stored object. */
 export function publicPhotoUrl(key: string): string {
-  return `${env.B2_PUBLIC_BASE_URL.replace(/\/$/, "")}/${key}`;
+  return `${env.OBJECT_STORAGE_PUBLIC_BASE_URL.replace(/\/$/, "")}/${key}`;
 }
 
 /**
@@ -63,7 +76,7 @@ export async function presignPhotoUpload(input: {
   contentType: AllowedImageType;
 }): Promise<{ url: string; expiresIn: number }> {
   const command = new PutObjectCommand({
-    Bucket: env.B2_BUCKET,
+    Bucket: env.OBJECT_STORAGE_BUCKET,
     Key: input.key,
     ContentType: input.contentType,
     CacheControl: "public, max-age=31536000, immutable",
@@ -79,12 +92,13 @@ export async function presignPhotoUpload(input: {
 /** Removes the object. Used when a photo is rejected and on listing delete. */
 export async function deletePhoto(key: string): Promise<void> {
   await storageClient.send(
-    new DeleteObjectCommand({ Bucket: env.B2_BUCKET, Key: key }),
+    new DeleteObjectCommand({ Bucket: env.OBJECT_STORAGE_BUCKET, Key: key }),
   );
 }
 
 export const storageConfig = {
   presignTtlSeconds: PRESIGN_TTL_SECONDS,
   endpoint: storageEndpoint,
-  pathStyle: env.B2_ENDPOINT !== "",
+  // Same reasoning as the client: path style is what every host here speaks.
+  pathStyle: true,
 } as const;

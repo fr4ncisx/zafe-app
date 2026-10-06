@@ -27,7 +27,7 @@ export type PhotoSanitizeResult =
 async function download(key: string): Promise<Uint8Array | null> {
   try {
     const response = await storageClient.send(
-      new GetObjectCommand({ Bucket: env.B2_BUCKET, Key: key }),
+      new GetObjectCommand({ Bucket: env.OBJECT_STORAGE_BUCKET, Key: key }),
     );
 
     return (await response.Body?.transformToByteArray()) ?? null;
@@ -39,7 +39,7 @@ async function download(key: string): Promise<Uint8Array | null> {
 async function upload(key: string, body: Uint8Array, contentType: string) {
   await storageClient.send(
     new PutObjectCommand({
-      Bucket: env.B2_BUCKET,
+      Bucket: env.OBJECT_STORAGE_BUCKET,
       Key: key,
       Body: body,
       ContentType: contentType,
@@ -51,7 +51,7 @@ async function upload(key: string, body: Uint8Array, contentType: string) {
 async function remove(key: string) {
   try {
     await storageClient.send(
-      new DeleteObjectCommand({ Bucket: env.B2_BUCKET, Key: key }),
+      new DeleteObjectCommand({ Bucket: env.OBJECT_STORAGE_BUCKET, Key: key }),
     );
   } catch {
     // The object is already gone or unreachable. Nothing else to do.

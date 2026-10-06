@@ -5,12 +5,18 @@
  *   bun run storage:local
  *
  * It serves the bucket used by the presigned upload flow so the whole
- * publishing path can be exercised without a Backblaze account. Point
- * B2_ENDPOINT at the printed URL in `.env`.
+ * publishing path can be exercised with nothing deployed anywhere. Point
+ * OBJECT_STORAGE_ENDPOINT at the printed URL in `.env`.
  *
  * The bucket ships with a CORS rule because the browser uploads the photo
  * directly: without it the preflight fails and the visitor sees "Falló la
- * subida de la foto". The real Backblaze bucket needs the same rule.
+ * subida de la foto". Whatever server ends up holding the photos needs the same
+ * rule.
+ *
+ * This is the development default rather than MinIO because it is already
+ * installed and needs no container. MinIO is the choice for a machine that will
+ * exist: it speaks S3 like this one does, so adopting it is six values in `.env`
+ * and nothing in the code.
  */
 import { mkdirSync } from "node:fs";
 
@@ -52,11 +58,11 @@ console.log("Access key: S3RVER");
 console.log("Secret key: S3RVER");
 console.log("");
 console.log("Set in .env:");
-console.log(`  B2_ENDPOINT="http://${ADDRESS}:${PORT}"`);
-console.log(`  B2_ACCESS_KEY_ID="S3RVER"`);
-console.log(`  B2_SECRET_ACCESS_KEY="S3RVER"`);
-console.log(`  B2_BUCKET="${BUCKET}"`);
-console.log(`  B2_PUBLIC_BASE_URL="http://${ADDRESS}:${PORT}/${BUCKET}"`);
+console.log(`  OBJECT_STORAGE_ENDPOINT="http://${ADDRESS}:${PORT}"`);
+console.log(`  OBJECT_STORAGE_ACCESS_KEY_ID="S3RVER"`);
+console.log(`  OBJECT_STORAGE_SECRET_ACCESS_KEY="S3RVER"`);
+console.log(`  OBJECT_STORAGE_BUCKET="${BUCKET}"`);
+console.log(`  OBJECT_STORAGE_PUBLIC_BASE_URL="http://${ADDRESS}:${PORT}/${BUCKET}"`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {

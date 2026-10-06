@@ -54,5 +54,5 @@ console.log(`  size: ${before.width}x${before.height}`);
 console.log(`  exif present: ${Boolean(before.exif)}`);
 console.log("");
 console.log("Upload it from /publish, then confirm the stored object lost its EXIF:");
-console.log(`  curl -s -o ${OUTPUT_DIR}/stored.jpg "<B2_PUBLIC_BASE_URL>/<key>"`);
+console.log(`  curl -s -o ${OUTPUT_DIR}/stored.jpg "<OBJECT_STORAGE_PUBLIC_BASE_URL>/<key>"`);
 console.log(`  bun run photo:inspect ${OUTPUT_DIR}/stored.jpg`);

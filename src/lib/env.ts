@@ -42,20 +42,27 @@ const serverEnvSchema = z.object({
   CONTACT_ENCRYPTION_KEY: base64Key32,
   TOKEN_SECRET: base64Key32,
 
-  B2_ACCOUNT_ID: z.string().min(1, "Required"),
-  B2_REGION: z
-    .string()
-    .min(1, "Required. B2 region slug, for example us-west-004"),
-  B2_ACCESS_KEY_ID: z.string().min(1, "Required"),
-  B2_SECRET_ACCESS_KEY: z.string().min(1, "Required"),
-  B2_BUCKET: z.string().min(1, "Required"),
-  B2_PUBLIC_BASE_URL: z.url("Must be a valid URL"),
   /**
-   * Optional S3 endpoint override. Empty in production, where the regional
-   * Backblaze host is derived from B2_REGION. Pointed at a local S3 server for
-   * integration tests.
+   * No provider is named anywhere in this file, and nothing is derived from a
+   * region slug.
+   *
+   * The names used to carry `B2_` and the host used to be built as
+   * `https://s3.{region}.backblazeb2.com`, which put one company's idea of where a
+   * bucket lives inside the storage layer. Every host this project runs against,
+   * s3rver locally and MinIO when it is time, is an S3 compatible server with an
+   * address you type. So the address is typed and the provider is nobody's business.
    */
-  B2_ENDPOINT: z.union([z.literal(""), z.url("Must be a valid URL")]).default(""),
+  OBJECT_STORAGE_ENDPOINT: z.url("Must be a valid URL"),
+  OBJECT_STORAGE_REGION: z
+    .string()
+    .min(1)
+    // S3 clients insist on a region even when the server has no opinion about one.
+    // MinIO ignores it; s3rver ignores it.
+    .default("us-east-1"),
+  OBJECT_STORAGE_ACCESS_KEY_ID: z.string().min(1, "Required"),
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: z.string().min(1, "Required"),
+  OBJECT_STORAGE_BUCKET: z.string().min(1, "Required"),
+  OBJECT_STORAGE_PUBLIC_BASE_URL: z.url("Must be a valid URL"),
 
   UPSTASH_REDIS_REST_URL: z.url("Must be a valid URL"),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1, "Required"),

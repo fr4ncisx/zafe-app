@@ -15,7 +15,7 @@ const imagePatterns: ImagePattern[] = [];
  * policy in `src/lib/csp.ts` can never drift apart. A missing value means no
  * remote photo is allowed yet, which is the safe default for a fresh install.
  */
-const photoBaseUrl = process.env.B2_PUBLIC_BASE_URL;
+const photoBaseUrl = process.env.OBJECT_STORAGE_PUBLIC_BASE_URL;
 let photoIsPrivate = false;
 
 if (photoBaseUrl) {
@@ -32,7 +32,7 @@ if (photoBaseUrl) {
     });
   } catch {
     throw new Error(
-      "B2_PUBLIC_BASE_URL is not a valid URL. Fix it in the environment file.",
+      "OBJECT_STORAGE_PUBLIC_BASE_URL is not a valid URL. Fix it in the environment file.",
     );
   }
 }

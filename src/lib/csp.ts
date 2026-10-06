@@ -15,7 +15,7 @@ const isDev = process.env.NODE_ENV !== "production";
 
 /** Origins that are allowed to serve a photo, read from the environment. */
 function photoOrigin(): string[] {
-  const base = process.env.B2_PUBLIC_BASE_URL;
+  const base = process.env.OBJECT_STORAGE_PUBLIC_BASE_URL;
 
   if (!base) {
     return [];
