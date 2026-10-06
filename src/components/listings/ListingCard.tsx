@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { NoPhotoIcon } from "@/components/brand/icons";
 import type { PublicListing } from "@/services/listing-queries";
 import { listingPath } from "@/lib/slug";
 
@@ -80,13 +81,31 @@ export function ListingCard({ listing }: { listing: PublicListing }) {
         className="flex flex-col gap-3 p-4"
       >
         <div className="relative aspect-4/3 overflow-hidden rounded-lg bg-durazno/10">
-          <Image
-            src={listing.photoUrl}
-            alt={listing.title}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            className="object-contain transition-transform duration-300 group-hover:scale-[1.02]"
-          />
+          {listing.photoUrl ? (
+            <Image
+              src={listing.photoUrl}
+              alt={listing.title}
+              fill
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              className="object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+            />
+          ) : (
+            /*
+              A notice without a photograph is a notice, and the empty box has to
+              look like that on purpose rather than like something failed to load.
+
+              The mark is the same drawn line as every icon on the site, never a
+              symbol character, and it sits quiet in the middle with the words
+              naming the state underneath. No tint, no gradient, nothing that would
+              make it read as a design choice instead of an absence.
+            */
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-texto/45">
+              <NoPhotoIcon size={30} />
+              <span className="text-xs font-medium tracking-wide uppercase">
+                Sin foto
+              </span>
+            </div>
+          )}
           {resolved ? (
             <span className="absolute left-2 top-2 rounded-full bg-hoja-dark px-3 py-1 text-xs font-semibold text-white">
               Resuelto

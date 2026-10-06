@@ -75,15 +75,38 @@ export const createListingSchema = z
 
     contact: plainText(5, 120, "El contacto"),
 
+    /*
+    Optional, and both halves of it.
+
+    A licence plate, a document or a set of keys on a ring is a notice without a
+    picture, and the form used to refuse to publish it at all. When there is a
+    key the content type travels with it, because a key without one would be a
+    file the server cannot re-encode; when there is no key there is nothing to
+    type, so sending one anyway is a request with a field that means nothing.
+  */
     photoKey: z
       .string()
       .regex(
         /^\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|avif)$/,
         "La foto no corresponde a una subida válida",
-      ),
-    photoContentType: photoContentTypeSchema,
+      )
+      .optional(),
+    photoContentType: photoContentTypeSchema.optional(),
   })
   .superRefine((value, ctx) => {
+    /*
+      A key with no type is rejected rather than defaulted. Guessing "image/jpeg"
+      would let a caller store an AVIF under a JPEG name, and the re-encode would
+      then read it as a JPEG and fail on bytes nobody expected.
+    */
+    if (value.photoKey && !value.photoContentType) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["photoContentType"],
+        message: "La foto necesita su tipo.",
+      });
+    }
+
     if (value.locationKind === "AREA" && value.radiusM === undefined) {
       ctx.addIssue({
         code: "custom",

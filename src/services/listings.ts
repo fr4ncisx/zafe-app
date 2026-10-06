@@ -18,7 +18,8 @@ export type CreatedListing = {
   path: string;
   /** Shown exactly once. Never stored, never sent to a server again. */
   token: string;
-  photoUrl: string;
+  /** Null when the notice carries no picture. */
+  photoUrl: string | null;
 };
 
 /**
@@ -48,7 +49,8 @@ export async function createListing(
   input: CreateListingInput,
 ): Promise<CreatedListing> {
   const { token, tokenHash } = createTokenPair();
-  const photoUrl = publicPhotoUrl(input.photoKey);
+  // No picture is a real notice, so the url is null rather than a url to nothing.
+  const photoUrl = input.photoKey ? publicPhotoUrl(input.photoKey) : null;
 
   // Read out of the text what was written. The category row is created on first
   // use, which is how the vocabulary grows without anyone maintaining a list.

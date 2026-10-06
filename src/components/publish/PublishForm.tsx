@@ -198,11 +198,15 @@ export function PublishForm() {
     event.preventDefault();
     clearFeedback();
 
-    if (!photo) {
-      setError("Subí una foto antes de publicar.");
+    /*
+      No photograph is a notice, not a mistake.
 
-      return;
-    }
+      This block used to send the visitor away with "Subí una foto antes de
+      publicar", and it was wrong. A licence plate with nothing to photograph, a
+      document, a set of keys on a ring: the text and the zone already identify
+      them, and the search folds accents so "patente AB123CD" is findable. Refusing
+      the notice bought nothing and cost the exact case the site exists for.
+    */
 
     if (location.kind === "AREA" && !location.radiusM) {
       setFieldErrors({ radiusM: "Indicá el radio de la zona" });
@@ -235,8 +239,10 @@ export function PublishForm() {
           line: location.kind === "ROUTE" ? location.line : undefined,
           routeId: location.routeId,
           contact,
-          photoKey: photo.key,
-          photoContentType: photo.contentType,
+          // Both halves travel together or not at all: a key without a type is a
+          // file the server cannot re-encode, and the api refuses it.
+          photoKey: photo?.key,
+          photoContentType: photo?.contentType,
         }),
       });
 
@@ -609,7 +615,7 @@ export function PublishForm() {
           htmlFor={`${formId}-photo`}
           className="text-sm font-semibold text-texto"
         >
-          Foto
+          Foto (opcional)
         </label>
         <input
           id={`${formId}-photo`}
@@ -632,7 +638,7 @@ export function PublishForm() {
             ? "Subiendo…"
             : photo
               ? "Foto lista."
-              : "JPG, PNG, WebP o AVIF de hasta 5 MB. Se borran los datos de ubicación de la foto."}
+              : "Sin foto también se publica. Si subís una, que sea JPG, PNG, WebP o AVIF de hasta 5 MB: le borramos los datos de dónde la sacaste."}
         </p>
         {fieldErrors.photoKey ? (
           <p className="text-sm text-primary">{fieldErrors.photoKey}</p>

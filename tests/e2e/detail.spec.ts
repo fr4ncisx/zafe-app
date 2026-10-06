@@ -2,9 +2,11 @@ import { expect, test } from "@playwright/test";
 
 import {
   blockMapTiles,
+  deleteAll,
   deleteListing,
   mapContainer,
   publishListing,
+  seedListing,
   uniqueTitle,
 } from "./helpers/listing";
 
@@ -237,5 +239,42 @@ test("a card in the list leads to its notice", async ({ page }) => {
       expect(await fit(detailImage)).toBe("contain");
     } finally {
       await deleteListing(page.request, listing);
+    }
+
+  });
+
+  /*
+    The empty box has to look like a decision and not like a failure, so the card
+    says what is true instead of showing a broken picture.
+  */
+  test("a notice without a photo shows a drawn mark, never an emoji", async ({
+    page,
+  }) => {
+    const listing = await seedListing(page, {
+      title: uniqueTitle("Patente AB 123 CD"),
+      description: "Dominio AB, con una abolladura atrás. No tengo foto.",
+      photo: null,
+    });
+
+    try {
+      await page.goto(`/?q=${encodeURIComponent(listing.title)}`);
+
+      const card = page.getByRole("article").filter({ hasText: listing.title });
+
+      await expect(card.getByText("Sin foto")).toBeVisible();
+
+      // The mark is the same drawn line as every other icon, and it is hidden
+      // from a reader because the words beside it carry the meaning.
+      const mark = card.locator("svg").first();
+
+      await expect(mark).toHaveAttribute("aria-hidden", "true");
+      await expect(card.locator("img")).toHaveCount(0);
+
+      // And it survives to the notice page, where the wording says who chose it.
+      await page.goto(listing.path);
+
+      await expect(page.getByText("Esta persona no subió foto")).toBeVisible();
+    } finally {
+      await deleteAll(page.request, [listing]);
     }
   });

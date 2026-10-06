@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { NoPhotoIcon } from "@/components/brand/icons";
 import Image from "next/image";
 import { notFound, redirect } from "next/navigation";
 
@@ -156,14 +157,23 @@ export default async function PostPage({ params }: PageProps) {
       </header>
 
       <div className="relative aspect-4/3 overflow-hidden rounded-card border border-borde bg-durazno/10">
-        <Image
-          src={listing.photoUrl}
-          alt={listing.title}
-          fill
-          priority
-          sizes="(max-width: 1024px) 100vw, 960px"
-          className="object-contain"
-        />
+        {listing.photoUrl ? (
+          <Image
+            src={listing.photoUrl}
+            alt={listing.title}
+            fill
+            priority
+            sizes="(max-width: 1024px) 100vw, 960px"
+            className="object-contain"
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-texto/45">
+            <NoPhotoIcon size={34} />
+            <span className="text-sm font-medium tracking-wide uppercase">
+              Esta persona no subió foto
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-8">

@@ -20,7 +20,15 @@ export type PhotoSanitizeResult =
       bytes: number;
       width: number;
       height: number;
-      contentType: AllowedImageType;
+      /**
+       * Null when the notice carries no picture at all.
+       *
+       * The dimensions are zero in that case rather than absent, so a caller that
+       * wants to write them does not need a branch it will never exercise. The
+       * type has to say null, not undefined: the difference between "there is no
+       * picture" and "nobody told us" is the whole point of the early return.
+       */
+      contentType: AllowedImageType | null;
     }
   | { ok: false; reason: PhotoRejection };
 
@@ -66,9 +74,21 @@ async function remove(key: string) {
  * retried with the same key or served through the CDN.
  */
 export async function sanitizeUploadedPhoto(input: {
-  key: string;
-  contentType: AllowedImageType;
+  key?: string | null;
+  contentType?: AllowedImageType | null;
 }): Promise<PhotoSanitizeResult> {
+  /*
+    No picture is a notice, not a failure.
+
+    This returns early rather than reaching for the key, because everything below
+    assumes an object exists: it downloads it, sniffs its bytes and re-encodes it.
+    A caller that sent no key should never get `missing` back, which reads as "you
+    told me a key and the bucket has not got it", a different problem entirely.
+  */
+  if (!input.key || !input.contentType) {
+    return { ok: true, bytes: 0, width: 0, height: 0, contentType: null };
+  }
+
   const original = await download(input.key);
 
   if (!original) {

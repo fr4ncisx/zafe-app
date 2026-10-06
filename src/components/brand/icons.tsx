@@ -32,6 +32,26 @@ function Frame({ size, className, children }: IconProps & { children: React.Reac
   );
 }
 
+/**
+ * The mark on a notice published without a photograph.
+ *
+ * Drawn rather than typed, for the same reason as every icon here: nothing in
+ * this interface is an emoji, and a symbol character would also have been the one
+ * place on the site with a different visual language from the rest.
+ *
+ * A frame with a corner folded and a stroke through it, which reads as "a picture
+ * is not here" without saying anything about why. It carries no meaning of its
+ * own: the label beside it is what names the state, and the icon is decorative.
+ */
+export function NoPhotoIcon(props: IconProps) {
+  return (
+    <Frame {...props}>
+      <path d="M3.8 7.4h5l1.4-2h3.6l1.4 2h5v11.2H3.8z" />
+      <path d="M4.5 18.2 20 4.4" />
+    </Frame>
+  );
+}
+
 export function HomeIcon(props: IconProps) {
   return (
     <Frame {...props}>

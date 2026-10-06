@@ -105,7 +105,11 @@ export async function deleteListing(
   await prisma.listing.delete({ where: { id } });
 
   try {
-    await deletePhoto(listing.photoKey);
+    // A notice published without a picture has no object to delete, which is the
+    // shape of the row rather than a failure.
+    if (listing.photoKey) {
+      await deletePhoto(listing.photoKey);
+    }
   } catch {
     // The row is gone, which is what the poster asked for. An orphaned object
     // is picked up by the bucket lifecycle rule.

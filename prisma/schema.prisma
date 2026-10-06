@@ -93,8 +93,10 @@ model Listing {
   /// AES-256-GCM ciphertext with a versioned key prefix.
   contactCiphertext String @db.Text
 
-  photoKey String @db.VarChar(255)
-  photoUrl String @db.VarChar(1024)
+  /// Nullable on purpose: a licence plate with nothing to photograph is a notice.
+  /// An empty string would be a photograph that does not exist.
+  photoKey String? @db.VarChar(255)
+  photoUrl String? @db.VarChar(1024)
 
   /// HMAC-SHA256 of the private token. The token itself is shown once.
   deletionTokenHash String @unique @db.VarChar(128)

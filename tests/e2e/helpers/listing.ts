@@ -48,7 +48,8 @@ export type PublishedListing = {
   token: string;
   title: string;
   contact: string;
-  photoUrl: string;
+  /** Null for a notice seeded without a picture. */
+  photoUrl: string | null;
 };
 
 /**
@@ -332,6 +333,8 @@ export async function seedListing(
     locationKind: "POINT" | "AREA" | "ROUTE";
     /** The api rejects an area without a radius, so seeding one needs it too. */
     radiusM: number;
+    /** `null` seeds a notice with no picture at all. */
+    photo: string | null;
     locationLabel: string;
     contact: string;
   }> = {},
@@ -339,41 +342,62 @@ export async function seedListing(
   await requireSession(page);
 
   const request = page.request;
-  const bytes = await readFile(PHOTO_FIXTURE);
-  const presign = await request.post("/api/uploads/presign", {
-    data: { contentType: "image/jpeg", sizeBytes: bytes.byteLength },
-  });
 
-  expect(presign.status()).toBe(201);
+  // A notice without a picture is a real notice, and the suite has to be able to
+  // seed one to prove the empty box renders. Skipping the upload sends neither
+  // photoKey nor photoContentType, which is exactly what the form sends now.
+  const photo = overrides.photo === null ? null : PHOTO_FIXTURE;
 
-  const { key, url } = (await presign.json()) as { key: string; url: string };
+  let photoKey: string | undefined;
+  let photoContentType: "image/jpeg" | undefined;
 
-  const upload = await request.put(url, {
-    headers: { "content-type": "image/jpeg" },
-    data: bytes,
-  });
+  if (photo) {
+    const bytes = await readFile(photo);
+    const presign = await request.post("/api/uploads/presign", {
+      data: { contentType: "image/jpeg", sizeBytes: bytes.byteLength },
+    });
 
-  expect(upload.status()).toBe(200);
+    expect(presign.status()).toBe(201);
+
+    const { key, url } = (await presign.json()) as { key: string; url: string };
+
+    const upload = await request.put(url, {
+      headers: { "content-type": "image/jpeg" },
+      data: bytes,
+    });
+
+    expect(upload.status()).toBe(200);
+
+    photoKey = key;
+    photoContentType = "image/jpeg";
+  }
 
   const title = overrides.title ?? uniqueTitle("Aviso sembrado");
 
+  // The body is written out rather than spread from the overrides: `photo` has
+  // already been consumed by the upload above, and spreading it would send a
+  // field the api does not read.
   const created = await request.post("/api/posts", {
     data: {
-      type: "LOST",      description: "Creado por la suite para probar el listado y la paginación.",
-      locationLabel: "Centro, Santa Fe",
-      locationKind: "POINT",
+      type: overrides.type ?? "LOST",
+      title: overrides.title ?? uniqueTitle("Aviso sembrado"),
+      description:
+        overrides.description ??
+        "Creado por la suite para probar el listado y la paginación.",
+      locationLabel: overrides.locationLabel ?? "Centro, Santa Fe",
+      locationKind: overrides.locationKind ?? "POINT",
+      radiusM: overrides.radiusM,
       lat: -31.6333,
       lng: -60.7,
-      contact: "WhatsApp 341 555 0100",
-      photoKey: key,
-      photoContentType: "image/jpeg",
-      ...overrides,
+      contact: overrides.contact ?? "WhatsApp 341 555 0100",
+      photoKey,
+      photoContentType,
     },
   });
 
   expect(created.status(), await created.text()).toBe(201);
 
-  const body = (await created.json()) as { id: string; path: string; photoUrl: string };
+  const body = (await created.json()) as { id: string; path: string; photoUrl: string | null };
   const cookie = created.headers()["set-cookie"] ?? "";
   const value = /ojete_pending_token=([^;]+)/.exec(decodeURIComponent(cookie))?.[1] ?? "";
   const token = value.slice(value.indexOf(":") + 1);

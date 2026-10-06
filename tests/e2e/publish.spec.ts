@@ -162,29 +162,42 @@ test.describe("publish form", () => {
     await expect(page.getByLabel("Ubicación (texto)")).toHaveValue(option.replace(" (aproximada)", ""));
   });
 
-  test("publishing without a photo is refused before the request", async ({ page }) => {
+  test("publishing without a photo works, because a notice is not only a picture", async ({
+    page,
+  }) => {
+    /*
+      This test used to assert the opposite: that a notice without a photograph
+      was refused before the request left the browser, with the message "Subi una
+      foto antes de publicar".
+
+      That was wrong. A licence plate with nothing to photograph, a document, a set
+      of keys on a ring: the title and the zone already identify them and the
+      search folds accents, so "patente AB123CD" is findable. Refusing the notice
+      bought nothing and cost the most common lost and found case in the country,
+      which is the one the site exists for.
+    */
     await page.goto("/publish");
 
-    await page.getByLabel("Título").fill("Un título válido");
-    await page.getByLabel("Descripción").fill("Una descripción bastante larga.");
+    await page.getByLabel("Título").fill("Patente AB 123 CD");
+    await page.getByLabel("Descripción").fill(
+      "Me la robaron en la calle. Es de Santa Fe, dominio AB, y tiene eloyo con una abolladura atrás.",
+    );
     await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
     await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 2222");
 
-    const watcher = watchRequests(
-      page,
-      (url) => new URL(url).pathname === "/api/posts",
+    const created = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/posts" &&
+        response.request().method() === "POST",
     );
 
     await page.getByRole("button", { name: "Publicar aviso" }).click();
 
-    await expect(formAlert(page)).toHaveText("Subí una foto antes de publicar.");
-    await expect(page).toHaveURL(/\/publish$/);
+    const response = await created;
 
-    // Nothing was sent.
-    await page.waitForTimeout(500);
-    watcher.stop();
+    expect(response.status(), await response.text()).toBe(201);
 
-    expect(watcher.seen).toEqual([]);
+    await expect(page).toHaveURL(/published/);
   });
 
   test("a line with a single point is refused with a clear message", async ({ page }) => {
