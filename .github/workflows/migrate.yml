@@ -40,5 +40,18 @@ jobs:
       - name: Apply pending migrations
         run: bunx prisma migrate deploy
 
-      - name: Report the resulting schema
-        run: bunx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datasource prisma/schema.prisma --exit-code || true
+      # There is deliberately no drift check after this, and the reason is worth
+      # more than the check would have been.
+      #
+      # It used to read `migrate diff --from-schema-datasource prisma/schema.prisma
+      # --to-schema-datasource prisma/schema.prisma --exit-code || true`: the same
+      # thing compared with itself, wrapped so it could not fail either way. The
+      # real version compares the database against the schema file, and it would
+      # fail on every run, because the geography columns and their spatial indexes
+      # are written by raw SQL and Prisma does not model them (D21). So the check
+      # cannot be made to mean anything without first teaching Prisma about a
+      # schema it is deliberately kept out of.
+      #
+      # What actually verifies that a migration landed is the integration suite,
+      # which asserts the geometry and the GIST index against the real database.
+      # It runs in the `integration` job of `ci.yml` after `migrate deploy`.

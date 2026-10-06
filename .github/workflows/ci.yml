@@ -112,34 +112,34 @@ jobs:
     name: End to end tests
     runs-on: ubuntu-latest
 
-    services:
-      postgis:
-        image: postgis/postgis:16-3.5
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: ojeteapp
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
+    # No `services:` here on purpose. This job signs in with a real magic link
+    # before it does anything else, because publishing and revealing a contact are
+    # behind an account, and a `postgis` service container has no auth server and
+    # no mail catcher to receive the link in. The local Supabase stack is both at
+    # once, and running it is the same thing that happens on a laptop, which is the
+    # only argument that makes a test worth trusting.
+    #
+    # The cost is boot time: the stack pulls its images on a cold runner. The
+    # alternative was an end to end job that never signs in, and a gate that is
+    # only tested where nobody looks at it is not a gate.
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ojeteapp?schema=public
-      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/ojeteapp?schema=public
+      # Everything the application needs that does not come from the stack. The
+      # connection strings, the anon key and the catcher url are written into the
+      # environment by the step that starts Supabase: the local stack mints a fresh
+      # pair of keys per machine, and hardcoding them here would be a value that is
+      # correct on exactly one computer.
       CONTACT_ENCRYPTION_KEY: Y2lwaGVyLWtleS1mb3ItdGVzdHMtb25seS0zMmJ5dGVzIQ==
       TOKEN_SECRET: dG9rZW4tc2VjcmV0LWZvci10ZXN0cy1vbmx5LTMyYnl0ZXMh
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3100
+      ALLOW_PRIVATE_PHOTO_HOST: "1"
+      # The object storage is started by the suite itself and is deterministic, so
+      # these five are the same everywhere.
       OBJECT_STORAGE_REGION: us-east-1
       OBJECT_STORAGE_ACCESS_KEY_ID: S3RVER
       OBJECT_STORAGE_SECRET_ACCESS_KEY: S3RVER
       OBJECT_STORAGE_BUCKET: ojeteapp-test
       OBJECT_STORAGE_ENDPOINT: http://127.0.0.1:4568
       OBJECT_STORAGE_PUBLIC_BASE_URL: http://127.0.0.1:4568/ojeteapp-test
-      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3100
-      ALLOW_PRIVATE_PHOTO_HOST: "1"
 
     steps:
       - uses: actions/checkout@v5
@@ -151,11 +151,26 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Enable PostGIS in the template database
+      - name: Start Supabase
         run: |
-          docker run --rm --network host postgis/postgis:16-3.5 \
-            psql "postgresql://postgres:postgres@localhost:5432/postgres" \
-            -c 'CREATE EXTENSION IF NOT EXISTS postgis;'
+          bunx supabase start
+          # `status -o env` prints one `NAME="value"` per line and then a line
+          # about stopped services, which is not something the environment file
+          # understands. The grep keeps only the pairs.
+          bunx supabase status -o env | grep -E '^[A-Z_]+=' >> "$GITHUB_ENV"
+
+      - name: Point the application at the local stack
+        run: |
+          # Renamed rather than used as they come, because the application is not
+          # written to read a variable called DB_URL, and DIRECT_URL has to be a
+          # direct connection: the local database has no pooler in front of it.
+          {
+            echo "DATABASE_URL=$DB_URL"
+            echo "DIRECT_URL=$DB_URL"
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+          } >> "$GITHUB_ENV"
+          echo "Database and auth server up. Mail catcher on $INBUCKET_URL"
 
       - name: Apply migrations
         run: bunx prisma migrate deploy
