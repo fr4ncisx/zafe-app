@@ -40,6 +40,22 @@ const SPECS = {
    * thousands. Higher than the other reads on purpose: this one is long lived,
    * so a limit tuned for a page load would cut a legitimate visitor off.
    */
+  /**
+   * Asking for a sign in link.
+   *
+   * Per IP, and tighter than the other reads because each one costs an email and
+   * reaches somebody's inbox. Supabase enforces a limit of its own on top, so this
+   * is the first of two doors rather than the only one.
+   */
+  authOtp: { limit: 5, window: "10 m", windowMs: 10 * 60_000 },
+  /**
+   * One live updates connection.
+   *
+   * A visitor reconnects every twenty five seconds, so the budget covers a
+   * handful of tabs and a reload loop while still refusing a script that opens
+   * thousands. Higher than the other reads on purpose: this one is long lived,
+   * so a limit tuned for a page load would cut a legitimate visitor off.
+   */
   stream: { limit: 30, window: "1 m", windowMs: 60_000 },
   /** Address lookup through the geocoder proxy. */
   geocode: { limit: 30, window: "1 m", windowMs: 60_000 },
@@ -84,6 +100,7 @@ export const rateLimiters = {
   contactByIp: build("contactByIp"),
   contactByListing: build("contactByListing"),
   geocode: build("geocode"),
+  authOtp: build("authOtp"),
   stream: build("stream"),
 } as const;
 
@@ -217,6 +234,7 @@ export const rateLimitKey = {
   contactByIp: (ip: string) => `contact:ip:${ip}`,
   contactByListing: (listingId: string) => `contact:listing:${listingId}`,
   geocode: (ip: string) => `geocode:${ip}`,
+  authOtp: (ip: string) => `auth-otp:${ip}`,
   stream: (ip: string) => `stream:${ip}`,
 } as const;
 

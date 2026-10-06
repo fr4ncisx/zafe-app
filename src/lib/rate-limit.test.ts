@@ -69,6 +69,7 @@ describe("rate-limit", () => {
       "presignUpload 10/10 m",
       "contactByIp 10/1 h",
       "contactByListing 30/1 d",
+      "authOtp 5/10 m",
       "stream 30/1 m",
       "geocode 30/1 m",
     ]);

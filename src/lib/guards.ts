@@ -72,7 +72,7 @@ export function unauthorized(): Response {
 /** Convenience: the ip-scoped key for a request. */
 export function ipIdentifier(
   request: Request,
-  name: "post" | "presign" | "geocode",
+  name: "post" | "presign" | "geocode" | "authOtp",
 ): string {
   const ip = getClientIp(request.headers);
 
@@ -80,5 +80,7 @@ export function ipIdentifier(
     ? rateLimitKey.post(ip)
     : name === "presign"
       ? rateLimitKey.presign(ip)
-      : rateLimitKey.geocode(ip);
+      : name === "geocode"
+        ? rateLimitKey.geocode(ip)
+        : rateLimitKey.authOtp(ip);
 }
