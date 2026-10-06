@@ -65,13 +65,12 @@ jobs:
       # Placeholder values, validated by the environment schema on boot.
       CONTACT_ENCRYPTION_KEY: Y2lwaGVyLWtleS1mb3ItdGVzdHMtb25seS0zMmJ5dGVzIQ==
       TOKEN_SECRET: dG9rZW4tc2VjcmV0LWZvci10ZXN0cy1vbmx5LTMyYnl0ZXMh
-      B2_ACCOUNT_ID: test
-      B2_REGION: us-west-004
-      B2_ACCESS_KEY_ID: S3RVER
-      B2_SECRET_ACCESS_KEY: S3RVER
-      B2_BUCKET: ojetetest
-      B2_ENDPOINT: http://127.0.0.1:4568
-      B2_PUBLIC_BASE_URL: http://127.0.0.1:4568/ojetetest
+      OBJECT_STORAGE_REGION: us-east-1
+      OBJECT_STORAGE_ACCESS_KEY_ID: S3RVER
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: S3RVER
+      OBJECT_STORAGE_BUCKET: ojetetest
+      OBJECT_STORAGE_ENDPOINT: http://127.0.0.1:4568
+      OBJECT_STORAGE_PUBLIC_BASE_URL: http://127.0.0.1:4568/ojetetest
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
 
     steps:
@@ -133,13 +132,12 @@ jobs:
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/ojeteapp?schema=public
       CONTACT_ENCRYPTION_KEY: Y2lwaGVyLWtleS1mb3ItdGVzdHMtb25seS0zMmJ5dGVzIQ==
       TOKEN_SECRET: dG9rZW4tc2VjcmV0LWZvci10ZXN0cy1vbmx5LTMyYnl0ZXMh
-      B2_ACCOUNT_ID: test
-      B2_REGION: us-west-004
-      B2_ACCESS_KEY_ID: S3RVER
-      B2_SECRET_ACCESS_KEY: S3RVER
-      B2_BUCKET: ojeteapp-test
-      B2_ENDPOINT: http://127.0.0.1:4568
-      B2_PUBLIC_BASE_URL: http://127.0.0.1:4568/ojeteapp-test
+      OBJECT_STORAGE_REGION: us-east-1
+      OBJECT_STORAGE_ACCESS_KEY_ID: S3RVER
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: S3RVER
+      OBJECT_STORAGE_BUCKET: ojeteapp-test
+      OBJECT_STORAGE_ENDPOINT: http://127.0.0.1:4568
+      OBJECT_STORAGE_PUBLIC_BASE_URL: http://127.0.0.1:4568/ojeteapp-test
       NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3100
       ALLOW_PRIVATE_PHOTO_HOST: "1"
 
