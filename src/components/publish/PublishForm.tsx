@@ -15,6 +15,7 @@ import {
   type PhotoUpload,
 } from "@/components/publish/types";
 import { PREDEFINED_ROUTES } from "@/data/lines";
+import { useAccount } from "@/components/account/AccountProvider";
 import { MAX_PHOTO_BYTES, isAllowedImageType } from "@/lib/image";
 
 const MapPicker = dynamic(() => import("@/components/map/MapPicker"), {
@@ -43,6 +44,7 @@ async function readProblem(response: Response): Promise<ProblemResponse> {
 export function PublishForm() {
   const router = useRouter();
   const formId = useId();
+  const { openAccount } = useAccount();
 
   const [type, setType] = useState<"LOST" | "FOUND">("LOST");
     const [title, setTitle] = useState("");
@@ -240,6 +242,23 @@ export function PublishForm() {
 
       if (!response.ok) {
         const problem = await readProblem(response);
+
+        /*
+          A 401 here is not a failure to explain, it is the account dialog asking
+          to be opened. Nothing in the form is lost: the visitor signs in on top of
+          what they wrote and presses send again. Telling them "Necesitás entrar a
+          tu cuenta" in a line of red text and leaving them to find the account
+          screen would throw away a paragraph they already wrote.
+        */
+        if (response.status === 401) {
+          setSubmitting(false);
+
+          openAccount(
+            "Para publicar un aviso necesitamos que entres a tu cuenta. Escribimos lo que ya cargaste, no hace falta que lo vuelvas a completar.",
+          );
+
+          return;
+        }
 
         setError(problem.detail ?? problem.title ?? "No pudimos publicar el aviso.");
 

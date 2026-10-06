@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { useAccount } from "@/components/account/AccountProvider";
+
 type State = "idle" | "loading" | "error" | "done";
 
 /**
@@ -15,6 +17,7 @@ export function ContactReveal({ listingId }: { listingId: string }) {
   const [contact, setContact] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const { openAccount } = useAccount();
 
   async function reveal() {
     setState("loading");
@@ -28,6 +31,21 @@ export function ContactReveal({ listingId }: { listingId: string }) {
       if (response.status === 429) {
         setState("error");
         setMessage("Pediste demasiados contactos en poco tiempo. Probá en un rato.");
+
+        return;
+      }
+
+      /*
+        The gate, answered with the dialog rather than with a sentence. Nothing is
+        lost by opening it: the button is right there when the dialog closes, and
+        the caller presses it again signed in.
+      */
+      if (response.status === 401) {
+        setState("idle");
+
+        openAccount(
+          "Para ver el contacto necesitamos que entres a tu cuenta. Después volvés a apretar el botón y te lo mostramos.",
+        );
 
         return;
       }

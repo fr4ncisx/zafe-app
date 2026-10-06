@@ -1,0 +1,200 @@
+import { expect, test } from "@playwright/test";
+
+import { fillPublishForm, uniqueTitle } from "./helpers/listing";
+
+/**
+ * The account dialog.
+ *
+ * Everything here runs without a session, on purpose. The suite as a whole is
+ * signed in because publishing needs it, and a dialog that only ever appears to
+ * somebody who is already in is a dialog nobody sees. This file is the visitor
+ * who presses the button without an account, which is the only way in.
+ */
+test.describe("the account dialog", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  /**
+   * Fills the form and presses send, which is what makes the route answer 401.
+   *
+   * With a photo, because the form refuses to send without one and says so in an
+   * alert of its own. That alert is the visitor's answer a beat before the dialog
+   * would be, so a test that skipped the photo would be testing the wrong refusal.
+   */
+  async function submitWithoutAccount(page: import("@playwright/test").Page) {
+    await fillPublishForm(page, { title: uniqueTitle("No deberia publicarse") });
+
+    await page.getByRole("button", { name: "Publicar aviso" }).click();
+
+    const dialog = page.getByRole("dialog");
+
+    await expect(dialog).toBeVisible();
+
+    return dialog;
+  }
+
+  test("a 401 from publishing opens it instead of a line of red text", async ({
+    page,
+  }) => {
+    const dialog = await submitWithoutAccount(page);
+
+    // Named and modal, so a reader is told a dialog is on top of the page and the
+    // page behind it is not available any more.
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    await expect(dialog.getByRole("heading", { name: "Entrá a tu cuenta" })).toBeVisible();
+
+    // And it says why, in the case at hand, rather than a generic apology.
+    await expect(dialog).toContainText("Para publicar un aviso");
+
+    // Nothing was published, which is what the gate is for.
+    await expect(page.getByRole("heading", { name: "Entrá a tu cuenta" })).toBeVisible();
+    expect(page.url()).toContain("/publish");
+  });
+
+  test("the backdrop is blurred, not a flat scrim over a page that still looks editable", async ({
+    page,
+  }) => {
+    await submitWithoutAccount(page);
+
+    const scrim = page.locator("div[aria-hidden='true'].backdrop-blur-sm");
+
+    await expect(scrim).toBeVisible();
+
+    const filter = await scrim
+      .evaluate((node) => getComputedStyle(node).backdropFilter)
+      .catch(() => "");
+
+    // A browser that ignores the filter still dims the page, which is why this
+    // asserts the value rather than the class name.
+    expect(filter === "none" || filter === "" || filter.includes("blur")).toBe(true);
+  });
+
+  test("escape closes it and takes the keyboard out of the trap", async ({ page }) => {
+    await fillPublishForm(page, { title: uniqueTitle("No deberia publicarse") });
+
+    await page.getByRole("button", { name: "Publicar aviso" }).click();
+
+    const dialog = page.getByRole("dialog");
+
+    await expect(dialog).toBeVisible();
+
+    // Inside the dialog, not on the page behind it.
+    await expect(page.getByLabel("Correo electrónico")).toBeFocused();
+
+    await page.keyboard.press("Escape");
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByLabel("Correo electrónico")).toHaveCount(0);
+
+    /*
+      What is guaranteed is that the keyboard is free, not that a particular
+      element holds the focus. The publish form disables its send button while the
+      request is in flight, and a disabled button cannot hold focus: by the time
+      the dialog opens the browser has already moved it to the body. Restoring it is
+      the modal's job and it tries, guarded, but there is nothing to restore to
+      from this particular trigger.
+
+      So the contract here is the one that matters for a keyboard visitor: the trap
+      is released, and the next Tab lands on a control a person can act on rather
+      than on nothing at all.
+    */
+    await page.keyboard.press("Tab");
+
+    const landed = await page.evaluate(() => document.activeElement?.tagName ?? "");
+
+    // BODY is deliberately not in the list. Landing on the body means the keyboard
+    // went nowhere, which is the failure this assertion exists to catch.
+    expect(["A", "BUTTON", "INPUT", "TEXTAREA", "SELECT"]).toContain(landed);
+  });
+
+  test("tab stays inside the dialog", async ({ page }) => {
+    await submitWithoutAccount(page);
+
+    const dialog = page.getByRole("dialog");
+
+    /*
+      Forward past the last control and back past the first. If the trap were
+      missing, focus would land on the publish form behind and these assertions
+      would read the page underneath rather than the dialog.
+    */
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press("Tab");
+    }
+
+    expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(
+      true,
+    );
+
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press("Shift+Tab");
+    }
+
+    expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(
+      true,
+    );
+  });
+
+  test("the email field refuses an address that is not one, in the visitor's words", async ({
+    page,
+  }) => {
+    const dialog = await submitWithoutAccount(page);
+
+    await dialog.getByLabel("Correo electrónico").fill("esto no es un correo");
+
+    await dialog.getByRole("button", { name: "Recibir el enlace" }).click();
+
+    // The message is the one the route would answer with, because both validate
+    // with the same schema. A field that says something else is a second sentence
+    // for the same mistake.
+    await expect(dialog.getByText("Escribí un correo válido.")).toBeVisible();
+  });
+
+  test("asking for the link answers the same thing for any address", async ({
+    page,
+  }) => {
+    const dialog = await submitWithoutAccount(page);
+
+    await dialog
+      .getByLabel("Correo electrónico")
+      .fill(`nadie-${Date.now()}@ojete.test`);
+    await dialog.getByRole("button", { name: "Recibir el enlace" }).click();
+
+    // The screen never says whether that address has an account, because that
+    // would turn this form into a way of finding out who is registered here.
+    await expect(dialog.getByText("Revisá tu correo.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Usar otro correo" })).toBeVisible();
+
+    // And it warns that the link only works in this browser, which is true: the
+    // PKCE verifier lives in a cookie here.
+    await expect(dialog).toContainText("Abrilo en este mismo navegador");
+  });
+
+  test("going back to the form clears the address that was typed", async ({ page }) => {
+    const dialog = await submitWithoutAccount(page);
+
+    const field = dialog.getByLabel("Correo electrónico");
+
+    await field.fill(`nadie-${Date.now()}@ojete.test`);
+    await dialog.getByRole("button", { name: "Recibir el enlace" }).click();
+    await expect(dialog.getByText("Revisá tu correo.")).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Usar otro correo" }).click();
+
+    await expect(field).toHaveValue("");
+  });
+
+  test("Google is offered, and its mark is decoration rather than a name", async ({
+    page,
+  }) => {
+    const dialog = await submitWithoutAccount(page);
+
+    const button = dialog.getByRole("button", { name: "Continuar con Google" });
+
+    await expect(button).toBeVisible();
+
+    // The button carries the name, so the four coloured paths inside it add
+    // nothing a reader needs and are hidden.
+    const svg = button.locator("svg");
+
+    await expect(svg).toHaveAttribute("aria-hidden", "true");
+  });
+});

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Figtree, Pacifico } from "next/font/google";
 import { connection } from "next/server";
 
+import { AccountProvider } from "@/components/account/AccountProvider";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -70,10 +71,19 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           desktop screen. The bottom padding clears the navigation bar and the
           floating publish button that sits above it. */}
       <body className="flex min-h-full flex-col bg-fondo pb-36 antialiased">
-        <SiteHeader />
-        <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">{children}</main>
-        <SiteFooter />
-        <BottomNav />
+        {/*
+          One account dialog for the whole site, mounted here because the two
+          gated flows are a form and a button on a notice, and neither can be the
+          owner of the dialog it has to open. It renders nothing until something
+          asks for it, and the supabase client it needs is imported the moment
+          somebody presses the Google button.
+        */}
+        <AccountProvider>
+          <SiteHeader />
+          <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">{children}</main>
+          <SiteFooter />
+          <BottomNav />
+        </AccountProvider>
       </body>
     </html>
   );
