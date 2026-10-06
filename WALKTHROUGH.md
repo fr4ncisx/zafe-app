@@ -11,7 +11,7 @@ Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED`.
 | Field | Value |
 |---|---|
 | Current milestone | M5 — E2E, k6, CI, monitoring, deploy |
-| Current status | IN PROGRESS. Redesign phase 4 done: session, the two gates, the account dialog and the sign in button. Deploy pending |
+| Current status | IN PROGRESS. Redesign phase 4 done: session, the two gates, the account dialog and the sign in button. **Deploy is paused on a design, usability and flow review, per D118.** The six units of that review are written down in section 3 |
 | Current version | `0.7.0`, development. `MAJOR` reserved for the production release |
 | Last updated | 2026-10-05 |
 | Repository | `git@github.com:fr4ncisx/ojeteapp-v2.git`, branch `main`, four commits, **nothing pushed**. The phase 4 session work is uncommitted by owner instruction |
@@ -188,6 +188,107 @@ llavero de madera" the category came out as `Llavero`, because the tagger weighs
 "llavero" appears there. That is the correct behaviour for statistics, so the browser tests assert the
 group exists and the wording is left to the tagger's own unit tests.
 
+### Design review: the first time anyone looked at the product
+
+Everything above was measured by tests. Green is a statement about buttons and responses, not
+about whether a person understands the site, and nobody had looked at it until the owner said the
+bottom bar made it feel like a native mobile app. He was right, and looking confirmed it and found
+more. The screenshots are in `tests/.output/review/`, which is gitignored; they are taken with a
+Pixel 5 profile against the production build with three real avisos published through the form.
+
+| What | Where | Why it is wrong |
+|---|---|---|
+| The name appears three times | header, home hero, footer | The hero block was written before there was a header, and nobody removed it. A brand repeated twice on one screen reads as unfinished |
+| Navigation exists in three places | bottom bar, in-page pills, footer | Perdidos and Encontrados are already a control inside the page. The bottom bar repeats it and adds nothing |
+| The bottom bar itself | fixed bottom, translucent, icon over an 11px label, floating pill above it | That is the iOS tab bar and the Material FAB. On the web they say "app", and this is a site |
+| The floating publish button covers a photo that is a link | list pages | Breaks section 3 rule 6 of `AGENTS.md`, which this project wrote for itself |
+| The conjunction "o" is capitalised | account dialog divider | In Spanish "o" is never capitalised in running text. The string is correct and a CSS `uppercase` class breaks it |
+| "Buscá por texto, tag o zona" | SEO description | "tag" is an anglicism in the one text that reaches a search engine |
+| "Este endpoint acepta POST" | the 405 body | "recurso" is the Spanish word |
+| "Aviso en ojete app" | OG image | The brand is "Ojete" |
+
+"Humanos es gestión" in the footer reads as a typo to anyone who does not know the studio. It is
+the studio's name and it stays; it is recorded here so nobody spends an hour on it.
+
+The logo is not what the owner believed it was. `Wordmark` renders name, peach, sparkle, and the
+sparkle **only exists on the home page**, behind a prop. The header and the footer render it
+without. Three renderings of one mark, and no leading sparkle anywhere.
+
+The privacy notice has four statements that are simply false, which is worse than the jargon the
+owner objected to:
+
+| It says | Reality |
+|---|---|
+| The description cites the GDPR | This is an Argentine site. The body correctly cites Ley 25.326 de Santa Fe |
+| "when accounts with Google exist" | They exist. The file comment says "when accounts land" and they landed |
+| "two cookies" | There are more now: the session cookie and the PKCE verifier |
+| "every notice carries how many times it was opened and how many times a contact was asked for" | There is no counter in the schema. Not one, on either count |
+
+It needs rewriting rather than correcting. The studio signs it off: it is a legal document.
+
+### How it scales, which was asked and mostly answered itself
+
+| Concern | State |
+|---|---|
+| 1000 tags | `LIMIT 24` with a minimum occurrence count. The cloud shows the 24 most used and does not grow |
+| 1000 listings | The tag aggregation is an `UNNEST` over the active set and the GIN index covers the array. Trivial at this size |
+| Pagination | Real. Capped at 50 per page and 500 pages, and a hand edited page number cannot exceed them |
+| Search | **The only real cliff.** `search_text LIKE '%word%'` per word, with no trigram index. Invisible at 1000 rows, a sequential scan per word at 100000. Logged as a risk with the escape hatch written down (D45) |
+
+The recommendation is to not add the trigram index yet. An index nobody needs costs on every write,
+and the number to watch is the p95 of `GET /api/posts` after launch.
+
+### The one thing nobody had asked about: the crop
+
+The uploader uses `fit: "inside"` with `withoutEnlargement`, so the original aspect ratio is
+preserved and nothing is cropped at upload. The crop happens at display, and it is **a different
+crop in each place**: `aspect-4/3` with `object-cover` on the card, `aspect-3/2` with
+`object-cover` on the detail page. The same photograph is cut two ways, and on a site whose whole
+purpose is "is this mine?", losing the edges of the frame is a functional failure and not a
+cosmetic one. The fix is one ratio everywhere and one crop at upload, with sharp's `position:
+"attention"` choosing the region rather than the middle.
+
+### The units, in the order they should be built
+
+| # | Unit | Touches | Risk |
+|---|---|---|---|
+| 1 | Visible cleanup: the duplicate logo, the capitalised "o", three anglicisms | `page.tsx`, `AccountModal.tsx`, two SEO strings, the OG image | Low. The brand tests check the header has the mark, not that the hero repeats it |
+| 2 | The privacy notice in plain language, with the four false claims removed | `privacidad/page.tsx` | Low in code, high in consequence. The studio approves the text |
+| 3 | Filters that already exist behind no control | `ListingViews.tsx`, `search.spec.ts` | Low. `kind`, `from`/`to`, `category` and `limit` are already validated, tested and work in the URL. The pattern is `chipClass` + `Link` + `aria-pressed`, so this is copying two blocks |
+| 4 | Remove the bottom bar | `BottomNav.tsx`, `layout.tsx`, `globals.css`, **4 test files and 8 tests**: `a11y`, `home`, `hydration`, `responsive` | The highest. See below |
+| 5 | The recovery counter | new column, the resolve flow, `page.tsx` | Needs a decision before it can be honest |
+| 6 | Image moderation | the upload route, a new outbound exception | Blocked on a policy decision |
+
+Unit 4 last because it is the only one that breaks tests. The accessibility part is not cosmetic:
+that bar is currently the only `navigation` landmark holding "Publicar" and "Mapa", and without it
+those two destinations have no landmark at all. That has to be answered before the unit is built,
+not after.
+
+Unit 5 is the count the owner asked for: "N santafesinos tuvieron Ojete", with the sparkle at both
+ends, counting lost notices that were resolved. It cannot be built honestly as described, and the
+reason is worth more than the feature. Marking a notice resolved is one button, and it means either
+"someone found it" or "I gave up". Nothing in the data distinguishes the two, so the count would
+claim credit for people who recovered nothing. The fix is one question at the moment of resolving,
+"¿Lo recuperaste?" against "¿Dejás de buscar?", one nullable column, and counting only the first.
+The query itself is trivial and the existing `(type, status, createdAt)` index covers it.
+
+Unit 6 splits in two, and only one of them is automatable. NSFW is a solved problem:
+Google Cloud Vision SafeSearch, which the owner already has an account for, a fraction of a cent per
+image, rejecting only `VERY_LIKELY` on adult and violence. Whether a photograph **matches the text**
+is not, and no API does it well; a false positive on "gato con collar verde" costs more than the
+problem it solves. The honest answer is a report button with a takedown path, and there is no
+report button at all, which is the larger gap of the two. There is also a policy blocker:
+section 4 rule 5 of `AGENTS.md` denies outbound HTTP by default with the geocoder as the only
+exception, so this would be the second one and it needs a host allowlist entry of its own.
+
+### Open questions, in the order they block work
+
+1. Where do "Publicar" and "Mapa" live if the bottom bar goes, and what is their landmark?
+2. Is the logo symmetric, with sparkles at both ends, in all three places?
+3. Does the resolve flow ask why, so the counter can be true?
+4. Is Cloud Vision allowed as the second outbound exception?
+5. The studio signs off the privacy text, not this file.
+
 ## 4. Decision log
 
 | # | Date | Decision | Reason |
@@ -308,7 +409,11 @@ group exists and the wording is left to the tagger's own unit tests.
 | D114 | 2026-10-05 | `OBJECT_STORAGE_ENDPOINT` is required and `forcePathStyle` is always true | Path style addressing is what both servers in use need; a bucket inside a host name is a bucket neither can resolve. The flag used to be derived from whether an endpoint override was present, which was a second way of asking the same question, and Backblaze wanted the opposite. One reachable position is not a setting, so it is a constant with the reasoning next to it |
 | D115 | 2026-10-05 | `README.md`, `DEPLOY.md` and `SDD.md` were corrected rather than left describing a container that no longer exists | The README told a new clone to `docker run` the PostGIS container the project abandoned in phase 4, on a port that is not the one in use, and to run `migrate dev` where `migrate deploy` is right. Documentation that lies is worse than documentation that is missing: whoever finds it believes it until it fails |
 | D116 | 2026-10-05 | The end to end job runs the local Supabase stack instead of a `postgis` service container | The suite signs in with a real magic link before it does anything else, because publishing and revealing a contact are behind an account. A `postgis` container has no auth server and no mail catcher, so the job would have failed in `global-setup.ts` before the first test ran. The price is boot time on a cold runner, and the alternative was an end to end job that never signs in, which is a gate that is only tested where nobody looks |
-| D117 | 2026-10-05 | There is no schema drift check after `migrate deploy`, on purpose | The one that was there compared the datasource with itself and was wrapped in `|| true`, so it could not fail. The real version compares the database against the schema file and would fail every run, because the geography columns and their spatial indexes are written by raw SQL and Prisma does not model them, per D21. A check that cannot be made to mean anything is worse than no check, because it reads as coverage. What verifies a migration landed is the integration suite, which asserts the geometry and the GIST index against the real database |
+| D117 | 2026-10-05 | There is no schema drift check after `migrate deploy`, on purpose | The one that was there compared the datasource with itself and was wrapped in `\|\| true`, so it could not fail. The real version compares the database against the schema file and would fail every run, because the geography columns and their spatial indexes are written by raw SQL and Prisma does not model them, per D21. A check that cannot be made to mean anything is worse than no check, because it reads as coverage. What verifies a migration landed is the integration suite, which asserts the geometry and the GIST index against the real database |
+| D118 | 2026-10-06 | The design and usability review comes before any deploy work | The owner stopped the deploy sequence to point out that the site had been built to completion without anybody looking at it. He was right: every gate was green the whole time and none of them can tell whether a person understands the site. The screenshots in `tests/.output/review/` are the first artefact in this project produced by looking rather than by asserting |
+| D119 | 2026-10-06 | The trigram index is not added yet, and the p95 of `GET /api/posts` is the number that decides it | Extends D45. The cliff is real and it is documented, but an index nobody needs is paid for on every write, and the search is not the bottleneck at a thousand rows. Paying for it before there is a measurement would be guessing |
+| D120 | 2026-10-06 | The recovery counter is not built until the resolve flow asks why | The owner asked for "N santafesinos tuvieron Ojete". Marking a notice resolved is one button that means both "someone found it" and "I gave up", so the count would claim credit for people who recovered nothing. One question at the moment of resolving, one nullable column, and counting only "lo recuperaste" makes the sentence true. A counter that flatters is worse than no counter |
+| D121 | 2026-10-06 | Whether a photo matches its text is not checked by a machine | No classifier does this well, and a false positive on "gato con collar verde" costs more than the abuse it prevents. NSFW is a different question and it is automatable with Cloud Vision SafeSearch. The gap that actually matters today is that there is no report button at all |
 
 ## 5. Risks and open questions
 
@@ -325,13 +430,15 @@ group exists and the wording is left to the tagger's own unit tests.
 | Search index | Open | No trigram index, by D45. Watch the p95 of `GET /api/posts` after launch, the migration comment says where to add it |
 | Backblaze bucket CORS | Open | The browser uploads with a presigned `PUT`, which needs a CORS rule. The local server ships one. The rule to apply is written out in `DEPLOY.md` |
 | CI has never run on GitHub | Open | The workflow is written, both YAML files parse, and every step passes locally in the same order. It has still never executed: the first push is the first run, and the end to end job now boots the Supabase stack on a cold runner, which is the part most likely to need a tweak. The owner is holding the push deliberately, to spend no runner minutes before the rest is ready |
-| Staging and production deploy | Blocked | Needs accounts the owner creates: Vercel, Supabase with point-in-time recovery, Backblaze, Upstash and Sentry. The sequence is in `DEPLOY.md` |
+| Staging and production deploy | Blocked | Not on the accounts alone any more. The owner stopped this sequence: the design, the usability and the user flow get approved first, per D118. After that it needs the accounts he creates: Vercel, Supabase with point in time recovery, an S3 compatible host for the photos, Upstash and Sentry |
 | Dev-only high advisory in `braces` | Accepted | Reached through `eslint-config-next` to `fast-glob`. No patched version exists upstream, npm suggests downgrading Next config to 14.x. Lint-time only, absent from the production bundle. Runtime audit reports zero findings |
 | `NODE_ENV=development` in the local shell | Open | Breaks `next build` prerendering with `useContext` errors. Build with `NODE_ENV=production` or remove it from the shell profile |
 | Next.js agent files generator | Open | `next dev` re-adds its rules block to `AGENTS.md`. Keep our sections intact above the markers |
 | `unrs-resolver` postinstall blocked by Bun | Accepted | Bun blocks install scripts by default and lint passes without it. Keep it blocked unless a resolver breaks, then add it to `trustedDependencies` deliberately |
 | PostGIS in the Prisma shadow database | Open | `migrate dev` needs PostGIS in `template1`. Applied locally, and the CI service container does the same in both jobs |
 | PostGIS on Supabase | Open | Must be enabled once from the Supabase SQL editor before the first migration deploys |
+| Moderating uploaded photographs | Open | There is none today. NSFW is solvable with Cloud Vision SafeSearch, which would be the second exception to the outbound HTTP rule and needs a host allowlist entry. Whether a photograph matches its text is deliberately not automated, per D121, which leaves the report button as the real gap |
+| The recovery counter cannot be true as specified | Open | Resolving a notice does not record whether anyone found it, so counting lost and resolved claims credit for people who gave up. D120 blocks the feature on one question in the resolve flow |
 | `prisma migrate reset` requires explicit consent | Accepted | Prisma blocks destructive commands in AI harnesses. Never needed: the search migration was reconciled with one `ALTER COLUMN` on the local database instead of a reset |
 | Local S3 server for development | Done | `s3rver` on port 4568 backs the local upload flow and now ships the CORS rule the real bucket needs. Both CI jobs run it |
 | Backblaze bucket configuration | Open | Lifecycle rule for orphan cleanup and the public CDN URL are still pending in the real bucket. Both are in `DEPLOY.md` |
@@ -361,6 +468,7 @@ group exists and the wording is left to the tagger's own unit tests.
 | 2026-10-05 | M5 | Phase 4: Supabase local replaces the `ojeteapp-postgis` container, so `auth.users` sits next to `listings` in one database. `auto_expose_new_tables = false` is the load bearing line in `config.toml`: the cloud default would serve `listings.contactCiphertext` and `deletionTokenHash` through PostgREST to anybody holding the public anon key. PostGIS moved to the `extensions` schema and the `options=` search path parameter came out of `DATABASE_URL`, because the Supabase `postgres` role already carries `extensions` in its own search path. Sign in is a magic link with PKCE, verified end to end: request, catcher, redirect, 303, cookies, no token in the url. The two gates came next, and the browser suite reached 119 green after the session work, which it did not at first. The failure was worth the hunt: the suite asked for a link per test, GoTrue allows one per address every five seconds, and the hundredth seed was rejected with "you can only request this after 0 seconds". Our own limiter was not involved; `RATE_LIMIT_RELAXED=1` already lifted it, and the number 0 is the tell, a limit rounded down to nothing. So the suite now signs in once in `global-setup.ts`, writes a gitignored state file and starts every context from it, which is 1.4 minutes faster because it is not making 119 round trips through the catcher. Two defects surfaced on the way: `gates.spec.ts` would have inherited the shared session and quietly asserted that an authenticated caller gets a 401, so the file opts out with `test.use`; and the catcher poll could hand back the link from the previous run, whose code is already spent, so it now filters by `Created`. Google is configured and verified as far as a browser can be verified from here: the redirect to `accounts.google.com` carries the client id and `redirect_uri=http://127.0.0.1:54321/auth/v1/callback`, byte for byte what the Google Cloud console has. No application code offers it yet. The credentials are not environment variables of the application, because Supabase holds the secret and the application only names the provider; locally they configure the stack through `env(...)` in the committed config, in the hosted project they go in the dashboard. All six gates green: 237 unit, 43 integration, 119 E2E, typecheck, lint, audit. No version bump and no commit: the owner asked for neither this session | The registration modal, and the Google button that has no caller yet |
 | 2026-10-05 | M5 | Phase 4, last piece: the account dialog. Google was configured and verified yesterday and had no caller, so today the button exists: `signInWithOAuth` with the same callback and the same PKCE verifier as the emailed link, so both end at `/auth/callback` with a `?code=`. supabase-js is imported inside the click, not at the top of the module, because the dialog lives in the root layout and a static import would put it in the bundle of every page for the sake of a button most visitors never press. One provider owns the dialog because the two gated flows cannot: the publish form and the contact reveal are far apart in the tree, and a 401 from either opens the same one. A 401 opens the dialog rather than printing a line of red text, and nothing already typed is lost, which is the whole reason the gate can exist without being hostile. The backdrop is blurred rather than dimmed, because a dimmed page leaves the form behind it looking editable. The focus trap is real and the escape path is tested. The browser suite then found something the design got wrong: the dialog could not give focus back, because the publish form disables its send button while the request is in flight and a disabled button cannot hold focus, so the element to restore to was already gone. The fix is a guard, and the test asserts what is actually true, which is that the keyboard is released, because the version that asserted focus returned to the button was asserting a browser behaviour rather than the product. The email shape moved out of the route into `src/validations/auth.ts` so the sentence a visitor reads for a bad address is one sentence, and the unit test pins the exact words. `fillPublishForm` split out of `publishListing` so the gate tests can fill a form without a session, which is the only way to reach the dialog as a stranger. 246 unit, 43 integration and 127 E2E tests, typecheck, lint and audit green. No version bump and no commit: the owner asked for neither this session | Move the three CI workflows off the container that no longer exists, then the hosted accounts |
 
+| 2026-10-06 | M5 | Design review. Every gate had been green since M5 and none of them can tell whether a person understands the site; the owner stopped the deploy sequence to say so, and he was right about the bottom bar before anyone had looked. Seven screenshots taken on a Pixel 5 profile against the production build with three avisos published through the real form, in `tests/.output/review/`. What looking found: the name three times on one screen, navigation in three places, Perdidos and Encontrados already a control in the page and therefore duplicated by the bar, the floating publish button sitting on top of a photo that is a link, which breaks the project's own rule 3.6. The logo is not what it was believed to be: `Wordmark` renders name, peach, sparkle and the sparkle exists only on the home page, behind a prop. Four statements on the privacy notice are false rather than merely technical, including a GDPR reference on an Argentine site, an account that already exists described as future, a cookie count, and a view counter that is not in the schema at all. Scaling answered: the tag cloud is capped at 24, the GIN index covers the array and pagination has real caps, so the only real cliff is the trigram-less search and D119 declines to pay for that index before there is a measurement. The crop nobody had asked about: the uploader preserves the ratio and the crop happens at display, differently on the card and on the detail page, which on this particular site is a functional failure and not a cosmetic one. Six units written down in the order they should be built, with the blast radius of the bar removal measured at 8 tests across 4 files, and the reason it is last. Five open questions recorded rather than guessed at, including the one that blocks the counter the owner asked for: resolving a notice does not record whether anyone found it, so the count would claim credit for people who gave up. D118 to D121, and no code touched |
 ## 7. Update rules
 
 1. Mark a checkbox the moment the item is verified, not when it is written.
