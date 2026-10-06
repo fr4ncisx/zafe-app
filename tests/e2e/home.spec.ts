@@ -20,12 +20,20 @@ test.describe("home", () => {
       page.getByRole("heading", { level: 1, name: "Cosas perdidas en Santa Fe" }),
     ).toBeVisible();
 
-    const nav = page.getByRole("navigation", { name: "Navegación principal" });
+    const nav = page.getByRole("navigation", { name: "Tipo de aviso" });
 
     await expect(nav.getByRole("link", { name: "Perdidos" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Encontrados" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Mapa" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Publicar aviso" })).toBeVisible();
+
+    // The map is a link beside the tabs and not a third tab, because it is a
+    // different kind of page rather than a third view of this list.
+    await expect(page.getByRole("link", { name: "Ver en el mapa" })).toBeVisible();
+
+    // The publish action lives in the header now, at a fixed height, and the
+    // footer keeps it as a second way in.
+    await expect(
+      page.getByRole("banner").getByRole("link", { name: "Publicar" }),
+    ).toBeVisible();
 
     // The wordmark goes home too.
     await page.getByRole("link", { name: "Ojete" }).first().click();
@@ -75,16 +83,15 @@ test.describe("home", () => {
     await expect(header).toHaveAttribute("data-compact", "false");
   });
 
-  test("the bottom navigation moves between the two tabs and the map", async ({ page }) => {
+  test("the tabs move between the two lists and the map is a link", async ({ page }) => {
     await page.goto("/");
 
-    const nav = page.getByRole("navigation", { name: "Navegación principal" });
+    const nav = page.getByRole("navigation", { name: "Tipo de aviso" });
 
-    // Three tabs, not four: there is no "Inicio" tab, because the landing route is
-    // the lost tab and a fourth would be a state between the two. The publish
-    // button lives in the same bar and is not a tab.
-    await expect(nav.getByRole("link", { name: "Publicar aviso" })).toBeVisible();
-    await expect(nav.locator("ul > li > a")).toHaveCount(3);
+    // Two tabs, not three: there is no "Inicio", because the landing route is the
+    // lost tab and a third would be a state between the two. The map is not a tab
+    // and the publish action is not either, so neither is in here.
+    await expect(nav.locator("ul > li > a")).toHaveCount(2);
 
     await expect(nav.getByRole("link", { name: "Perdidos" })).toHaveAttribute(
       "aria-current",
@@ -102,7 +109,7 @@ test.describe("home", () => {
       "page",
     );
 
-    await nav.getByRole("link", { name: "Mapa" }).click();
+    await page.getByRole("link", { name: "Ver en el mapa" }).click();
     await expect(page).toHaveURL(/\/map$/);
   });
 
@@ -122,8 +129,8 @@ test.describe("home", () => {
     await page.goto("/");
 
     await page
-      .getByRole("navigation", { name: "Navegación principal" })
-      .getByRole("link", { name: "Publicar aviso" })
+      .getByRole("banner")
+      .getByRole("link", { name: "Publicar" })
       .click();
 
     await expect(page).toHaveURL(/\/publish$/);
@@ -304,13 +311,10 @@ test.describe("home", () => {
     ).toHaveValue("");
   });
 
-  test("the map tab reaches the phase three page", async ({ page }) => {
+  test("the map link reaches the phase three page", async ({ page }) => {
     await page.goto("/");
 
-    await page
-      .getByRole("navigation", { name: "Navegación principal" })
-      .getByRole("link", { name: "Mapa" })
-      .click();
+    await page.getByRole("link", { name: "Ver en el mapa" }).click();
 
     await expect(page).toHaveURL(/\/map$/);
     await expect(page.getByRole("heading", { name: "Mapa de avisos" })).toBeVisible();

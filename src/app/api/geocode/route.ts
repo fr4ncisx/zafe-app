@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     } catch {
       // The form keeps working with manual coordinates when this fails.
       return upstreamUnavailable(
-        "La búsqueda de direcciones no está disponible. Cargá el punto en el mapa o escribí las coordenadas.",
+        "La búsqueda de direcciones no está disponible. Cargá el punto en el mapa.",
       );
     }
   });

@@ -178,7 +178,7 @@ test.describe("accessibility", () => {
     await expect(page.getByRole("banner")).toHaveCount(1);
     await expect(page.getByRole("main")).toHaveCount(1);
     await expect(page.getByRole("contentinfo")).toHaveCount(1);
-    await expect(page.getByRole("navigation", { name: "Navegación principal" })).toHaveCount(1);
+    await expect(page.getByRole("navigation", { name: "Tipo de aviso" })).toHaveCount(1);
     await expect(page.getByRole("navigation", { name: "Enlaces del pie" })).toHaveCount(1);
   });
 });

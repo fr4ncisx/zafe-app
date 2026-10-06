@@ -130,10 +130,9 @@ test.describe("policy and hydration", () => {
       (window as unknown as { __ojeteSpa: boolean }).__ojeteSpa = true;
     });
 
-    await page
-      .getByRole("navigation", { name: "Navegación principal" })
-      .getByRole("link", { name: "Publicar aviso" })
-      .click();
+    // The publish link in the header, which is where the action lives now that
+    // there is no bar. It is a client side link either way, which is the point.
+    await page.getByRole("banner").getByRole("link", { name: "Publicar" }).click();
 
     await page.waitForURL(/\/publish$/);
 

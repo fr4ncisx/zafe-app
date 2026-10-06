@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { PinIcon } from "@/components/brand/icons";
+
 import { ListingCard } from "@/components/listings/ListingCard";
 import { PeachLogo } from "@/components/brand/PeachLogo";
 import { SearchBox } from "@/components/listings/SearchBox";
@@ -56,26 +58,45 @@ export function TypeTabs({
   ] as const;
 
   return (
-    <nav aria-label="Tipo de aviso">
-      <ul className="grid grid-cols-2 gap-1 rounded-full bg-borde/50 p-1">
-        {tabs.map((tab) => (
-          <li key={tab.href}>
-            <Link
-              href={tab.href}
-              aria-current={tab.current ? "page" : undefined}
-              className={`flex items-baseline justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-colors ${
-                tab.current
-                  ? "bg-white text-primary shadow-sm"
-                  : "text-texto/70 hover:text-texto"
-              }`}
-            >
-              {tab.label}
-              <span className="text-xs font-normal opacity-70">{tab.count}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <div className="flex flex-col gap-3">
+      <nav aria-label="Tipo de aviso">
+        <ul className="grid grid-cols-2 gap-1 rounded-full bg-borde/50 p-1">
+          {tabs.map((tab) => (
+            <li key={tab.href}>
+              <Link
+                href={tab.href}
+                aria-current={tab.current ? "page" : undefined}
+                className={`flex items-baseline justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-colors ${
+                  tab.current
+                    ? "bg-white text-primary shadow-sm"
+                    : "text-texto/70 hover:text-texto"
+                }`}
+              >
+                {tab.label}
+                <span className="text-xs font-normal opacity-70">{tab.count}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
     </nav>
+
+      {/*
+        The map is a link and not a third tab.
+
+        Perdidos and Encontrados are two views of one list, which is what a tab
+        pair means. The map is a different kind of page, a full screen surface, so
+        calling it a tab would claim it filters this list when it does not. It
+        lives beside the tabs and stays out of the nav, which carries `aria-current`
+        for the page you are on.
+      */}
+      <Link
+        href="/map"
+        className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-texto/70 transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <PinIcon size={16} />
+        Ver en el mapa
+      </Link>
+  </div>
   );
 }
 

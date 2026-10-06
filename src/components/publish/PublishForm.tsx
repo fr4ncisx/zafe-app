@@ -456,8 +456,8 @@ export function PublishForm() {
 
         <p className="text-sm text-texto/70">
           {location.kind === "ROUTE"
-            ? "Hacé clic en el mapa para ir sumando puntos de la línea. Podés deshacer el último."
-            : "Hacé clic en el mapa para mover el punto. También podés escribir las coordenadas."}
+            ? "Hacé clic en el mapa para ir sumando puntos de la línea, o escribí una dirección y la buscamos por vos. Podés deshacer el último."
+            : "Hacé clic en el mapa para mover el punto, o escribí una dirección y la buscamos por vos."}
         </p>
 
         {location.kind === "AREA" ? (
@@ -568,45 +568,19 @@ export function PublishForm() {
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor={`${formId}-lat`}
-              className="text-sm font-semibold text-texto"
-            >
-              Latitud
-            </label>
-            <input
-              id={`${formId}-lat`}
-              name="lat"
-              type="number"
-              step="0.000001"
-              value={location.lat}
-              onChange={(event) =>
-                setLocation({ ...location, lat: Number(event.target.value) })
-              }
-              className="w-full rounded-md border border-borde bg-white px-4 py-2 text-texto"
-            />
-          </div>
+          {/*
+            No latitude and longitude fields, on purpose, and they were here.
 
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor={`${formId}-lng`}
-              className="text-sm font-semibold text-texto"
-            >
-              Longitud
-            </label>
-            <input
-              id={`${formId}-lng`}
-              name="lng"
-              type="number"
-              step="0.000001"
-              value={location.lng}
-              onChange={(event) =>
-                setLocation({ ...location, lng: Number(event.target.value) })
-              }
-              className="w-full rounded-md border border-borde bg-white px-4 py-2 text-texto"
-            />
-          </div>
+            A person who types a coordinate types a number nobody verifies against
+            the map. One digit in the wrong place puts a lost cat in the middle of
+            the Paraná and the notice becomes worse than no notice, because it looks
+            like an answer. It is also not a thing anybody can do: nobody who lost
+            their keys knows the latitude of the corner.
+
+            The map is the only way in, and the address search is the safe way to
+            get close to it, because it resolves a thing a person can read
+            ("Av. San Martin 1450") rather than a thing they cannot.
+          */}
         </div>
       </div>
 

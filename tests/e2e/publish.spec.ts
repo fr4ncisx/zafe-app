@@ -76,23 +76,30 @@ test.describe("publish form", () => {
 
     await page.getByRole("button", { name: "San Martin 1450, Santa Fe" }).click();
     await expect(page.getByLabel("Ubicación (texto)")).toHaveValue("San Martin 1450, Santa Fe");
-    await expect(page.getByLabel("Latitud")).toHaveValue("-31.6333");
-    await expect(page.getByLabel("Longitud")).toHaveValue("-60.7");
 
-    // Coordinates can also be typed.
-    await page.getByLabel("Latitud").fill("-31.62");
-    await page.getByLabel("Longitud").fill("-60.66");
-    await expect(page.getByLabel("Latitud")).toHaveValue("-31.62");
+    /*
+      There are no latitude and longitude fields, and this used to assert that they
+      could be typed.
 
-    // The map answers a click.
+      A coordinate a person types is a coordinate nobody checks against the map: one
+      digit in the wrong place puts a notice in the middle of the river, and it
+      looks like an answer. It is also not a thing anybody who lost their keys can
+      do. The map and the address search are the only two ways in, and both are
+      below.
+    */
+    await expect(page.getByLabel("Latitud")).toHaveCount(0);
+    await expect(page.getByLabel("Longitud")).toHaveCount(0);
+
+    // The map answers a click, and the address search above resolved without
+    // anybody reading a number.
     await mapContainer(page).waitFor();
     await clickMap(page, { x: 0.4, y: 0.6 });
-    await expect(page.getByLabel("Latitud")).not.toHaveValue("-31.62");
 
-    // And the help text explains the current mode.
+    // And the help text explains the current mode, without offering coordinates.
     await expect(
       page.getByText("Hacé clic en el mapa para ir sumando puntos de la línea"),
     ).toBeVisible();
+    await expect(page.getByText("escribir las coordenadas")).toHaveCount(0);
   });
 
   test("the radius slider moves the zone and says how big it is", async ({ page }) => {

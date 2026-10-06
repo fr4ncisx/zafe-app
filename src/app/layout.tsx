@@ -3,7 +3,6 @@ import { Figtree, Pacifico } from "next/font/google";
 import { connection } from "next/server";
 
 import { AccountProvider } from "@/components/account/AccountProvider";
-import { BottomNav } from "@/components/layout/BottomNav";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { hasSessionCookie } from "@/lib/supabase/server";
@@ -77,9 +76,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es-AR" className={`${figtree.variable} ${script.variable} h-full`}>
       {/* Phone first: the content column is capped at phone width and centred on a
-          desktop screen. The bottom padding clears the navigation bar and the
-          floating publish button that sits above it. */}
-      <body className="flex min-h-full flex-col bg-fondo pb-36 antialiased">
+          desktop screen. The padding is the footer's own, not a reservation for a
+          fixed control: there is no longer one covering the bottom of the viewport. */}
+      <body className="flex min-h-full flex-col bg-fondo pb-8 antialiased">
         {/*
           One account dialog for the whole site, mounted here because the two
           gated flows are a form and a button on a notice, and neither can be the
@@ -91,7 +90,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <SiteHeader signedIn={signedIn} />
           <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">{children}</main>
           <SiteFooter />
-          <BottomNav />
         </AccountProvider>
       </body>
     </html>

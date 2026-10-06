@@ -26,11 +26,14 @@ test.describe("small viewport", () => {
     await page.goto("/");
 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(
-      page
-        .getByRole("navigation", { name: "Navegación principal" })
-        .getByRole("link", { name: "Publicar aviso" }),
-    ).toBeVisible();
+    // The header is the only thing at the top of the page now that the bar is
+    // gone, so the publish action has to fit a narrow phone beside the wordmark.
+    await expect(page.getByRole("banner").getByRole("link", { name: "Publicar" })).toBeVisible();
+
+    // No sign in button here, and that is the rule rather than a bug: this suite
+    // runs signed in, and offering to enter once you are inside is worse than
+    // offering nothing.
+    await expect(page.getByRole("banner").getByRole("button", { name: "Entrar" })).toHaveCount(0);
 
     await expectNoSidewaysScroll(page);
 

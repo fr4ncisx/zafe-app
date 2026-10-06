@@ -26,12 +26,17 @@
   html {
     color-scheme: light;
     /*
-      The bottom navigation is fixed to the viewport, so anything the browser
-      scrolls into view has to keep clear of it. Without this, focusing a
-      control or following an anchor leaves it sitting underneath the bar, where
-      a tap lands on the navigation instead of on the control.
+      No `scroll-padding-bottom` any more, and the reason is worth keeping.
+
+      It was 7rem, to keep anything the browser scrolled into view clear of the
+      fixed bottom navigation. Both of those are gone: a translucent bar with three
+      tabs and a pill floating above it is the iOS tab bar plus the Material
+      button, and it is what made this read as an app rather than a site. It also
+      meant a fixed control sat on top of whatever the visitor was looking at,
+      including a photograph that was a link.
+
+      If a fixed control ever comes back, this has to come back with it.
     */
-    scroll-padding-bottom: 7rem;
   }
 
   body {

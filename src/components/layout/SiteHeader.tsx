@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 
+import { PlusIcon, } from "@/components/brand/icons";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { useAccount } from "@/components/account/AccountProvider";
 
@@ -94,9 +95,44 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
           the server from the cookie, so it is right on the first paint and there is
           nothing to correct after hydration.
         */}
+        {/*
+          Two controls, both at constant height.
+
+          The publish action used to be a pill floating over the bottom right of
+          the page, above a translucent bar with three tabs. That arrangement is the
+          iOS tab bar plus the Material button, and it is what made the site read as
+          an app rather than a site. It also meant a fixed control sat on top of
+          whatever the visitor was looking at.
+
+          Both controls now live here. The elevation and the shape came with them:
+          filled, rounded, the primary colour, large enough for a thumb. Only the
+          position changed, and a fixed height keeps the condensing band honest.
+        */}
+        <PublishButton />
+
         {signedIn ? null : <SignInButton />}
       </div>
     </header>
+  );
+}
+
+/**
+ * The action the site exists for, in the header.
+ *
+ * Its height is fixed in both scroll states, and that is load bearing rather than
+ * tidy. Condensing the header changes the height of the document, the browser
+ * compensates the scroll position, and the hysteresis band exists to break the
+ * resulting loop. A control whose height does not vary cannot widen the delta.
+ */
+function PublishButton() {
+  return (
+    <Link
+      href="/publish"
+      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-primary shadow-sm transition-transform duration-150 hover:bg-durazno/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95"
+    >
+      <PlusIcon size={16} />
+      Publicar
+    </Link>
   );
 }
 
