@@ -10,6 +10,7 @@ import {
   seedListing,
   uniqueTitle,
   uploadPhoto,
+  markResolved,
 } from "./helpers/listing";
 
 /**
@@ -165,7 +166,7 @@ test.describe("small viewport", () => {
 
       expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(32);
 
-      await button.click();
+      await markResolved(page);
       await expect(page.getByText("Marcado como resuelto.")).toBeVisible();
 
       await expectNoSidewaysScroll(page);

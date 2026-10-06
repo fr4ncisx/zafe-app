@@ -27,6 +27,17 @@ enum ListingStatus {
   RESOLVED
 }
 
+/// Why a lost notice was closed. The site counts `RECOVERED` and nothing else,
+/// because "someone found it" and "I gave up" are one button and two facts.
+enum ListingResolveReason {
+  RECOVERED
+  GAVE_UP
+  /// A row that predates the question. Not a recovery and not a surrender.
+  UNKNOWN
+
+  @@map("listing_resolve_reason")
+}
+
 enum LocationKind {
   /// Single pin dropped by the user.
   POINT
@@ -92,7 +103,12 @@ model Listing {
   updatedAt  DateTime  @updatedAt
   resolvedAt DateTime?
 
+  /// Only lost notices ever carry one. Nullable because a row written before the
+  /// question existed has no answer and inventing one would be a lie.
+  resolvedReason ListingResolveReason? @map("resolved_reason")
+
   @@index([type, status, createdAt])
+  @@index([type, status, resolvedReason, createdAt])
   @@index([categoryId, status])
   @@index([status, createdAt])
   @@map("listings")

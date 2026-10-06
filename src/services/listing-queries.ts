@@ -227,6 +227,27 @@ export async function runActiveCounts(): Promise<{
   return { lost, found, total: lost + found };
 }
 
+/**
+ * How many people actually got their thing back.
+ *
+ * A lost notice that was resolved and whose owner said they recovered it. The
+ * reason is the whole point: closing a notice is one button that means both
+ * "someone found it" and "I gave up", and counting the second as the first
+ * produces a number that congratulates people who recovered nothing. Rows written
+ * before the question existed carry no reason and are counted as nothing.
+ */
+export async function runRecoveredCount(): Promise<number> {
+  return prisma.listing.count({
+    where: { type: "LOST", status: "RESOLVED", resolvedReason: "RECOVERED" },
+  });
+}
+
+export const countRecovered = unstable_cache(
+  async () => runRecoveredCount(),
+  ["recovered-count"],
+  { revalidate: LISTING_REVALIDATE_SECONDS, tags: [LISTINGS_TAG] },
+);
+
 /** How many notices carry a tag before it is offered as a chip. */
 export const MIN_TAG_OCCURRENCES = 2;
 

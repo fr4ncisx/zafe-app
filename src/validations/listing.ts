@@ -137,3 +137,13 @@ export const geocodeQuerySchema = z.object({
 
 /** Path parameter shared by every listing route. */
 export const listingIdSchema = z.string().uuid("Identificador inválido");
+
+/**
+ * Why a notice was closed, sent when one is resolved.
+ *
+ * Two values and not a free text field, because the site counts one of them and a
+ * sentence anybody writes cannot be counted honestly. `UNKNOWN` is what a client
+ * that does not ask, such as an old bookmarked request, is treated as: not a
+ * recovery, and not a surrender either.
+ */
+export const resolveReasonSchema = z.enum(["RECOVERED", "GAVE_UP", "UNKNOWN"]);

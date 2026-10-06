@@ -18,7 +18,7 @@ export function SiteFooter() {
     <footer className="mt-auto border-t border-borde bg-white/70">
       <div className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-8 text-sm">
         <div className="flex flex-col gap-1">
-          <Wordmark size="sm" className="text-texto" />
+          <Wordmark size="sm" lockup className="text-texto" />
           <p className="text-texto/70">Perdidos y encontrados en Santa Fe, Argentina.</p>
         </div>
 

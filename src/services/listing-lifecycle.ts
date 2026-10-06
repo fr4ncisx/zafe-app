@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { deletePhoto } from "@/lib/storage";
 import { LISTINGS_TAG } from "@/services/listing-queries";
 
+import type { ListingResolveReason } from "@/generated/prisma/client";
+
 /**
  * Drops cached listing data.
  *
@@ -60,6 +62,7 @@ async function authorize(
 export async function resolveListing(
   id: string,
   token: string | null,
+  reason: ListingResolveReason = "UNKNOWN",
 ): Promise<ListingMutationResult> {
   const authorized = await authorize(id, token);
 
@@ -69,7 +72,7 @@ export async function resolveListing(
 
   await prisma.listing.update({
     where: { id },
-    data: { status: "RESOLVED", resolvedAt: new Date() },
+    data: { status: "RESOLVED", resolvedAt: new Date(), resolvedReason: reason },
     select: { id: true },
   });
 

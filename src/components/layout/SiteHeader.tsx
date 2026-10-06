@@ -85,7 +85,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
           aria-label="Ojete"
           className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
-          <Wordmark size={compact ? "sm" : "md"} />
+          <Wordmark size={compact ? "sm" : "md"} lockup />
         </Link>
 
         {/*

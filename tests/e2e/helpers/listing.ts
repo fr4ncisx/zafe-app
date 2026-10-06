@@ -421,3 +421,23 @@ export async function deleteAll(
     await deleteListing(request, listing);
   }
 }
+
+/**
+ * Closes a notice through the interface, answering the question it now asks.
+ *
+ * The question replaced a single button, so every test that pressed that button
+ * has to answer something. Doing it here rather than in each spec keeps the
+ * wording of the question in one place, which is the same reason the schema lives
+ * in one place.
+ */
+export async function markResolved(
+  page: Page,
+  reason: "RECOVERED" | "GAVE_UP" = "RECOVERED",
+): Promise<void> {
+  await page.getByRole("button", { name: "Marcar como resuelto" }).click();
+
+  const question = page.getByRole("group", { name: "¿Cómo terminó esto?" });
+
+  await question.getByText(reason === "RECOVERED" ? "Lo recuperé." : "Dejé de buscar.").click();
+  await question.getByRole("button", { name: "Marcar como resuelto" }).click();
+}

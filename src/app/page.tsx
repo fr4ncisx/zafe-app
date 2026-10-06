@@ -9,11 +9,13 @@ import {
   SearchFilters,
   TypeTabs,
 } from "@/components/listings/ListingViews";
+import { Sparkle } from "@/components/brand/Sparkle";
 import { ListingSkeleton } from "@/components/listings/ListingSkeleton";
 import { NewNotices } from "@/components/listings/NewNotices";
 import { pageOpenGraph } from "@/lib/site";
 import {
   countActiveListings,
+  countRecovered,
   listListings,
   listCategoryCloud,
   listTagCloud,
@@ -60,11 +62,12 @@ async function HomeContent({ searchParams }: PageProps) {
   // cannot smuggle in the other tab.
   const query = { ...parseListingQuery(params), type: "LOST" } as const;
 
-  const [page, counts, tags, categories] = await Promise.all([
+  const [page, counts, tags, categories, recovered] = await Promise.all([
     listListings(query),
     countActiveListings(),
     listTagCloud("LOST"),
     listCategoryCloud("LOST"),
+    countRecovered(),
   ]);
 
   const linkQuery = toLinkQuery({ ...query, type: undefined });
@@ -94,6 +97,24 @@ async function HomeContent({ searchParams }: PageProps) {
                 counts.lost === 1 ? "aviso perdido" : "avisos perdidos"
               }. Publicá el tuyo en menos de 30 segundos, sin registrarte.`}
         </p>
+
+        {/*
+          The counter, in the full lockup with a sparkle at each end.
+
+          It counts lost notices whose owner said they recovered the thing, and
+          nothing else. A notice closed because somebody gave up is not a
+          recovery, and a number that counted it would be congratulating people
+          who never got anything back. It stays off the page entirely until there
+          is at least one, because a zero reads as a failure rather than as a
+          young site.
+        */}
+        {recovered > 0 ? (
+          <p className="flex items-center justify-center gap-1 pt-2 font-marca text-xl text-primary">
+            <Sparkle size={14} className="opacity-90" />
+            {recovered} santafesinos tuvieron Ojete
+            <Sparkle size={14} className="opacity-90" />
+          </p>
+        ) : null}
       </div>
 
       <TypeTabs current="LOST" counts={counts} />

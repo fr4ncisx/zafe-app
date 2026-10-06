@@ -96,6 +96,7 @@ export default async function DeletePage({ params, searchParams }: PageProps) {
             listingId={listing.id}
             token={tokenValue}
             action="resolve"
+            type={listing.type}
           />
         ) : (
           <p className="text-sm text-texto/70">

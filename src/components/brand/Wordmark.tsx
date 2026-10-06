@@ -11,27 +11,37 @@ const SIZES: Record<WordmarkSize, { text: string; peach: number; gap: string }> 
 
 type WordmarkProps = {
   size?: WordmarkSize;
-  /** Adds the sparkle that sits beside the mark in the full lockup. */
-  sparkle?: boolean;
-  /** Inherited by the wordmark text and by the sparkle. */
+  /**
+   * The full lockup: a sparkle at each end of the name and the peach.
+   *
+   * Symmetric on purpose, and it used not to be. The sparkle existed only at the
+   * right and only on one page, so the same brand was drawn three different ways
+   * depending on where it appeared. One lockup used everywhere is the whole reason
+   * this is a flag rather than three components.
+   */
+  lockup?: boolean;
+  /** Inherited by the wordmark text and by the sparkles. */
   className?: string;
 };
 
 /**
- * The brand lockup: the name in the script face, the peach beside it.
+ * The brand lockup: the name in the script face, the peach beside it, and a
+ * sparkle at each end when the full lockup is asked for.
  *
  * Rendered as a plain span so it can live inside a link without nesting one
  * anchor in another. Pacifico has a long descender on the j, so the line height
  * is deliberately loose: clipping it looks like a mistake.
  */
-export function Wordmark({ size = "md", sparkle = false, className }: WordmarkProps) {
+export function Wordmark({ size = "md", lockup = false, className }: WordmarkProps) {
   const scale = SIZES[size];
+  const sparkle = scale.peach * 0.42;
 
   return (
     <span className={`inline-flex items-center ${scale.gap} ${className ?? ""}`}>
+      {lockup ? <Sparkle size={sparkle} className="-mr-1 opacity-90" /> : null}
       <span className={`font-marca leading-[1.15] ${scale.text}`}>Ojete</span>
       <PeachLogo size={scale.peach} />
-      {sparkle ? <Sparkle size={scale.peach * 0.42} className="-ml-1 opacity-90" /> : null}
+      {lockup ? <Sparkle size={sparkle} className="-mr-1 opacity-90" /> : null}
     </span>
   );
 }
