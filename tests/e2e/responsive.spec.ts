@@ -84,7 +84,7 @@ test.describe("small viewport", () => {
       .getByLabel("Descripción")
       .fill("Lo encontré en la plaza, es tranquilo y tiene collar verde.");
     await page.getByLabel("Ubicación (texto)").fill("Plaza San Martín");
-    await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 6161");
+    await page.getByLabel("WhatsApp").fill("3415556161");
 
     // The map is big enough to aim at with a finger.
     await expect(mapContainer(page)).toBeVisible();
@@ -125,7 +125,8 @@ test.describe("small viewport", () => {
     const listing = await seedListing(page, {
       title: uniqueTitle("Gorro de lana"),
       description: "Gorro de lana gris, lo perdí cerca de la terminal.",
-      contact: "WhatsApp 341 555 5252",
+      contact: "3415555252",
+      contactKind: "WHATSAPP",
     });
 
     try {
@@ -137,7 +138,7 @@ test.describe("small viewport", () => {
       await expect(page.getByRole("button", { name: "Compartir" })).toBeVisible();
 
       await page.getByRole("button", { name: "Ver contacto" }).click();
-      await expect(page.getByText("WhatsApp 341 555 5252")).toBeVisible();
+      await expect(page.getByText("3415555252")).toBeVisible();
 
       await expectNoSidewaysScroll(page);
 

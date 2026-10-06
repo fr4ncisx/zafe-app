@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { deletePhoto } from "@/lib/storage";
 import { LISTINGS_TAG } from "@/services/listing-queries";
 
-import type { ListingResolveReason } from "@/generated/prisma/client";
+import type { ListingContactKind, ListingResolveReason } from "@/generated/prisma/client";
 
 /**
  * Drops cached listing data.
@@ -121,7 +121,7 @@ export async function deleteListing(
 }
 
 export type ContactReveal =
-  | { ok: true; contact: string }
+  | { ok: true; contact: string; contactKind: ListingContactKind | null }
   | { ok: false; reason: "not-found" };
 
 /**
@@ -131,12 +131,22 @@ export type ContactReveal =
 export async function revealContact(id: string): Promise<ContactReveal> {
   const listing = await prisma.listing.findUnique({
     where: { id },
-    select: { id: true, contactCiphertext: true },
+    select: { id: true, contactCiphertext: true, contactKind: true },
   });
 
   if (!listing) {
     return { ok: false, reason: "not-found" };
   }
 
-  return { ok: true, contact: decryptContact(listing.contactCiphertext) };
+  /*
+    The kind travels with the value so the interface can open the right
+    application instead of printing the value back for somebody to read off the
+    screen and type somewhere else. It is not personal data: it says which shape the
+    ciphertext is, not who wrote it.
+  */
+  return {
+    ok: true,
+    contact: decryptContact(listing.contactCiphertext),
+    contactKind: listing.contactKind,
+  };
 }

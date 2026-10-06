@@ -151,7 +151,8 @@ test.describe("accessibility", () => {
   test("the publish form can be filled and sent from the keyboard", async ({ page }) => {
     const listing: PublishedListing = await seedListing(page, {
       title: uniqueTitle("Teclado"),
-      contact: "WhatsApp 341 555 9999",
+      contact: "3415559999",
+      contactKind: "WHATSAPP",
     });
 
     try {
@@ -164,7 +165,7 @@ test.describe("accessibility", () => {
 
       await page.keyboard.press("Enter");
 
-      await expect(page.getByText("WhatsApp 341 555 9999")).toBeVisible();
+      await expect(page.getByText("3415559999")).toBeVisible();
     } finally {
       await page.request.delete(`/api/posts/${listing.id}`, {
         headers: { "x-delete-token": listing.token },

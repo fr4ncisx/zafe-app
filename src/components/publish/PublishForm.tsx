@@ -16,6 +16,11 @@ import {
 } from "@/components/publish/types";
 import { PREDEFINED_ROUTES } from "@/data/lines";
 import { useAccount } from "@/components/account/AccountProvider";
+import {
+  CONTACT_KINDS,
+  CONTACT_LABEL,
+  CONTACT_PLACEHOLDER,
+} from "@/lib/contact";
 import { MAX_PHOTO_BYTES, isAllowedImageType } from "@/lib/image";
 
 const MapPicker = dynamic(() => import("@/components/map/MapPicker"), {
@@ -51,6 +56,7 @@ export function PublishForm() {
   const [description, setDescription] = useState("");
   const [locationLabel, setLocationLabel] = useState("");
   const [contact, setContact] = useState("");
+  const [contactKind, setContactKind] = useState<"WHATSAPP" | "INSTAGRAM" | "EMAIL">("WHATSAPP");
   const [location, setLocation] = useState<LocationValue>(DEFAULT_LOCATION);
   const [photo, setPhoto] = useState<PhotoUpload | null>(null);
 
@@ -239,6 +245,7 @@ export function PublishForm() {
           line: location.kind === "ROUTE" ? location.line : undefined,
           routeId: location.routeId,
           contact,
+          contactKind,
           // Both halves travel together or not at all: a key without a type is a
           // file the server cannot re-encode, and the api refuses it.
           photoKey: photo?.key,
@@ -619,31 +626,74 @@ export function PublishForm() {
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2">
-        <label
-          htmlFor={`${formId}-contact`}
-          className="text-sm font-semibold text-texto"
-        >
-          Cómo contactarte
-        </label>
-        <input
-          id={`${formId}-contact`}
-          name="contact"
-          value={contact}
-          onChange={(event) => setContact(event.target.value)}
-          required
-          maxLength={120}
-          placeholder="WhatsApp 341 555 1234 o tu email"
-          aria-describedby={`${formId}-contact-hint`}
-          className="rounded-md border border-borde bg-white px-4 py-2 text-texto"
-        />
-        <p id={`${formId}-contact-hint`} className="text-sm text-texto/70">
-          Queda cifrado y nadie lo ve hasta que el visitante lo pida.
-        </p>
-        {fieldErrors.contact ? (
-          <p className="text-sm text-primary">{fieldErrors.contact}</p>
-        ) : null}
-      </div>
+      {/*
+        The kind first, then the value.
+
+        One free text field meant typing "WhatsApp 341 555 1234" and the reader got
+        that sentence back and typed the number into another application by hand.
+        Choosing how to be reached first means the field can ask for the shape the
+        application needs, and the reader gets a button that opens it.
+      */}
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-sm font-semibold text-texto">
+          Cómo te contactan
+        </legend>
+
+        <div className="grid grid-cols-3 gap-2">
+          {CONTACT_KINDS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              onClick={() => {
+                setContactKind(option);
+                setContact("");
+              }}
+              aria-pressed={contactKind === option}
+              className={`rounded-full border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                contactKind === option
+                  ? "border-primary bg-primary text-white"
+                  : "border-borde bg-white text-texto hover:bg-durazno/10"
+              }`}
+            >
+              {CONTACT_LABEL[option]}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <label
+            htmlFor={`${formId}-contact`}
+            className="text-sm font-semibold text-texto"
+          >
+            {CONTACT_LABEL[contactKind]}
+          </label>
+          <input
+            id={`${formId}-contact`}
+            name="contact"
+            value={contact}
+            onChange={(event) => setContact(event.target.value)}
+            required
+            maxLength={120}
+            placeholder={CONTACT_PLACEHOLDER[contactKind]}
+            aria-describedby={`${formId}-contact-hint`}
+            className="rounded-md border border-borde bg-white px-4 py-2 text-texto"
+          />
+        </div>
+      </fieldset>
+
+      <p id={`${formId}-contact-hint`} className="text-sm text-texto/70">
+        Queda cifrado y nadie lo ve hasta que el visitante lo pida. Después abre
+        {contactKind === "WHATSAPP"
+          ? " WhatsApp"
+          : contactKind === "INSTAGRAM"
+            ? " Instagram"
+            : " tu correo"}{" "}
+        con un botón, no con el número escrito en la pantalla.
+      </p>
+
+      {fieldErrors.contact ? (
+        <p className="text-sm text-primary">{fieldErrors.contact}</p>
+      ) : null}
 
       <button
         type="submit"

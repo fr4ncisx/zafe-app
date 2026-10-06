@@ -28,7 +28,8 @@ test.describe("gated routes", () => {
         locationKind: "POINT",
         lat: -31.6333,
         lng: -60.7,
-        contact: "WhatsApp 341 555 0000",
+        contact: "3415550000",
+      contactKind: "WHATSAPP",
         photoKey: "2026/10/no-existe.jpg",
       },
     });

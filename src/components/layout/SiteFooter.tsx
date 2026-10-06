@@ -1,17 +1,16 @@
 import Link from "next/link";
 
-import { InstagramIcon } from "@/components/brand/icons";
 import { Wordmark } from "@/components/brand/Wordmark";
 
-const INSTAGRAM_URL = "https://www.instagram.com/humanosdesantafe";
+const GITHUB_URL = "https://github.com/fr4ncisx/ojeteapp-v2";
 
 /**
- * Footer with the brand, the routes that are not in the bottom bar, the
- * Instagram account and the legal pages.
+ * Footer with the brand, the routes that are not in the tabs, and the legal page.
  *
- * "Humanos es gestión" is the studio behind the site. It is text, not a link:
- * there is no site of theirs to point at, and a link to nowhere is worse than
- * plain text.
+ * "Made in Santa Fe" is where it was made and it stays plain text: a tagline that
+ * repeats the name of the site next to the name of the site says nothing. The
+ * handle points at the person who built it, because a site that asks strangers to
+ * trust it with their phone number should say who is behind it.
  */
 export function SiteFooter() {
   return (
@@ -19,7 +18,6 @@ export function SiteFooter() {
       <div className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-8 text-sm">
         <div className="flex flex-col gap-1">
           <Wordmark size="sm" lockup className="text-texto" />
-          <p className="text-texto/70">Perdidos y encontrados en Santa Fe, Argentina.</p>
         </div>
 
         <nav aria-label="Enlaces del pie">
@@ -47,19 +45,18 @@ export function SiteFooter() {
           </ul>
         </nav>
 
-        <a
-          href={INSTAGRAM_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex w-fit items-center gap-2 rounded-md font-medium text-texto/80 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <InstagramIcon size={18} />
-          humanosdesantafe
-        </a>
-
         <div className="flex flex-col gap-1 border-t border-borde pt-4 text-texto/60">
-          <p>Humanos es gestión</p>
-          <p>© 2026 Ojete</p>
+          <p>Made in Santa Fe</p>
+          <p>
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-texto/80 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              @fr4ncisx
+            </a>
+          </p>
         </div>
       </div>
     </footer>

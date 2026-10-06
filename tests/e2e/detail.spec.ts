@@ -25,7 +25,8 @@ test.beforeAll(async ({ browser }) => {
     title: uniqueTitle("Llave con llavero dewood"),
     description:
       "La perdi el viernes a la tarde. Tiene un llavero de madera con las iniciales M y A.",
-    contact: "WhatsApp 341 555 7777",
+    contact: "3415557777",
+      contactKind: "WHATSAPP",
   });
 
   await context.close();
@@ -81,25 +82,25 @@ test("the contact stays hidden until it is asked for", async ({ page, context })
   ).toBeVisible();
 
   // Not in the html before the click.
-  expect(await page.content()).not.toContain("341 555 7777");
+  expect(await page.content()).not.toContain("3415557777");
 
   await reveal.click();
 
-  await expect(page.getByText("341 555 7777")).toBeVisible();
+  await expect(page.getByText("3415557777")).toBeVisible();
   await expect(reveal).toHaveCount(0);
 
   await page.getByRole("button", { name: "Copiar" }).click();
   await expect(page.getByRole("button", { name: "Copiado" })).toBeVisible();
 
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
-  expect(clipboard).toBe("WhatsApp 341 555 7777");
+  expect(clipboard).toBe("3415557777");
 });
 
 test("the contact is not in the server response", async ({ page }) => {
   const response = await page.request.get(listing.path);
 
   expect(response.status()).toBe(200);
-  expect(await response.text()).not.toContain("341 555 7777");
+  expect(await response.text()).not.toContain("3415557777");
 });
 
 test("share copies the canonical link", async ({ page, context }) => {
@@ -274,6 +275,40 @@ test("a card in the list leads to its notice", async ({ page }) => {
       await page.goto(listing.path);
 
       await expect(page.getByText("Esta persona no subió foto")).toBeVisible();
+    } finally {
+      await deleteAll(page.request, [listing]);
+    }
+  });
+
+  /*
+    A button, not a printed number.
+
+    The value used to be shown as text and the reader was expected to copy it into
+    another application. Each kind now opens the application it belongs to, the
+    value stays visible underneath so nobody follows a link they cannot see, and a
+    notice written before the kind existed is shown as it always was.
+  */
+  test("revealing a whatsapp contact offers the app instead of a number to retype", async ({
+    page,
+  }) => {
+    const listing = await seedListing(page, {
+      title: uniqueTitle("Contacto por whatsapp"),
+      description: "Perro marrón perdido en el centro, responde a Rufo.",
+      contact: "3415557777",
+      contactKind: "WHATSAPP",
+    });
+
+    try {
+      await page.goto(listing.path);
+      await page.getByRole("button", { name: "Ver contacto" }).click();
+
+      const action = page.getByRole("link", { name: "Escribir por WhatsApp" });
+
+      await expect(action).toBeVisible();
+      await expect(action).toHaveAttribute("href", "https://wa.me/543415557777");
+
+      // The value stays on screen next to the link.
+      await expect(page.getByText("3415557777")).toBeVisible();
     } finally {
       await deleteAll(page.request, [listing]);
     }

@@ -477,7 +477,7 @@ describe("listing queries", () => {
 
       const result = await revealContact(listing.id);
 
-      expect(result).toEqual({ ok: true, contact: "+54 341 555 0000" });
+      expect(result).toEqual({ ok: true, contact: "+54 341 555 0000", contactKind: null });
     });
 
     it("does not reveal the contact of an unknown listing", async () => {

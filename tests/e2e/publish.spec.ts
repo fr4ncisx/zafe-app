@@ -39,10 +39,10 @@ test.describe("publish form", () => {
     await page.getByLabel("Título").fill("Cartera de cuero marrón");
     await page.getByLabel("Descripción").fill("La perdi el jueves en la plaza San Martín.");
     await page.getByLabel("Ubicación (texto)").fill("Plaza San Martín, centro");
-    await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 1111");
+    await page.getByLabel("WhatsApp").fill("3415551111");
 
     await expect(page.getByLabel("Título")).toHaveValue("Cartera de cuero marrón");
-    await expect(page.getByLabel("Cómo contactarte")).toHaveValue("WhatsApp 341 555 1111");
+    await expect(page.getByLabel("WhatsApp")).toHaveValue("3415551111");
 
     // Location kinds behave like a segmented control.
     const point = page.getByRole("button", { name: "Un punto exacto" });
@@ -190,7 +190,7 @@ test.describe("publish form", () => {
       "Me la robaron en la calle. Es de Santa Fe, dominio AB, y tiene eloyo con una abolladura atrás.",
     );
     await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
-    await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 2222");
+    await page.getByLabel("WhatsApp").fill("3415552222");
 
     const created = page.waitForResponse(
       (response) =>
@@ -214,7 +214,7 @@ test.describe("publish form", () => {
     await page.getByLabel("Título").fill("Perdí una mochila");
     await page.getByLabel("Descripción").fill("Mochila azul con un parche rojo.");
     await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
-    await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 3333");
+    await page.getByLabel("WhatsApp").fill("3415553333");
 
     await page.getByRole("button", { name: "Una línea de colectivo" }).click();
     await clickMap(page);
@@ -232,7 +232,7 @@ test.describe("publish form", () => {
     await page.getByLabel("Título").fill("a");
     await page.getByLabel("Descripción").fill("corto");
     await page.getByLabel("Ubicación (texto)").fill("x");
-    await page.getByLabel("Cómo contactarte").fill("w");
+    await page.getByLabel("WhatsApp").fill("w");
     await uploadPhoto(page, PHOTO_FIXTURE);
 
     await page.getByRole("button", { name: "Publicar aviso" }).click();
@@ -273,7 +273,7 @@ test.describe("publish form", () => {
     await page.getByLabel("Título").fill("Foto que miente");
     await page.getByLabel("Descripción").fill("El archivo dice ser una foto pero es texto.");
     await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
-    await page.getByLabel("Cómo contactarte").fill("WhatsApp 341 555 4444");
+    await page.getByLabel("WhatsApp").fill("3415554444");
     await uploadPhoto(page, FAKE_PHOTO_FIXTURE);
 
     await page.getByRole("button", { name: "Publicar aviso" }).click();
@@ -369,5 +369,65 @@ test.describe("publish form", () => {
     ).toBeVisible();
 
     await deleteListing(request, listing);
+  });
+
+  /*
+    The contact is a way to be reached, not a string.
+
+    One free text field meant typing "WhatsApp 341 555 1234" and getting that
+    sentence back to read off the screen into another app. Now the kind is chosen
+    first, the field asks for the shape the application needs, and the reader gets
+    a button that opens it instead of a number to retype.
+  */
+  test("a handle in the whatsapp box is refused in the field that is wrong", async ({
+    page,
+  }) => {
+    await page.goto("/publish");
+
+    await page.getByLabel("Título").fill(uniqueTitle("Contacto por tipo"));
+    await page.getByLabel("Descripción").fill("Una descripción bastante larga para publicar.");
+    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
+    await page.getByLabel("WhatsApp").fill("no soy un numero");
+
+    const created = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/posts" &&
+        response.request().method() === "POST",
+    );
+
+    await page.getByRole("button", { name: "Publicar aviso" }).click();
+
+    const response = await created;
+
+    expect(response.status()).toBe(400);
+
+    const problem = (await response.json()) as { errors?: Record<string, string[]> };
+
+    // The mistake is named where the person is looking, not as a length.
+    expect(problem.errors?.contact?.[0]).toMatch(/solo el n.mero/);
+  });
+
+  test("instagram publishes with a handle and the notice opens it", async ({
+    page,
+  }) => {
+    await page.goto("/publish");
+
+    await page.getByLabel("Título").fill(uniqueTitle("Gato encontrado en el parque"));
+    await page.getByLabel("Descripción").fill("Gato gris encontrado en la plaza, muy manso.");
+    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
+    await page.getByRole("button", { name: "Instagram", exact: true }).click();
+    await page.getByLabel("Instagram").fill("gato.santafe");
+
+    const created = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/posts" &&
+        response.request().method() === "POST",
+    );
+
+    await page.getByRole("button", { name: "Publicar aviso" }).click();
+
+    const response = await created;
+
+    expect(response.status(), await response.text()).toBe(201);
   });
 });

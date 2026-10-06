@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { contactKindSchema, instagramSchema, whatsappSchema } from "@/lib/contact";
 import { ALLOWED_IMAGE_TYPES } from "@/lib/image";
 import { stripHtml } from "@/lib/text";
 
@@ -76,6 +77,16 @@ export const createListingSchema = z
     contact: plainText(5, 120, "El contacto"),
 
     /*
+      The contact is checked against the shape of the application it opens.
+
+      One loose string meant the person typed "WhatsApp 341 555 1234" and the
+      reader got that sentence back and typed the number into another app by hand.
+      Two people doing the same thing badly, with a number formatted for a human
+      sitting in a field that wants a number.
+    */
+    contactKind: contactKindSchema,
+
+    /*
     Optional, and both halves of it.
 
     A licence plate, a document or a set of keys on a ring is a notice without a
@@ -94,6 +105,37 @@ export const createListingSchema = z
     photoContentType: photoContentTypeSchema.optional(),
   })
   .superRefine((value, ctx) => {
+    /*
+      The contact is validated against the kind that was chosen, so the mistake is
+      named in the field the person is looking at. A wrong shape is almost always a
+      wrong kind: a phone number typed into the Instagram box is a handle with
+      spaces in it, and the sentence that helps is about the box, not about
+      lengths.
+    */
+    if (value.contactKind === "WHATSAPP" && !whatsappSchema.safeParse(value.contact).success) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["contact"],
+        message: whatsappSchema.safeParse(value.contact).error?.issues[0]?.message ?? "",
+      });
+    }
+
+    if (value.contactKind === "INSTAGRAM" && !instagramSchema.safeParse(value.contact).success) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["contact"],
+        message: instagramSchema.safeParse(value.contact).error?.issues[0]?.message ?? "",
+      });
+    }
+
+    if (value.contactKind === "EMAIL" && !z.email().safeParse(value.contact).success) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["contact"],
+        message: "Escribí un correo válido.",
+      });
+    }
+
     /*
       A key with no type is rejected rather than defaulted. Guessing "image/jpeg"
       would let a caller store an AVIF under a JPEG name, and the re-encode would

@@ -86,6 +86,9 @@ export async function createListing(
         lng: input.lng,
         radiusM: input.radiusM ?? null,
         contactCiphertext: encryptContact(input.contact),
+        // Not personal data: this says which shape the ciphertext is, so the
+        // interface knows whether to open WhatsApp, Instagram or a mail client.
+        contactKind: input.contactKind,
         photoKey: input.photoKey,
         photoUrl,
         deletionTokenHash: tokenHash,

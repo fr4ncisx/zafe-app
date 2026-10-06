@@ -48,6 +48,7 @@ export type PublishedListing = {
   token: string;
   title: string;
   contact: string;
+  contactKind?: "WHATSAPP" | "INSTAGRAM" | "EMAIL";
   /** Null for a notice seeded without a picture. */
   photoUrl: string | null;
 };
@@ -102,6 +103,8 @@ export type PublishOptions = {
   radiusM?: number;
   locationLabel?: string;
   contact?: string;
+  /** Which application the contact opens. Defaults to WhatsApp. */
+  contactKind?: "WHATSAPP" | "INSTAGRAM" | "EMAIL";
   /** `null` skips the upload, which is how the missing photo case is tested. */
   photo?: string | null;
 };
@@ -130,7 +133,7 @@ export async function fillPublishForm(
     options.description ??
     "Se escapo durante la tarde y tiene una chapita azul con su nombre.";
   const locationLabel = options.locationLabel ?? "Centro, Av. San Martin 1450";
-  const contact = options.contact ?? "WhatsApp 341 555 0000";
+  const contact = options.contact ?? "3415550000";
   const photo = options.photo === undefined ? PHOTO_FIXTURE : options.photo;
 
   await page.goto("/publish");
@@ -145,7 +148,7 @@ export async function fillPublishForm(
   await page.getByLabel("Título").fill(title);
   await page.getByLabel("Descripción").fill(description);
   await page.getByLabel("Ubicación (texto)").fill(locationLabel);
-  await page.getByLabel("Cómo contactarte").fill(contact);
+  await page.getByLabel("WhatsApp").fill(contact);
 
   if (options.locationKind === "AREA") {
     await page.getByRole("button", { name: "Una zona (círculo)" }).click();
@@ -337,6 +340,7 @@ export async function seedListing(
     photo: string | null;
     locationLabel: string;
     contact: string;
+    contactKind?: "WHATSAPP" | "INSTAGRAM" | "EMAIL";
   }> = {},
 ): Promise<PublishedListing> {
   await requireSession(page);
@@ -389,7 +393,8 @@ export async function seedListing(
       radiusM: overrides.radiusM,
       lat: -31.6333,
       lng: -60.7,
-      contact: overrides.contact ?? "WhatsApp 341 555 0100",
+      contact: overrides.contact ?? "3415550100",
+      contactKind: overrides.contactKind ?? "WHATSAPP",
       photoKey,
       photoContentType,
     },
@@ -407,7 +412,7 @@ export async function seedListing(
     path: body.path,
     token,
     title,
-    contact: overrides.contact ?? "WhatsApp 341 555 0100",
+    contact: overrides.contact ?? "3415550100",
     photoUrl: body.photoUrl,
   };
 }

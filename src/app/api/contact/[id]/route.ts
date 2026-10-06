@@ -82,7 +82,7 @@ export async function POST(request: Request, context: RouteContext) {
   });
 
   return Response.json(
-    { contact: result.contact },
+    { contact: result.contact, contactKind: result.contactKind },
     // Contact data must never sit in a shared cache.
     { headers: { "cache-control": "no-store, private" } },
   );

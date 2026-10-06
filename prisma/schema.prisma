@@ -29,6 +29,14 @@ enum ListingStatus {
 
 /// Why a lost notice was closed. The site counts `RECOVERED` and nothing else,
 /// because "someone found it" and "I gave up" are one button and two facts.
+enum ListingContactKind {
+  WHATSAPP
+  INSTAGRAM
+  EMAIL
+
+  @@map("listing_contact_kind")
+}
+
 enum ListingResolveReason {
   RECOVERED
   GAVE_UP
@@ -92,6 +100,11 @@ model Listing {
 
   /// AES-256-GCM ciphertext with a versioned key prefix.
   contactCiphertext String @db.Text
+  ///
+  /// Which shape the contact is, so the interface can open the right application
+  /// instead of printing the value back. Nullable because rows written before this
+  /// column existed have no kind, and a string with no kind is a string.
+  contactKind ListingContactKind? @map("contact_kind")
 
   /// Nullable on purpose: a licence plate with nothing to photograph is a notice.
   /// An empty string would be a photograph that does not exist.

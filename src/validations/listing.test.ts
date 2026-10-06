@@ -17,7 +17,8 @@ const validListing = {
   locationKind: "POINT",
   lat: -31.6333,
   lng: -60.7,
-  contact: "+54 341 555 1234",
+  contact: "3415551234",
+  contactKind: "WHATSAPP",
   photoKey: "2026/10/0f1a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8.jpg",
   photoContentType: "image/jpeg",
 } as const;
@@ -160,6 +161,46 @@ describe("createListingSchema", () => {
     expect(() =>
       createListingSchema.parse({ ...validListing, contact: "   " }),
     ).toThrow();
+  });
+
+  it("refuses a handle in the whatsapp box, in the field that is wrong", () => {
+    /*
+      The mistake this names is the common one: a phone number typed where a
+      handle goes, or a sentence where a number goes. The schema answers with the
+      shape the application needs, so the message is about the box and not about
+      a length.
+    */
+    const parsed = createListingSchema.safeParse({
+      ...validListing,
+      contact: "no soy un numero",
+    });
+
+    expect(parsed.success).toBe(false);
+
+    if (!parsed.success) {
+      expect(parsed.error.issues[0]?.path).toEqual(["contact"]);
+      expect(parsed.error.issues[0]?.message).toMatch(/solo el n.mero/);
+    }
+  });
+
+  it("accepts a handle when instagram is the kind", () => {
+    const parsed = createListingSchema.safeParse({
+      ...validListing,
+      contactKind: "INSTAGRAM",
+      contact: "gato.santafe",
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it("accepts an address when email is the kind", () => {
+    const parsed = createListingSchema.safeParse({
+      ...validListing,
+      contactKind: "EMAIL",
+      contact: "persona@ejemplo.com",
+    });
+
+    expect(parsed.success).toBe(true);
   });
 });
 
