@@ -47,20 +47,19 @@ function toWkt(input: CreateListingInput): string {
  */
 export async function createListing(
   input: CreateListingInput,
+  owner?: { userId: string },
 ): Promise<CreatedListing> {
   const { token, tokenHash } = createTokenPair();
   // No picture is a real notice, so the url is null rather than a url to nothing.
   const photoUrl = input.photoKey ? publicPhotoUrl(input.photoKey) : null;
 
-  // Read out of the text what was written. The category row is created on first
-  // use, which is how the vocabulary grows without anyone maintaining a list.
   const read = readListing(input);
 
-  const listing = await prisma.$transaction(async (tx) => {
-    let categoryId: string | null = null;
+  let categoryId: string | null = null;
 
-    if (read.category) {
-      const category = await tx.category.upsert({
+  if (read.category) {
+    try {
+      const category = await prisma.category.upsert({
         where: { slug: read.category },
         create: { slug: read.category, label: capitalize(read.category) },
         update: {},
@@ -68,12 +67,27 @@ export async function createListing(
       });
 
       categoryId = category.id;
-    }
+    } catch {
+      const existing = await prisma.category.findUnique({
+        where: { slug: read.category },
+        select: { id: true },
+      });
 
+      if (existing) {
+        categoryId = existing.id;
+      }
+    }
+  }
+
+  const listing = await prisma.$transaction(async (tx) => {
     const created = await tx.listing.create({
       data: {
         type: input.type,
-        categoryId,
+        // The generated client validates `create` against the checked input,
+        // which has no scalar foreign key: the relation is connected, not set.
+        // (A `prisma generate` during a production build taught us this by
+        // breaking every notice that carried a category.)
+        category: categoryId ? { connect: { id: categoryId } } : undefined,
         tags: read.tags,
         title: input.title,
         description: input.description,
@@ -92,6 +106,8 @@ export async function createListing(
         photoKey: input.photoKey,
         photoUrl,
         deletionTokenHash: tokenHash,
+        userId: owner?.userId ?? null,
+        expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
       },
       // Explicit select. Contact ciphertext is not needed past this point.
       select: { id: true, title: true },

@@ -4,6 +4,8 @@ import { unstable_cache } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 import { buildSearchTerms } from "@/lib/search";
+import { listingPath } from "@/lib/slug";
+import { cleanGeneratedTitle } from "@/lib/text";
 import type { ListingQuery } from "@/validations/listing-query";
 
 import { Prisma, type Prisma as PrismaTypes } from "@/generated/prisma/client";
@@ -33,7 +35,6 @@ const publicListingSelect = {
   id: true,
   type: true,
   status: true,
-  // The category relation is narrowed to its two public columns, never spread.
   category: { select: { slug: true, label: true } },
   tags: true,
   title: true,
@@ -44,6 +45,9 @@ const publicListingSelect = {
   lng: true,
   radiusM: true,
   photoUrl: true,
+  revealCount: true,
+  viewCount: true,
+  shareCount: true,
   createdAt: true,
   resolvedAt: true,
 } satisfies Prisma.ListingSelect;
@@ -59,12 +63,13 @@ type ListingRow = {
   lat: number;
   lng: number;
   radiusM: number | null;
-  photoUrl: string;
+  photoUrl: string | null;
   createdAt: Date;
   resolvedAt: Date | null;
-  /** Attributes the tagger read out of the text. Public: they are the chips. */
+  revealCount: number;
+  viewCount: number;
+  shareCount: number;
   tags: string[];
-  /** What kind of thing it is, or null when the text did not say. */
   category: { slug: string; label: string } | null;
 };
 
@@ -82,6 +87,8 @@ function toPublicListing(row: ListingRow | null): PublicListing | null {
 
   return {
     ...row,
+    title: cleanGeneratedTitle(row.title),
+    tags: row.tags.filter((tag) => !/^[0-9a-f]{8}$/i.test(tag)),
     createdAt: row.createdAt.toISOString(),
     resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
   };
@@ -103,6 +110,74 @@ export type ListingGeometry = {
   /** `[lng, lat]` pairs. Only populated for drawn routes. */
   line: [number, number][] | null;
 };
+
+export type AdjacentListing = {
+  href: string;
+  title: string;
+};
+
+export async function runAdjacentListingQuery(
+  listing: Pick<PublicListing, "id" | "type" | "createdAt">,
+): Promise<{ previous: AdjacentListing | null; next: AdjacentListing | null }> {
+  const createdAt = new Date(listing.createdAt);
+  const now = new Date();
+  const baseWhere = {
+    type: listing.type,
+    status: "ACTIVE" as const,
+    OR: [
+      { expiresAt: null },
+      { expiresAt: { gt: now } },
+    ],
+  };
+
+  const [previous, next] = await Promise.all([
+    prisma.listing.findFirst({
+      where: {
+        AND: [
+          baseWhere,
+          {
+            OR: [
+              { createdAt: { gt: createdAt } },
+              { createdAt, id: { gt: listing.id } },
+            ],
+          },
+        ],
+      },
+      select: { id: true, title: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
+    prisma.listing.findFirst({
+      where: {
+        AND: [
+          baseWhere,
+          {
+            OR: [
+              { createdAt: { lt: createdAt } },
+              { createdAt, id: { lt: listing.id } },
+            ],
+          },
+        ],
+      },
+      select: { id: true, title: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    }),
+  ]);
+
+  return {
+    previous: previous
+      ? {
+          href: listingPath(previous.id, cleanGeneratedTitle(previous.title)),
+          title: cleanGeneratedTitle(previous.title),
+        }
+      : null,
+    next: next
+      ? {
+          href: listingPath(next.id, cleanGeneratedTitle(next.title)),
+          title: cleanGeneratedTitle(next.title),
+        }
+      : null,
+  };
+}
 
 function buildWhere(query: ListingQuery): PrismaTypes.ListingWhereInput {
   const where: PrismaTypes.ListingWhereInput = {
@@ -141,6 +216,17 @@ function buildWhere(query: ListingQuery): PrismaTypes.ListingWhereInput {
       ...(query.from ? { gte: query.from } : {}),
       ...(query.to ? { lte: query.to } : {}),
     };
+  }
+
+  // Active listings without an expiry date stay visible; those with an
+  // expiry date must have it in the future. Resolved listings with
+  // RECOVERED keep counting forever (D120), but they stop appearing after 90
+  // days if they have an expiry date. This is a query-time filter, not a cron.
+  if (!query.includeResolved) {
+    where.OR = [
+      { expiresAt: null },
+      { expiresAt: { gt: new Date() } },
+    ];
   }
 
   return where;
@@ -214,6 +300,29 @@ export async function runPublicListingQuery(
   return toPublicListing(listing as ListingRow | null);
 }
 
+/**
+ * Every notice one account published, newest first.
+ *
+ * Uncached on purpose: the key would be the account and the invalidation would
+ * be every mutation, which is a cache that never hits. The page renders per
+ * request anyway, and this query is one indexed column.
+ *
+ * The select is the public one, so an owner's list carries no more than a
+ * stranger's search: no contact, no token. Managing still happens through the
+ * private link, which works from any browser.
+ */
+export async function runMyListings(userId: string): Promise<PublicListing[]> {
+  const items = await prisma.listing.findMany({
+    where: { userId },
+    select: publicListingSelect,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+
+  return (items as ListingRow[]).map(
+    (row) => toPublicListing(row) as PublicListing,
+  );
+}
+
 export async function runActiveCounts(): Promise<{
   lost: number;
   found: number;
@@ -250,6 +359,7 @@ export const countRecovered = unstable_cache(
 
 /** How many notices carry a tag before it is offered as a chip. */
 export const MIN_TAG_OCCURRENCES = 2;
+export const MAX_FILTER_CHIPS = 12;
 
 /**
  * The tags worth offering as filter chips.
@@ -275,7 +385,7 @@ export async function runTagCloud(
     GROUP BY tag
     HAVING COUNT(*) >= ${MIN_TAG_OCCURRENCES}
     ORDER BY count DESC, tag ASC
-    LIMIT 24
+    LIMIT ${MAX_FILTER_CHIPS}
   `;
 
   return rows;
@@ -405,7 +515,7 @@ export async function runCategoryCloud(
     GROUP BY c."slug", c."label"
     HAVING COUNT(*) >= ${MIN_TAG_OCCURRENCES}
     ORDER BY count DESC, c."label" ASC
-    LIMIT 24
+    LIMIT ${MAX_FILTER_CHIPS}
   `;
 
   return rows;
@@ -429,3 +539,91 @@ export const getSitemapListings = unstable_cache(
   ["sitemap-listings"],
   { revalidate: LISTING_REVALIDATE_SECONDS, tags: [LISTINGS_TAG] },
 );
+
+export async function runFeaturedListings(
+  limit = 6,
+): Promise<PublicListing[]> {
+  const rows = await prisma.$queryRaw<
+    {
+      id: string;
+      type: "LOST" | "FOUND";
+      status: "ACTIVE" | "RESOLVED";
+      title: string;
+      description: string;
+      locationLabel: string;
+      locationKind: "POINT" | "AREA" | "ROUTE";
+      lat: number;
+      lng: number;
+      radiusM: number | null;
+      photoUrl: string | null;
+      createdAt: Date;
+      resolvedAt: Date | null;
+      revealCount: number;
+      viewCount: number;
+      shareCount: number;
+      tags: string[];
+      categorySlug: string | null;
+      categoryLabel: string | null;
+    }[]
+  >`
+    SELECT
+      l.id,
+      l.type,
+      l.status,
+      l.title,
+      l.description,
+      l."locationLabel",
+      l."locationKind",
+      l.lat,
+      l.lng,
+      l."radiusM",
+      l."photoUrl",
+      l."createdAt",
+      l."resolvedAt",
+      l.reveal_count AS "revealCount",
+      l.view_count AS "viewCount",
+      l.share_count AS "shareCount",
+      l.tags,
+      c.slug AS "categorySlug",
+      c.label AS "categoryLabel"
+    FROM listings l
+    LEFT JOIN categories c ON l."categoryId" = c.id
+    WHERE l.status = 'ACTIVE'
+      AND l."photoUrl" IS NOT NULL
+      AND (l.expires_at IS NULL OR l.expires_at > NOW())
+    ORDER BY (COALESCE(l.view_count, 0) + COALESCE(l.share_count, 0) + COALESCE(l.reveal_count, 0)) DESC,
+             l."createdAt" DESC
+    LIMIT ${limit}
+  `;
+
+  return rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    status: row.status,
+    title: row.title,
+    description: row.description,
+    locationLabel: row.locationLabel,
+    locationKind: row.locationKind,
+    lat: row.lat,
+    lng: row.lng,
+    radiusM: row.radiusM,
+    photoUrl: row.photoUrl,
+    revealCount: row.revealCount,
+    viewCount: row.viewCount,
+    shareCount: row.shareCount,
+    tags: row.tags.filter((tag) => !/^[0-9a-f]{8}$/i.test(tag)),
+    category:
+      row.categorySlug && row.categoryLabel
+        ? { slug: row.categorySlug, label: row.categoryLabel }
+        : null,
+    createdAt: row.createdAt.toISOString(),
+    resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+  }));
+}
+
+export const getFeaturedListings = unstable_cache(
+  async (limit?: number) => runFeaturedListings(limit),
+  ["featured-listings"],
+  { revalidate: LISTING_REVALIDATE_SECONDS, tags: [LISTINGS_TAG] },
+);
+

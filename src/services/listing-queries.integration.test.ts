@@ -8,8 +8,11 @@ import { listingSearchText } from "@/lib/search";
 import { readListing } from "@/lib/tagger";
 import {
   runActiveCounts,
+  runAdjacentListingQuery,
+  runFeaturedListings,
   runListingGeometryQuery,
   runListingQuery,
+  runMyListings,
   runPublicListingQuery,
 } from "@/services/listing-queries";
 import { revealContact, resolveListing } from "@/services/listing-lifecycle";
@@ -34,8 +37,11 @@ async function createListing(input: {
   status?: "ACTIVE" | "RESOLVED";
   description?: string;
   locationLabel?: string;
-  /** Skips the tagger, for the tests that are about the filters and not the text. */
+  /** The account that published it. Absent for rows written before accounts. */
+  userId?: string;
   untagged?: boolean;
+  createdAt?: Date;
+  expiresAt?: Date | null;
 }) {
   const { tokenHash } = createTokenPair();
 
@@ -67,7 +73,9 @@ async function createListing(input: {
     data: {
       type: input.type ?? "LOST",
       status: input.status ?? "ACTIVE",
-      categoryId,
+      // Checked input, like the service: the generated client has no scalar
+      // foreign key on create.
+      category: categoryId ? { connect: { id: categoryId } } : undefined,
       tags: read.tags,
       title: input.title,
       description,
@@ -84,6 +92,9 @@ async function createListing(input: {
       lat: SANTA_FE.lat,
       lng: SANTA_FE.lng,
       contactCiphertext: encryptContact("+54 341 555 0000"),
+      userId: input.userId ?? null,
+      createdAt: input.createdAt,
+      expiresAt: input.expiresAt,
       photoKey: "2026/10/test.jpg",
       photoUrl: "http://localhost/2026/10/test.jpg",
       deletionTokenHash: tokenHash,
@@ -104,6 +115,7 @@ describe("listing queries", () => {
   const created: string[] = [];
 
   beforeAll(async () => {
+    await prisma.listing.deleteMany({ where: { createdAt: { gt: new Date() } } });
     const result = await prisma.$queryRaw<{ version: string }[]>`
       SELECT PostGIS_Version() AS version
     `;
@@ -169,7 +181,7 @@ describe("listing queries", () => {
 
   it("filters by tag, and a notice with no tag matches nothing", async () => {
     const tagged = await seed({
-      title: "Cartera perdida",
+      title: "Cartera roja perdida",
       description: "Una cartera roja.",
     });
     await seed({ title: "Perro perdido", description: "Está sin correa." });
@@ -471,6 +483,44 @@ describe("listing queries", () => {
     expect(counts.total).toBe(counts.lost + counts.found);
   });
 
+  describe("my listings", () => {
+    /*
+      A notice belongs to the account that published it, and to nobody else.
+      The private link still manages a notice from any browser, but an account
+      that cannot see its own notices is an account for nothing, so this query
+      is what the "Mis avisos" page reads. Rows written before accounts existed
+      carry no owner and appear in no one's list.
+    */
+    it("shows each account only the notices it published", async () => {
+      const mine = await seed({
+        title: "Aviso mio para la prueba",
+        userId: "11111111-1111-4111-8111-111111111111",
+      });
+      const theirs = await seed({
+        title: "Aviso ajeno para la prueba",
+        userId: "22222222-2222-4222-8222-222222222222",
+      });
+      const orphan = await seed({ title: "Aviso sin duenio para la prueba" });
+
+      const seen = await runMyListings("11111111-1111-4111-8111-111111111111");
+      const ids = seen.map((listing) => listing.id);
+
+      expect(ids).toContain(mine.id);
+      expect(ids).not.toContain(theirs.id);
+      expect(ids).not.toContain(orphan.id);
+
+      // The page is a list, not a leak: no contact and no token travel with it.
+      expect(JSON.stringify(seen)).not.toContain("contactCiphertext");
+      expect(JSON.stringify(seen)).not.toContain("deletionTokenHash");
+    });
+
+    it("returns nothing for an account that published nothing", async () => {
+      const seen = await runMyListings("33333333-3333-4333-8333-333333333333");
+
+      expect(seen).toEqual([]);
+    });
+  });
+
   describe("lifecycle", () => {
     it("reveals the contact to a visitor", async () => {
       const listing = await seed({ title: "Contacto revelable" });
@@ -545,4 +595,136 @@ describe("listing queries", () => {
       ).toEqual({ ok: false, reason: "not-found" });
     });
   });
+
+  describe("runAdjacentListingQuery", () => {
+    it("returns immediate predecessor and successor in feed order", async () => {
+      const baseTime = new Date("2026-10-01T12:00:00.000Z");
+      await seed({
+        title: "Aviso uno más viejo",
+        type: "LOST",
+        createdAt: new Date(baseTime.getTime() - 20000),
+      });
+      await seed({
+        title: "Aviso dos intermedio viejo",
+        type: "LOST",
+        createdAt: new Date(baseTime.getTime() - 10000),
+      });
+      const current = await seed({
+        title: "Aviso tres actual",
+        type: "LOST",
+        createdAt: baseTime,
+      });
+      await seed({
+        title: "Aviso cuatro intermedio nuevo",
+        type: "LOST",
+        createdAt: new Date(baseTime.getTime() + 10000),
+      });
+      await seed({
+        title: "Aviso cinco más nuevo",
+        type: "LOST",
+        createdAt: new Date(baseTime.getTime() + 20000),
+      });
+
+      const currentRow = await prisma.listing.findUniqueOrThrow({
+        where: { id: current.id },
+        select: { id: true, type: true, createdAt: true },
+      });
+
+      const adjacent = await runAdjacentListingQuery({
+        id: currentRow.id,
+        type: currentRow.type,
+        createdAt: currentRow.createdAt.toISOString(),
+      });
+
+      expect(adjacent.next?.title).toBe("Aviso dos intermedio viejo");
+      expect(adjacent.previous?.title).toBe("Aviso cuatro intermedio nuevo");
+    });
+
+    it("ignores expired listings and different types", async () => {
+      const baseTime = new Date("1990-01-01T00:00:00.000Z");
+      await seed({
+        title: "Aviso expirado anterior",
+        type: "LOST",
+        createdAt: new Date(baseTime.getTime() + 10000),
+        expiresAt: new Date(Date.now() - 10000),
+      });
+      await seed({
+        title: "Aviso encontrado no coincide",
+        type: "FOUND",
+        createdAt: new Date(baseTime.getTime() + 10000),
+      });
+      await seed({
+        title: "Aviso anterior válido",
+        type: "LOST",
+        createdAt: new Date(baseTime.getTime() + 20000),
+      });
+      const current = await seed({
+        title: "Aviso actual",
+        type: "LOST",
+        createdAt: baseTime,
+      });
+
+      const currentRow = await prisma.listing.findUniqueOrThrow({
+        where: { id: current.id },
+        select: { id: true, type: true, createdAt: true },
+      });
+
+      const adjacent = await runAdjacentListingQuery({
+        id: currentRow.id,
+        type: currentRow.type,
+        createdAt: currentRow.createdAt.toISOString(),
+      });
+
+      expect(adjacent.previous?.title).toBe("Aviso anterior válido");
+      expect(adjacent.next).toBeNull();
+    });
+  });
+
+  describe("runFeaturedListings", () => {
+    it("orders by total interactions DESC then createdAt DESC", async () => {
+      const olderHighInteraction = await seed({
+        title: "Perro caniche perdido",
+        type: "LOST",
+      });
+      await prisma.listing.update({
+        where: { id: olderHighInteraction.id },
+        data: { viewCount: 15, shareCount: 5, revealCount: 2 },
+      });
+
+      const newerLowInteraction = await seed({
+        title: "Bicicleta rodado 29 encontrada",
+        type: "FOUND",
+      });
+      await prisma.listing.update({
+        where: { id: newerLowInteraction.id },
+        data: { viewCount: 2, shareCount: 1, revealCount: 0 },
+      });
+
+      const newestNoInteraction = await seed({
+        title: "Mochila negra perdida",
+        type: "LOST",
+      });
+
+      const withoutPhoto = await seed({
+        title: "Billetera sin foto",
+        type: "LOST",
+      });
+      await prisma.listing.update({
+        where: { id: withoutPhoto.id },
+        data: { photoUrl: null, viewCount: 100 },
+      });
+
+      const featured = await runFeaturedListings(100);
+      const ids = featured.map((item) => item.id);
+
+      expect(ids).not.toContain(withoutPhoto.id);
+      expect(ids.indexOf(olderHighInteraction.id)).toBeLessThan(
+        ids.indexOf(newerLowInteraction.id),
+      );
+      expect(ids.indexOf(newerLowInteraction.id)).toBeLessThan(
+        ids.indexOf(newestNoInteraction.id),
+      );
+    });
+  });
 });
+

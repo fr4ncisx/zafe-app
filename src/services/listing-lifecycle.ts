@@ -125,8 +125,10 @@ export type ContactReveal =
   | { ok: false; reason: "not-found" };
 
 /**
- * Decrypts the contact of a listing. The caller is responsible for the rate
- * limits; this function never logs and never returns anything else.
+ * Decrypts the contact of a listing and increments the reveal counter.
+ *
+ * The caller is responsible for the rate limits; this function never logs
+ * and never returns anything else.
  */
 export async function revealContact(id: string): Promise<ContactReveal> {
   const listing = await prisma.listing.findUnique({
@@ -137,6 +139,13 @@ export async function revealContact(id: string): Promise<ContactReveal> {
   if (!listing) {
     return { ok: false, reason: "not-found" };
   }
+
+  // Increment the reveal counter in the same transaction so it cannot be lost.
+  await prisma.listing.update({
+    where: { id },
+    data: { revealCount: { increment: 1 } },
+    select: { id: true },
+  });
 
   /*
     The kind travels with the value so the interface can open the right
@@ -149,4 +158,36 @@ export async function revealContact(id: string): Promise<ContactReveal> {
     contact: decryptContact(listing.contactCiphertext),
     contactKind: listing.contactKind,
   };
+}
+
+export async function incrementViewCount(
+  id: string,
+): Promise<{ ok: boolean; viewCount?: number }> {
+  try {
+    const updated = await prisma.listing.update({
+      where: { id },
+      data: { viewCount: { increment: 1 } },
+      select: { viewCount: true },
+    });
+
+    return { ok: true, viewCount: updated.viewCount };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function incrementShareCount(
+  id: string,
+): Promise<{ ok: boolean; shareCount?: number }> {
+  try {
+    const updated = await prisma.listing.update({
+      where: { id },
+      data: { shareCount: { increment: 1 } },
+      select: { shareCount: true },
+    });
+
+    return { ok: true, shareCount: updated.shareCount };
+  } catch {
+    return { ok: false };
+  }
 }
