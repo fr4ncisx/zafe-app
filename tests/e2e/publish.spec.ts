@@ -45,9 +45,13 @@ test.describe("publish form", () => {
     await expect(page.getByLabel("WhatsApp")).toHaveValue("3415551111");
 
     // Location kinds behave like a segmented control.
-    const point = page.getByRole("button", { name: "Un punto exacto" });
-    const area = page.getByRole("button", { name: "Una zona (círculo)" });
-    const route = page.getByRole("button", { name: "Una línea de colectivo" });
+    const point = page.getByRole("button", { name: "Un pin exacto en el mapa" });
+    const area = page.getByRole("button", {
+      name: "Un círculo alrededor del lugar (radio en metros)",
+    });
+    const route = page.getByRole("button", {
+      name: "Una línea de colectivo o ruta dibujada",
+    });
 
     await expect(point).toHaveAttribute("aria-pressed", "true");
     await expect(area).toHaveAttribute("aria-pressed", "false");
@@ -65,9 +69,9 @@ test.describe("publish form", () => {
     // The address search needs three characters before it enables.
     const addressSearch = page.getByRole("button", { name: "Buscar" });
     await expect(addressSearch).toBeDisabled();
-    await page.getByLabel("Buscar dirección").fill("Sa");
+    await page.getByLabel("Buscar una dirección o referencia").fill("Sa");
     await expect(addressSearch).toBeDisabled();
-    await page.getByLabel("Buscar dirección").fill("San Martin");
+    await page.getByLabel("Buscar una dirección o referencia").fill("San Martin");
     await expect(addressSearch).toBeEnabled();
 
     await addressSearch.click();
@@ -106,7 +110,9 @@ test.describe("publish form", () => {
     await page.goto("/publish");
     await blockMapTiles(page);
 
-    await page.getByRole("button", { name: "Una zona (círculo)" }).click();
+    await page
+      .getByRole("button", { name: "Un círculo alrededor del lugar (radio en metros)" })
+      .click();
 
     const slider = page.getByLabel(/Radio de la zona/);
 
@@ -125,7 +131,9 @@ test.describe("publish form", () => {
     await page.goto("/publish");
     await blockMapTiles(page);
 
-    await page.getByRole("button", { name: "Una línea de colectivo" }).click();
+    await page
+      .getByRole("button", { name: "Una línea de colectivo o ruta dibujada" })
+      .click();
 
     const undo = page.getByRole("button", { name: "Deshacer punto" });
     const clear = page.getByRole("button", { name: "Limpiar línea" });
@@ -134,15 +142,15 @@ test.describe("publish form", () => {
     await expect(clear).toBeDisabled();
 
     await drawRoute(page);
-    await expect(page.locator(".ojete-pin--vertex")).toHaveCount(3);
+    await expect(page.locator(".zafe-pin--vertex")).toHaveCount(3);
     await expect(undo).toBeEnabled();
     await expect(clear).toBeEnabled();
 
     await undo.click();
-    await expect(page.locator(".ojete-pin--vertex")).toHaveCount(2);
+    await expect(page.locator(".zafe-pin--vertex")).toHaveCount(2);
 
     await clear.click();
-    await expect(page.locator(".ojete-pin--vertex")).toHaveCount(0);
+    await expect(page.locator(".zafe-pin--vertex")).toHaveCount(0);
     await expect(undo).toBeDisabled();
     await expect(clear).toBeDisabled();
   });
@@ -151,10 +159,12 @@ test.describe("publish form", () => {
     await page.goto("/publish");
     await blockMapTiles(page);
 
-    await page.getByRole("button", { name: "Una línea de colectivo" }).click();
+    await page
+      .getByRole("button", { name: "Una línea de colectivo o ruta dibujada" })
+      .click();
     await page.getByLabel("Líneas conocidas").selectOption({ index: 1 });
 
-    await expect(page.locator(".ojete-pin--vertex")).not.toHaveCount(1);
+    await expect(page.locator(".zafe-pin--vertex")).not.toHaveCount(1);
     await expect(page.getByLabel("Líneas conocidas")).not.toHaveValue("");
     await expect(page.getByLabel("Ubicación (texto)")).not.toHaveValue("");
 
@@ -216,7 +226,9 @@ test.describe("publish form", () => {
     await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
     await page.getByLabel("WhatsApp").fill("3415553333");
 
-    await page.getByRole("button", { name: "Una línea de colectivo" }).click();
+    await page
+      .getByRole("button", { name: "Una línea de colectivo o ruta dibujada" })
+      .click();
     await clickMap(page);
     await uploadPhoto(page, PHOTO_FIXTURE);
 
@@ -291,7 +303,9 @@ test.describe("publish form", () => {
     // The success screen is honest about the consequence.
     await expect(page.getByRole("heading", { name: "Guardá este enlace privado" })).toBeVisible();
     await expect(
-      page.getByText("Es la única forma de borrar o marcar como resuelto el aviso"),
+      page.getByText(
+        "Con tu cuenta podés borrar o marcar como resuelto el aviso. Si perdés el enlace privado, entrá con tu cuenta desde cualquier navegador y sigue gestionándolo.",
+      ),
     ).toBeVisible();
     await expect(page.locator("code")).toContainText(`/post/${listing.id}/delete?token=`);
 

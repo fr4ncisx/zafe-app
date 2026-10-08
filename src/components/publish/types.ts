@@ -68,9 +68,9 @@ export function withLocationKind(
 
 /** Labels rendered in the interface, in Spanish. */
 export const LOCATION_KIND_LABELS: Record<LocationKind, string> = {
-  POINT: "Un punto exacto",
-  AREA: "Una zona (círculo)",
-  ROUTE: "Una línea de colectivo",
+  POINT: "Un pin exacto en el mapa",
+  AREA: "Un círculo alrededor del lugar (radio en metros)",
+  ROUTE: "Una línea de colectivo o ruta dibujada",
 };
 
 export type PhotoUpload = {

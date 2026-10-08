@@ -33,14 +33,3 @@ export function PublishedSkeleton() {
     </div>
   );
 }
-
-/** Placeholder for the detail page. */
-export function PostSkeleton() {
-  return (
-    <div className="flex flex-col gap-8" aria-busy="true">
-      <div className="h-8 w-1/3 animate-pulse rounded bg-borde/50" />
-      <div className="h-12 w-2/3 animate-pulse rounded bg-borde/60" />
-      <div className="aspect-4/3 animate-pulse rounded-card bg-borde/40" />
-    </div>
-  );
-}

@@ -6,7 +6,7 @@ import { PublishForm } from "@/components/publish/PublishForm";
 export const metadata: Metadata = {
   title: "Publicar un aviso",
   description:
-    "Publicá un objeto o mascota perdida o encontrada en Santa Fe en menos de 30 segundos, sin registrarte.",
+    "Publicá un objeto o mascota perdida o encontrada en Santa Fe en menos de 30 segundos, con tu cuenta y sin contraseñas.",
   alternates: { canonical: "/publish" },
 };
 
@@ -23,8 +23,8 @@ export default async function PublishPage() {
           Publicar un aviso
         </h1>
         <p className="max-w-2xl text-lg text-texto/80">
-          Sin cuenta y sin contraseñas. Al publicar vas a recibir un enlace privado
-          para borrar o marcar como resuelto tu aviso.
+          Con tu cuenta publicás un aviso en menos de 30 segundos. Al publicar
+          vas a recibir un enlace privado para borrar o marcar como resuelto tu aviso.
         </p>
       </div>
 

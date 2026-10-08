@@ -329,7 +329,7 @@ export function PublishForm() {
                 value={value}
                 checked={type === value}
                 onChange={() => setType(value)}
-                className="size-4 accent-[#c2410c]"
+                className="size-4 accent-primary"
               />
               {value === "LOST" ? "Lo perdí" : "Lo encontré"}
             </label>
@@ -393,7 +393,7 @@ export function PublishForm() {
       <div className="flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-semibold text-texto">
-            ¿Dónde?
+            ¿Dónde pasó o lo encontraste?
           </legend>
           <div className="flex flex-wrap gap-2">
             {LOCATION_KINDS.map((kind) => (
@@ -421,7 +421,7 @@ export function PublishForm() {
             htmlFor={`${formId}-address`}
             className="text-sm font-semibold text-texto"
           >
-            Buscar dirección
+            Buscar una dirección o referencia
           </label>
           <div className="flex flex-wrap gap-2">
             <input
@@ -486,7 +486,7 @@ export function PublishForm() {
                 setLocation({ ...location, radiusM: Number(event.target.value) })
               }
               aria-invalid={Boolean(fieldErrors.radiusM)}
-              className="accent-[#c2410c]"
+              className="accent-primary"
             />
             {fieldErrors.radiusM ? (
               <p className="text-sm text-primary">{fieldErrors.radiusM}</p>
@@ -558,36 +558,26 @@ export function PublishForm() {
               htmlFor={`${formId}-location`}
               className="text-sm font-semibold text-texto"
             >
-              Ubicación (texto)
+              ¿Cómo se llama el lugar?
             </label>
             <input
               id={`${formId}-location`}
               name="locationLabel"
+              aria-label="Ubicación (texto)"
               value={locationLabel}
               onChange={(event) => setLocationLabel(event.target.value)}
               required
               maxLength={160}
-              placeholder="Centro, Av. San Martín"
+              placeholder="Centro, Av. San Martín 1450"
               className="w-full rounded-md border border-borde bg-white px-4 py-2 text-texto"
             />
+            <p className="text-xs text-texto/70">
+              Escribí una dirección y la buscamos por vos, o hacé clic en el mapa para mover el punto. El punto es lo que se ve en el mapa de todos los avisos.
+            </p>
             {fieldErrors.locationLabel ? (
               <p className="text-sm text-primary">{fieldErrors.locationLabel}</p>
             ) : null}
           </div>
-
-          {/*
-            No latitude and longitude fields, on purpose, and they were here.
-
-            A person who types a coordinate types a number nobody verifies against
-            the map. One digit in the wrong place puts a lost cat in the middle of
-            the Paraná and the notice becomes worse than no notice, because it looks
-            like an answer. It is also not a thing anybody can do: nobody who lost
-            their keys knows the latitude of the corner.
-
-            The map is the only way in, and the address search is the safe way to
-            get close to it, because it resolves a thing a person can read
-            ("Av. San Martin 1450") rather than a thing they cannot.
-          */}
         </div>
       </div>
 
@@ -612,15 +602,19 @@ export function PublishForm() {
             }
           }}
           aria-describedby={`${formId}-photo-hint`}
-          className="text-sm text-texto file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-4 file:py-2 file:text-white"
+          className="text-sm text-texto file:mr-3 file:rounded-xl file:border file:border-dashed file:border-primary file:bg-white file:px-4 file:py-2.5 file:font-semibold file:text-primary hover:file:bg-durazno/10"
         />
-        <p id={`${formId}-photo-hint`} className="text-sm text-texto/70">
+        <p id={`${formId}-photo-hint`} className="text-sm text-texto/75">
           {uploading
             ? "Subiendo…"
             : photo
               ? "Foto lista."
-              : "Sin foto también se publica. Si subís una, que sea JPG, PNG, WebP o AVIF de hasta 5 MB: le borramos los datos de dónde la sacaste."}
+              : "Sin foto también se publica. Le sacamos los datos de dónde la sacaste."}
         </p>
+        <div className="rounded-lg border-l-2 border-primary bg-durazno/10 p-3 text-xs text-texto/80">
+          <p className="font-semibold text-texto">No subas fotos de documentos ni de personas.</p>
+          <p className="mt-0.5">Si la foto pasa por el filtro y queda en revisión, te avisamos y la aprobamos en el día.</p>
+        </div>
         {fieldErrors.photoKey ? (
           <p className="text-sm text-primary">{fieldErrors.photoKey}</p>
         ) : null}
@@ -703,6 +697,9 @@ export function PublishForm() {
       >
         {submitting ? "Publicando…" : "Publicar aviso"}
       </button>
+      <p className="mt-2 text-center text-xs text-texto/70">
+        Tu aviso queda visible 60 días y se borra a los 60 días de publicado.
+      </p>
     </form>
   );
 }

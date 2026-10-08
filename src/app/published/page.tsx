@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { PeachLogo } from "@/components/brand/PeachLogo";
+import { CloverLogo } from "@/components/brand/CloverLogo";
 import { PublishedSkeleton } from "@/components/listings/ListingSkeleton";
 import { absoluteUrl } from "@/lib/site";
 import { TOKEN_COOKIE, TOKEN_COOKIE_PATH, parsePendingToken } from "@/lib/token-cookie";
@@ -46,7 +46,7 @@ async function PublishedContent() {
   return (
     <section className="flex flex-col gap-6 py-4">
       <div className="flex flex-col gap-3">
-        <PeachLogo size={44} title="Ojete" />
+        <CloverLogo size={44} title="Zafé" />
         <h1 className="text-3xl font-semibold tracking-tight text-texto">
           Tu aviso ya está publicado
         </h1>
@@ -64,9 +64,9 @@ async function PublishedContent() {
             Guardá este enlace privado
           </h2>
           <p className="text-texto/80">
-            Es la única forma de borrar o marcar como resuelto el aviso, porque
-            no hay cuentas ni contraseñas. Si lo perdés, el aviso se queda
-            publicado.
+            Con tu cuenta podés borrar o marcar como resuelto el aviso. Si perdés el
+            enlace privado, entrá con tu cuenta desde cualquier navegador y sigue
+            gestionándolo.
           </p>
           <code className="block overflow-x-auto rounded-md border border-borde bg-white px-4 py-3 text-sm break-all text-texto">
             {deleteLink}
