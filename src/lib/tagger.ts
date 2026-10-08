@@ -56,6 +56,25 @@ const FUNCTION_WORDS = new Set([
   "parte", "publicacion", "ruta", "tarde", "tiempo", "zona", "ayer", "hoy",
 ]);
 
+/**
+ * Descriptors and place words are useful for search, but not for naming the
+ * object in a filter. Keeping this list semantic rather than object-based lets
+ * new kinds of lost things remain discoverable without turning every adjective
+ * into a category.
+ */
+const NON_OBJECT_TERMS = new Set([
+  "amarillo", "azul", "blanco", "bordado", "brillante", "cerca", "chico",
+  "chica", "grande", "gris", "marron", "mediano", "mediana", "negro",
+  "naranja", "nuevo", "nueva", "pequeno", "pequena", "rojo", "roja",
+  "verde", "viejo", "vieja", "terminal", "plaza", "parque", "vereda",
+  "barrio", "centro", "esquina", "estacion", "colectivo", "ruta", "santa",
+]);
+
+const LOCATION_TERMS = new Set([
+  "terminal", "plaza", "parque", "vereda", "barrio", "centro", "esquina",
+  "estacion", "colectivo", "ruta", "santa",
+]);
+
 /** A term shorter than this is an initial or a number, not a thing. */
 const MIN_TERM_LENGTH = 4;
 
@@ -172,7 +191,9 @@ export function scoreTerms(input: TaggerInput): { term: string; score: number }[
  * anyone ever loses would be worse than showing no category.
  */
 export function suggestCategory(input: TaggerInput): string | null {
-  const [best] = scoreTerms(input);
+  const [best] = scoreTerms(input).filter(
+    (entry) => !NON_OBJECT_TERMS.has(entry.term),
+  );
 
   if (!best || best.score < MIN_CATEGORY_SCORE) {
     return null;
@@ -189,7 +210,11 @@ export function suggestTags(input: TaggerInput): string[] {
   const category = suggestCategory(input);
 
   return scoreTerms(input)
-    .filter((entry) => entry.term !== category)
+    .filter(
+      (entry) =>
+        entry.term !== category &&
+        !LOCATION_TERMS.has(entry.term),
+    )
     .slice(0, MAX_TAGS)
     .map((entry) => entry.term);
 }

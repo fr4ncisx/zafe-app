@@ -38,7 +38,7 @@ if (!parsed.success) {
     .join("\n");
 
   throw new Error(
-    `Invalid Supabase environment:\n${details}\n\nFor local development run: bunx supabase start\nand copy the anon key it prints into .env.`,
+    `Invalid Supabase environment:\n${details}\n\nFor local development run: bun run db:start\nand copy the anon key it prints into .env.`,
   );
 }
 

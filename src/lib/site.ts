@@ -3,12 +3,12 @@
  * either a public name or a URL the browser already knows.
  */
 
-export const siteName = "Ojete";
+export const siteName = "Zafé";
 
 export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 export const siteDescription =
-  "Publicá y buscá objetos y mascotas perdidas o encontradas en Santa Fe. Sin registro, con tus datos de contacto protegidos.";
+  "Publicá y buscá objetos y mascotas perdidas o encontradas en Santa Fe. Con una cuenta sin contraseña y tus datos de contacto protegidos.";
 
 /** Absolute URL for canonical tags, Open Graph, and share links. */
 export function absoluteUrl(path = "/"): string {

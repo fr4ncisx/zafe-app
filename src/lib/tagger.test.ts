@@ -98,6 +98,10 @@ describe("suggestCategory", () => {
     expect(suggestCategory(notice("Perdí el extractor de aroma", ""))).toBe("extractor");
   });
 
+  it("does not mistake a color or a location for the object", () => {
+    expect(suggestCategory(notice("Mochila azul en la terminal"))).toBe("mochila");
+  });
+
   it("returns null when nothing stands out", () => {
     expect(suggestCategory(notice("Cosa", ""))).toBeNull();
     expect(suggestCategory(notice("Aviso", "Sin detalles."))).toBeNull();
@@ -116,7 +120,7 @@ describe("suggestTags", () => {
     const tags = suggestTags(notice("Cartera perdida", "Estaba en la plaza."));
 
     expect(tags).not.toContain("cartera");
-    expect(tags).toContain("plaza");
+    expect(tags).not.toContain("plaza");
   });
 
   it("returns at most five terms", () => {
@@ -136,7 +140,7 @@ describe("readListing", () => {
   it("answers both questions consistently", () => {
     expect(readListing(notice("Mochila azul perdida", "En la terminal."))).toEqual({
       category: "mochila",
-      tags: ["azul", "terminal"],
+      tags: ["azul"],
     });
   });
 });

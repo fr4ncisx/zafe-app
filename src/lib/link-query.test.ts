@@ -12,8 +12,8 @@ describe("buildPageHref", () => {
   });
 
   it("leaves out a parameter that is empty, absent or the first page", () => {
-    expect(buildPageHref("/posts/found", {}, { tags: "", page: 1 })).toBe(
-      "/posts/found",
+    expect(buildPageHref("/?type=FOUND", {}, { tags: "", page: 1 })).toBe(
+      "/?type=FOUND",
     );
   });
 
