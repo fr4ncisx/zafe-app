@@ -37,6 +37,13 @@ if (photoBaseUrl) {
   }
 }
 
+// Legacy seeded photos remain supported while existing local data is repaired.
+imagePatterns.push({
+  protocol: "https",
+  hostname: "images.unsplash.com",
+  pathname: "/**",
+});
+
 /** Loopback and local names, which is what the local object storage uses. */
 function isPrivateHost(hostname: string): boolean {
   return (
@@ -108,6 +115,21 @@ const nextConfig: NextConfig = {
       {
         source: "/posts/lost",
         destination: "/",
+        permanent: true,
+      },
+      {
+        source: "/posts/found",
+        destination: "/?type=FOUND",
+        permanent: true,
+      },
+      {
+        source: "/mis-avisos",
+        destination: "/my-listings",
+        permanent: true,
+      },
+      {
+        source: "/privacidad",
+        destination: "/privacy",
         permanent: true,
       },
     ];

@@ -36,7 +36,7 @@ test.describe("home", () => {
     ).toBeVisible();
 
     // The wordmark goes home too.
-    await page.getByRole("link", { name: "Ojete" }).first().click();
+    await page.getByRole("link", { name: "Zafé" }).first().click();
     await expect(page).toHaveURL(/\/$/);
   });
 
@@ -57,7 +57,7 @@ test.describe("home", () => {
     const short = (await header.boundingBox())?.height ?? 0;
 
     expect(short).toBeLessThan(tall);
-    await expect(header.getByRole("link", { name: "Ojete" })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Zafé" })).toBeVisible();
 
     // Back to the top and it returns to its full height.
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -99,7 +99,7 @@ test.describe("home", () => {
     );
 
     await nav.getByRole("link", { name: "Encontrados" }).click();
-    await expect(page).toHaveURL(/\/posts\/found$/);
+    await expect(page).toHaveURL(/\/\?type=FOUND$/);
     await expect(nav.getByRole("link", { name: "Encontrados" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -121,7 +121,7 @@ test.describe("home", () => {
       .getByRole("link", { name: "Privacidad" })
       .click();
 
-    await expect(page).toHaveURL(/\/privacidad$/);
+    await expect(page).toHaveURL(/\/privacy$/);
     await expect(page.getByRole("heading", { level: 1, name: "Privacidad" })).toBeVisible();
   });
 
@@ -182,14 +182,14 @@ test.describe("home", () => {
 
     await tabs.getByRole("link", { name: /Encontrados/ }).click();
 
-    await expect(page).toHaveURL(/\/posts\/found$/);
+    await expect(page).toHaveURL(/\/\?type=FOUND$/);
     await expect(
       page.getByRole("navigation", { name: "Tipo de aviso" }).getByRole("link", {
         name: /Encontrados/,
       }),
     ).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Cosas encontradas",
+      "Cosas encontradas en Santa Fe",
     );
   });
 
@@ -217,6 +217,8 @@ test.describe("home", () => {
   }) => {
     await page.goto("/");
 
+    await page.locator("summary").click();
+
     const order = page.getByRole("navigation", { name: "Orden" });
 
     // The default is the short one: no parameter in the url.
@@ -240,6 +242,7 @@ test.describe("home", () => {
 
     // And the choice survives a reload, because it is in the url.
     await page.reload();
+    await page.locator("summary").click();
     await expect(
       page.getByRole("navigation", { name: "Orden" }).getByRole("link", {
         name: "Más antiguos",
@@ -272,6 +275,8 @@ test.describe("home", () => {
     try {
       await page.goto("/");
 
+      await page.locator("summary").click();
+
       const chip = page.getByRole("link", { name: /^canasto/ });
 
       await expect(chip).toBeVisible();
@@ -287,6 +292,7 @@ test.describe("home", () => {
       ).toHaveCount(2);
 
       await page.reload();
+      await page.locator("summary").click();
       await expect(page.getByRole("link", { name: /^canasto/ })).toHaveAttribute(
         "aria-pressed",
         "true",

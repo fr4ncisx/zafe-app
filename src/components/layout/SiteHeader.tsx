@@ -1,134 +1,139 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 
-import { PlusIcon, } from "@/components/brand/icons";
+import { PlusIcon } from "@/components/brand/icons";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { useAccount } from "@/components/account/AccountProvider";
 
-/**
- * Scroll distance after which the header condenses.
- *
- * The two numbers are a hysteresis band, not a typo. Condensing changes the
- * height of the header, which changes the height of the document, which makes
- * the browser adjust the scroll position to keep the content under the cursor
- * still. With a single threshold that adjustment can cross the threshold again,
- * the header expands, the document grows, the browser scrolls back, and React
- * ends up in an endless update loop while the visitor reads a notice. The band
- * is wider than the height the header loses, so the state settles on one side.
- */
 const COMPACT_AFTER = 48;
-const COMPACT_RELEASE = 16;
+const COMPACT_RELEASE = 8;
 
-/**
- * Last computed state. Module scope on purpose: `getSnapshot` has to stay pure
- * for React, and hysteresis is a function of the previous answer, not only of
- * the scroll position. Repeated calls with the same scroll position still return
- * the same value, which is the part React relies on.
- */
 let compact = false;
 
-function subscribe(onChange: () => void) {
-  window.addEventListener("scroll", onChange, { passive: true });
+function syncFromScroll() {
+  const y = window.scrollY;
+  const next = y > COMPACT_AFTER ? true : y < COMPACT_RELEASE ? false : compact;
 
-  return () => window.removeEventListener("scroll", onChange);
+  if (next !== compact) {
+    compact = next;
+  }
 }
 
-function isScrolled() {
-  const y = window.scrollY;
+function subscribe(onChange: () => void) {
+  let frame = 0;
 
-  if (y > COMPACT_AFTER) {
-    compact = true;
-  } else if (y < COMPACT_RELEASE) {
-    compact = false;
-  }
+  const handleScroll = () => {
+    syncFromScroll();
+    onChange();
+  };
 
+  const handlePageShow = () => {
+    syncFromScroll();
+    onChange();
+  };
+
+  window.addEventListener("scroll", handleScroll, { passive: true });
+  window.addEventListener("pageshow", handlePageShow);
+  syncFromScroll();
+  onChange();
+
+  frame = window.requestAnimationFrame(() => {
+    syncFromScroll();
+    onChange();
+  });
+
+  return () => {
+    window.removeEventListener("scroll", handleScroll);
+    window.removeEventListener("pageshow", handlePageShow);
+    window.cancelAnimationFrame(frame);
+  };
+}
+
+function getScrollCompact() {
   return compact;
 }
 
-/** The server has no scroll position, so it always renders the tall header. */
 function neverScrolled() {
   return false;
 }
 
-/**
- * Sticky header carrying the brand and, for a visitor without an account, the one
- * button that starts one.
- *
- * Navigation lives in the bottom bar, which is why the compact state has almost
- * nothing to hide. What it does have is the sign in button, and it stays visible
- * in both states: a control that appears when you scroll is a control that is not
- * there when you arrive.
- *
- * The condensed state is read with `useSyncExternalStore` instead of an effect
- * that sets state, because the server snapshot has to agree with the first
- * client render. An effect would paint the tall header and then jump, and the
- * hydration suite watches for exactly that.
- */
-export function SiteHeader({ signedIn }: { signedIn: boolean }) {
-  const compact = useSyncExternalStore(subscribe, isScrolled, neverScrolled);
+export function SiteHeader({ signedIn }: Readonly<{ signedIn: boolean }>) {
+  const pathname = usePathname();
+  const scrolledCompact = useSyncExternalStore(
+    subscribe,
+    getScrollCompact,
+    neverScrolled,
+  );
+  const compact = scrolledCompact;
+
+  if (pathname?.startsWith("/post/") && !pathname.includes("/delete")) {
+    return null;
+  }
+
+  const compactLeft = signedIn
+    ? "max(1rem, calc(100% - 345px))"
+    : "max(1rem, calc(100% - 319px))";
 
   return (
-    <header
-      data-compact={compact ? "true" : "false"}
-      className={`sticky top-0 z-50 bg-gradient-to-r from-primary to-primary-dark text-white transition-shadow duration-200 ${
-        compact ? "shadow-[0_10px_30px_-12px_rgba(43,33,24,0.55)]" : ""
-      }`}
-    >
-      <div
-        className={`mx-auto flex w-full max-w-md items-center justify-between gap-3 px-4 transition-[padding] duration-200 ${
-          compact ? "py-2" : "py-3"
+    <>
+      <div aria-hidden="true" className="h-24 w-full shrink-0" />
+      <header
+        data-compact={compact ? "true" : "false"}
+        suppressHydrationWarning
+        className={`fixed top-0 inset-x-0 z-50 bg-zafe-banner text-white transition-shadow duration-200 ease-out motion-reduce:duration-0 ${
+          compact ? "shadow-float" : ""
         }`}
       >
-        <Link
-          href="/"
-          aria-label="Ojete"
-          className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        <div
+          className={`relative mx-auto w-full max-w-md px-4 transition-[height] duration-200 ease-out motion-reduce:duration-0 ${
+            compact ? "h-[52px]" : "h-[98px]"
+          }`}
         >
-          <Wordmark size={compact ? "sm" : "md"} lockup />
-        </Link>
+          <Link
+            href="/"
+            aria-label="Zafé"
+            style={{
+              left: compact ? compactLeft : "50%",
+              transform: compact
+                ? "translate(0%, -50%) scale(0.5)"
+                : "translate(-50%, calc(-50% - 1px)) scale(1)",
+              transformOrigin: compact ? "left center" : "center center",
+            }}
+            className="absolute top-1/2 block shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-[left,transform] duration-200 ease-out motion-reduce:duration-0"
+          >
+            <Wordmark size="lg" lockup={!compact} />
+          </Link>
 
-        {/*
-          Hidden from somebody who is already inside: a button that offers to enter
-          when you already entered is worse than no button. The decision was made on
-          the server from the cookie, so it is right on the first paint and there is
-          nothing to correct after hydration.
-        */}
-        {/*
-          Two controls, both at constant height.
-
-          The publish action used to be a pill floating over the bottom right of
-          the page, above a translucent bar with three tabs. That arrangement is the
-          iOS tab bar plus the Material button, and it is what made the site read as
-          an app rather than a site. It also meant a fixed control sat on top of
-          whatever the visitor was looking at.
-
-          Both controls now live here. The elevation and the shape came with them:
-          filled, rounded, the primary colour, large enough for a thumb. Only the
-          position changed, and a fixed height keeps the condensing band honest.
-        */}
-        <PublishButton />
-
-        {signedIn ? null : <SignInButton />}
-      </div>
-    </header>
+          <div
+            className={`absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out motion-reduce:duration-0 ${
+              compact
+                ? "opacity-100 scale-100 pointer-events-auto"
+                : "opacity-0 scale-95 pointer-events-none"
+            }`}
+          >
+            <div
+              className="h-5 w-px shrink-0 bg-white/45"
+              aria-hidden="true"
+            />
+            <div className="flex items-center gap-2">
+              <PublishButton />
+              {signedIn ? <MyListingsLink /> : <SignInButton />}
+            </div>
+          </div>
+        </div>
+      </header>
+    </>
   );
 }
 
-/**
- * The action the site exists for, in the header.
- *
- * Its height is fixed in both scroll states, and that is load bearing rather than
- * tidy. Condensing the header changes the height of the document, the browser
- * compensates the scroll position, and the hysteresis band exists to break the
- * resulting loop. A control whose height does not vary cannot widen the delta.
- */
 function PublishButton() {
   return (
     <Link
       href="/publish"
-      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-primary shadow-sm transition-transform duration-150 hover:bg-durazno/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95"
+      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-primary shadow-sm transition duration-150 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95"
     >
       <PlusIcon size={16} />
       Publicar
@@ -136,20 +141,17 @@ function PublishButton() {
   );
 }
 
-/**
- * The one control in the header.
- *
- * Its height is fixed in both scroll states, and that is load bearing rather than
- * tidy. The header changes height when it condenses, that changes the height of
- * the document, and the browser compensates the scroll position, which is the loop
- * the hysteresis band above exists to break. A control whose height does not vary
- * cannot widen that delta: the band is 32 pixels wide and the header loses 8,
- * whether or not something of a fixed size sits beside the mark.
- *
- * Outlined rather than filled, because the header is already a filled orange band
- * and a second solid block on it would read as a call to action louder than
- * publishing an aviso, which is what the site is actually for.
- */
+function MyListingsLink() {
+  return (
+    <Link
+      href="/my-listings"
+      className="inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+    >
+      Mis avisos
+    </Link>
+  );
+}
+
 function SignInButton() {
   const { openAccount } = useAccount();
 

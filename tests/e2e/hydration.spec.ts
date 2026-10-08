@@ -17,7 +17,7 @@ const ROUTES = [
   "/posts/found",
   "/map",
   "/published",
-  "/privacidad",
+  "/privacy",
   "/esta-pagina-no-existe",
 ];
 
@@ -127,7 +127,7 @@ test.describe("policy and hydration", () => {
 
     // A marker on the window only survives a client side navigation.
     await page.evaluate(() => {
-      (window as unknown as { __ojeteSpa: boolean }).__ojeteSpa = true;
+      (window as unknown as { __zafeSpa: boolean }).__zafeSpa = true;
     });
 
     // The publish link in the header, which is where the action lives now that
@@ -137,7 +137,7 @@ test.describe("policy and hydration", () => {
     await page.waitForURL(/\/publish$/);
 
     expect(
-      await page.evaluate(() => (window as unknown as { __ojeteSpa?: boolean }).__ojeteSpa),
+      await page.evaluate(() => (window as unknown as { __zafeSpa?: boolean }).__zafeSpa),
       "the page was reloaded from the server, so hydration did not run",
     ).toBe(true);
   });
