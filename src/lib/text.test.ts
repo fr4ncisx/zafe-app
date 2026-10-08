@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { buildSlug, listingPath } from "./slug";
-import { stripHtml, truncate } from "./text";
+import {
+  cleanGeneratedTitle,
+  compactRelativeTime,
+  stripHtml,
+  truncate,
+} from "./text";
 
 describe("stripHtml", () => {
   it("keeps plain text untouched", () => {
@@ -68,6 +73,16 @@ describe("truncate", () => {
     expect(truncate("corto", 20)).toBe("corto");
   });
 
+  describe("cleanGeneratedTitle", () => {
+    it("removes generated hexadecimal suffixes", () => {
+      expect(cleanGeneratedTitle("Bicicleta roja 0079754c")).toBe("Bicicleta roja");
+    });
+
+    it("keeps ordinary title text", () => {
+      expect(cleanGeneratedTitle("Patente AB 123 CD")).toBe("Patente AB 123 CD");
+    });
+  });
+
   it("cuts on a word boundary", () => {
     expect(truncate("perdi mi cartera en la plaza", 14)).toBe("perdi mi…");
   });
@@ -114,5 +129,45 @@ describe("buildSlug", () => {
     expect(listingPath("0f1a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8", "Gato perdido")).toBe(
       "/post/0f1a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8/gato-perdido",
     );
+  });
+});
+
+describe("compactRelativeTime", () => {
+  const base = new Date("2026-10-08T12:00:00.000Z");
+
+  it("handles seconds", () => {
+    expect(compactRelativeTime("2026-10-08T11:59:50.000Z", base)).toBe("10s");
+    expect(compactRelativeTime("2026-10-08T11:59:01.000Z", base)).toBe("59s");
+    expect(compactRelativeTime("2026-10-08T12:00:00.000Z", base)).toBe("1s");
+  });
+
+  it("handles minutes", () => {
+    expect(compactRelativeTime("2026-10-08T11:59:00.000Z", base)).toBe("1m");
+    expect(compactRelativeTime("2026-10-08T11:45:00.000Z", base)).toBe("15m");
+    expect(compactRelativeTime("2026-10-08T11:01:00.000Z", base)).toBe("59m");
+  });
+
+  it("handles hours", () => {
+    expect(compactRelativeTime("2026-10-08T11:00:00.000Z", base)).toBe("1h");
+    expect(compactRelativeTime("2026-10-08T06:00:00.000Z", base)).toBe("6h");
+    expect(compactRelativeTime("2026-10-07T13:00:00.000Z", base)).toBe("23h");
+  });
+
+  it("handles days", () => {
+    expect(compactRelativeTime("2026-10-07T12:00:00.000Z", base)).toBe("1d");
+    expect(compactRelativeTime("2026-09-24T12:00:00.000Z", base)).toBe("14d");
+  });
+
+  it("accepts a Date object", () => {
+    const past = new Date("2026-10-08T11:58:00.000Z");
+    expect(compactRelativeTime(past, base)).toBe("2m");
+  });
+
+  it("handles invalid dates safely", () => {
+    expect(compactRelativeTime("invalid-date", base)).toBe("0s");
+  });
+
+  it("clamps future dates to 1s", () => {
+    expect(compactRelativeTime("2026-10-08T12:05:00.000Z", base)).toBe("1s");
   });
 });

@@ -71,3 +71,36 @@ export function truncate(input: string, maxLength: number): string {
 
   return `${(useWordBoundary ? clipped.slice(0, lastSpace) : clipped).trimEnd()}…`;
 }
+
+/**
+ * Removes the eight-character hexadecimal suffix used by old generated fixtures.
+ * It only matches a standalone suffix at the end, so legitimate identifiers in
+ * the middle of a user title remain untouched.
+ */
+export function cleanGeneratedTitle(input: string): string {
+  return input.replace(/\s+[0-9a-f]{8}$/i, "").trim();
+}
+
+export function compactRelativeTime(
+  date: string | Date,
+  now: Date = new Date(),
+): string {
+  const time = typeof date === "string" ? Date.parse(date) : date.getTime();
+  if (Number.isNaN(time)) {
+    return "0s";
+  }
+  const seconds = Math.max(0, Math.floor((now.getTime() - time) / 1000));
+  if (seconds < 60) {
+    return `${Math.max(1, seconds)}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${hours}h`;
+  }
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
+}
