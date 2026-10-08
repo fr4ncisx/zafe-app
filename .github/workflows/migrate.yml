@@ -1,8 +1,5 @@
 name: Database migrations
 
-# Manual on purpose. Migrations run against production only after the owner has
-# read the diff, and before the deploy that depends on them. Automatic migrations
-# on every push would let a branch build a schema the site then depends on.
 on:
   workflow_dispatch:
     inputs:
@@ -26,32 +23,12 @@ jobs:
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # PostGIS has to exist in the shadow template as well, because Prisma
-      # builds the shadow database from it while validating.
       - name: Report pending migrations
         run: bunx prisma migrate status
 
       - name: Apply pending migrations
         run: bunx prisma migrate deploy
-
-      # There is deliberately no drift check after this, and the reason is worth
-      # more than the check would have been.
-      #
-      # It used to read `migrate diff --from-schema-datasource prisma/schema.prisma
-      # --to-schema-datasource prisma/schema.prisma --exit-code || true`: the same
-      # thing compared with itself, wrapped so it could not fail either way. The
-      # real version compares the database against the schema file, and it would
-      # fail on every run, because the geography columns and their spatial indexes
-      # are written by raw SQL and Prisma does not model them (D21). So the check
-      # cannot be made to mean anything without first teaching Prisma about a
-      # schema it is deliberately kept out of.
-      #
-      # What actually verifies that a migration landed is the integration suite,
-      # which asserts the geometry and the GIST index against the real database.
-      # It runs in the `integration` job of `ci.yml` after `migrate deploy`.
