@@ -1,4 +1,4 @@
-// Prisma schema for ojete app.
+// Prisma schema for Zafe.
 //
 // Identifiers are English. Geo columns come from raw SQL migrations because
 // Prisma does not model the geography type.
@@ -114,6 +114,22 @@ model Listing {
   /// HMAC-SHA256 of the private token. The token itself is shown once.
   deletionTokenHash String @unique @db.VarChar(128)
 
+  /// The account that published the notice, taken from the session and never
+  /// from the client body. Nullable because rows written before accounts owned
+  /// notices have no owner, and those rows are managed by the private link.
+  /// No relation: accounts live in `auth.users`, which Prisma does not manage.
+  userId String? @db.Uuid @map("user_id")
+
+  /// How many times a visitor asked for the contact. One integer, no IP,
+  /// no cookie, no identity. Drives the carousel order.
+  revealCount Int @default(0) @map("reveal_count")
+  viewCount   Int @default(0) @map("view_count")
+  shareCount  Int @default(0) @map("share_count")
+
+  /// When an active notice stops being visible. Nullable so existing rows
+  /// are not affected; the query filters ACTIVE with expiresAt > now().
+  expiresAt DateTime? @map("expires_at")
+
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   resolvedAt DateTime?
@@ -126,6 +142,10 @@ model Listing {
   @@index([type, status, resolvedReason, createdAt])
   @@index([categoryId, status])
   @@index([status, createdAt])
+  @@index([userId])
+  @@index([revealCount])
+  @@index([viewCount])
+  @@index([expiresAt])
   @@map("listings")
 }
 
