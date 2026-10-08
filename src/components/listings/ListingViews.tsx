@@ -1,13 +1,12 @@
 import Link from "next/link";
 
 import { PinIcon } from "@/components/brand/icons";
-
-import { ListingCard } from "@/components/listings/ListingCard";
-import { PeachLogo } from "@/components/brand/PeachLogo";
 import { SearchBox } from "@/components/listings/SearchBox";
+
+import { InfiniteListingGrid } from "@/components/listings/InfiniteListingGrid";
+import { CloverLogo } from "@/components/brand/CloverLogo";
 import { buildPageHref } from "@/lib/link-query";
 import type { ListingPage } from "@/services/listing-queries";
-import { DEFAULT_PAGE_SIZE } from "@/validations/listing-query";
 
 /** A tag the tagger produced, with how many notices carry it. */
 export type TagChip = {
@@ -50,7 +49,7 @@ export function TypeTabs({
   const tabs = [
     { href: "/", label: "Perdidos", count: counts.lost, current: current === "LOST" },
     {
-      href: "/posts/found",
+      href: "/?type=FOUND",
       label: "Encontrados",
       count: counts.found,
       current: current === "FOUND",
@@ -65,8 +64,9 @@ export function TypeTabs({
             <li key={tab.href}>
               <Link
                 href={tab.href}
+                scroll={false}
                 aria-current={tab.current ? "page" : undefined}
-                className={`flex items-baseline justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-colors ${
+                className={`flex items-baseline justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-[background-color,color,box-shadow,transform] duration-300 active:scale-[0.98] ${
                   tab.current
                     ? "bg-white text-primary shadow-sm"
                     : "text-texto/70 hover:text-texto"
@@ -91,10 +91,35 @@ export function TypeTabs({
       */}
       <Link
         href="/map"
-        className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-texto/70 transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="group flex items-center justify-between gap-3 rounded-2xl border border-borde/80 bg-white p-3.5 shadow-card transition duration-150 hover:border-primary/40 hover:shadow-float active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        <PinIcon size={16} />
-        Ver en el mapa
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
+            <PinIcon size={20} />
+          </div>
+          <div className="flex flex-col text-left">
+            <span className="text-sm font-bold text-texto transition-colors group-hover:text-primary">
+              Ver en el mapa
+            </span>
+            <span className="text-xs text-texto/65">
+              Explorá publicaciones geolocalizadas en Santa Fe
+            </span>
+          </div>
+        </div>
+        <span
+          aria-hidden="true"
+          className="mr-1 text-texto/40 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
+        >
+          <svg
+            className="h-5 w-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </span>
       </Link>
   </div>
   );
@@ -102,7 +127,7 @@ export function TypeTabs({
 
 /** How the chips look, whether they are on or off. One place, two chip bars. */
 function chipClass(active: boolean) {
-  return `rounded-full px-3 py-1.5 text-sm transition-colors ${
+  return `rounded-full px-3 py-1.5 text-sm transition-[background-color,color,border-color,box-shadow,transform] duration-200 active:scale-[0.97] ${
     active
       ? "bg-primary font-semibold text-white"
       : "border border-borde bg-white text-texto hover:bg-durazno/10"
@@ -127,6 +152,8 @@ type FiltersProps = {
   total: number;
   /** What the site has learned to call things, with counts. */
   categories?: CategoryChip[];
+  /** Changes the category filter copy to match the active listing type. */
+  type?: "LOST" | "FOUND";
 };
 
 /** Adds or removes a tag from the applied list, keeping it free of duplicates. */
@@ -146,182 +173,186 @@ export function SearchFilters({
   kind,
   total,
   categories = [],
+  type = "LOST",
 }: FiltersProps) {
   const orders = [
     { value: "recent", label: "Más recientes" },
     { value: "oldest", label: "Más antiguos" },
   ] as const;
 
-  /*
-    The three ways a notice can be pinned, in the words of the publish form rather
-    than the words of the database. `kind` was validated, wired into the query and
-    tested from the first day and had no control at all, which is the worst kind of
-    missing: the capability was there and nobody could reach it.
-  */
   const kinds = [
-    { value: "POINT", label: "Un punto" },
-    { value: "AREA", label: "Una zona" },
-    { value: "ROUTE", label: "Una línea" },
+    { value: "POINT", label: "Punto exacto" },
+    { value: "AREA", label: "Zona aproximada" },
+    { value: "ROUTE", label: "Recorrido" },
   ] as const;
 
-  /*
-    Windows rather than a date picker. A phone date input is a small target that
-    opens a calendar nobody thinks of as a filter, and the answer to "show me what
-    is new today" is a tap, not a date. The values are computed once per render
-    from the current time rather than hardcoded, so the window does not drift.
-  */
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
   const weekAgo = new Date(startOfToday);
   weekAgo.setDate(weekAgo.getDate() - 7);
 
+  const monthAgo = new Date(startOfToday);
+  monthAgo.setDate(monthAgo.getDate() - 30);
+
   const dates = [
-    { value: startOfToday.toISOString(), label: "Hoy" },
-    { value: weekAgo.toISOString(), label: "Esta semana" },
+    { from: startOfToday, to: undefined, label: "Hoy" },
+    { from: weekAgo, to: undefined, label: "Últimos 7 días" },
+    { from: monthAgo, to: undefined, label: "Últimos 30 días" },
+    { from: undefined, to: monthAgo, label: "Más antiguos" },
   ] as const;
 
   const activeFrom = typeof query.from === "string" ? String(query.from) : "";
+  const activeTo = typeof query.to === "string" ? String(query.to) : "";
+
+  const dateIsActive = (from: Date | undefined, to: Date | undefined) =>
+    (from ? activeFrom === from.toISOString() : !activeFrom) &&
+    (to ? activeTo === to.toISOString() : !activeTo);
+
+  const activeFilterCount =
+    Number(order !== "recent") +
+    Number(Boolean(activeFrom || activeTo)) +
+    Number(Boolean(kind)) +
+    Number(selectedTags.length > 0) +
+    Number(Boolean(category));
 
   return (
-    <section
-      aria-label="Buscar y filtrar avisos"
-      className="flex flex-col gap-4 rounded-card border border-borde bg-white p-4"
-    >
+    <div className="flex flex-col gap-3 text-sm">
       <SearchBox action={basePath} value={String(query.q ?? "")} query={query} />
 
-      <div className="flex flex-col gap-3 text-sm">
-        <nav aria-label="Orden" className="flex flex-wrap items-center gap-2">
-          <span aria-hidden="true" className="text-sm text-texto/60">
-            Orden
+      <details className="group rounded-card border border-borde bg-white/70 px-3">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 font-semibold text-texto marker:hidden">
+          <span>Filtros</span>
+          <span className="flex items-center gap-2 text-xs font-normal text-texto/60">
+            {activeFilterCount > 0
+              ? `${activeFilterCount} aplicados`
+              : "Sin filtros"}
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 rotate-45 border-b border-r border-texto/60 transition-transform duration-200 group-open:-rotate-[135deg]"
+            />
           </span>
-          {orders.map(({ value, label }) => (
-            <Link
-              key={value}
-              href={buildPageHref(basePath, query, { order: value, page: 1 })}
-              scroll={false}
-              aria-pressed={order === value}
-              className={chipClass(order === value)}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
+        </summary>
 
-        {/* Cuando está activo, el chip es el que lo saca. Un filtro sin salida es un callejón. */}
-        {/*
-          Always drawn. The first version only drew this row when a date was
-          already applied, which made it impossible to ever apply one: the control
-          that sets the filter was hidden behind the filter. A filter with no way
-          in is worse than no filter, because the page still claims to be
-          filterable.
-        */}
-        <nav aria-label="Fecha" className="flex flex-wrap items-center gap-2">
-          <span aria-hidden="true" className="text-sm text-texto/60">
-            Fecha
-          </span>
-          {dates.map(({ value, label }) => (
-            <Link
-              key={value}
-              href={buildPageHref(basePath, query, {
-                from: activeFrom === value ? undefined : value,
-                page: 1,
-              })}
-              scroll={false}
-              aria-pressed={activeFrom === value}
-              className={chipClass(activeFrom === value)}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-
-        <nav aria-label="Tipo de lugar" className="flex flex-wrap items-center gap-2">
-          <span aria-hidden="true" className="text-sm text-texto/60">
-            Dónde
-          </span>
-          {kinds.map(({ value, label }) => (
-            <Link
-              key={value}
-              href={buildPageHref(basePath, query, {
-                kind: kind === value ? undefined : value,
-                page: 1,
-              })}
-              scroll={false}
-              aria-pressed={kind === value}
-              className={chipClass(kind === value)}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-
-        {/*
-          Chips built out of what people actually wrote, rather than a fixed
-          vocabulary. A chip is a link: it survives a reload, it can be shared,
-          and it works without javascript, which a styled radio group does not.
-        */}
-        {tags.length > 0 ? (
-          <nav aria-label="Tags" className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-3 border-t border-borde py-3">
+          <nav aria-label="Orden" className="flex flex-wrap items-center gap-2">
             <span aria-hidden="true" className="text-sm text-texto/60">
-              Tags
+              Orden
             </span>
-            {tags.map(({ tag, count }) => {
-              const active = selectedTags.includes(tag);
+            {orders.map(({ value, label }) => (
+              <Link
+                key={value}
+                href={buildPageHref(basePath, query, { order: value, page: 1 })}
+                scroll={false}
+                aria-pressed={order === value}
+                className={chipClass(order === value)}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+
+          <nav aria-label="Fecha de publicación" className="flex flex-wrap items-center gap-2">
+            <span aria-hidden="true" className="text-sm text-texto/60">
+              Publicado
+            </span>
+            {dates.map(({ from, to, label }) => {
+              const active = dateIsActive(from, to);
 
               return (
                 <Link
-                  key={tag}
+                  key={label}
                   href={buildPageHref(basePath, query, {
-                    tags: toggleTag(selectedTags, tag).join(","),
+                    from: active ? undefined : from?.toISOString(),
+                    to: active ? undefined : to?.toISOString(),
                     page: 1,
                   })}
                   scroll={false}
                   aria-pressed={active}
                   className={chipClass(active)}
                 >
-                  {tag}
-                  <span className="ml-1.5 text-xs opacity-70">{count}</span>
+                  {label}
                 </Link>
               );
             })}
           </nav>
-        ) : null}
 
-        {/*
-          The category is one at a time, not a set. Tags stack because a lost key
-          is also a lost thing that is also metal, and narrowing helps. The category
-          is the site's own guess at what the notice is, so two of them together is
-          a contradiction rather than a narrowing.
-        */}
-        {categories.length > 0 ? (
-          <nav aria-label="Categoría" className="flex flex-wrap items-center gap-2">
+          <nav aria-label="Lugar del aviso" className="flex flex-wrap items-center gap-2">
             <span aria-hidden="true" className="text-sm text-texto/60">
-              Qué es
+              Lugar
             </span>
-            {categories.map((entry) => (
+            {kinds.map(({ value, label }) => (
               <Link
-                key={entry.slug}
+                key={value}
                 href={buildPageHref(basePath, query, {
-                  category: category === entry.slug ? undefined : entry.slug,
+                  kind: kind === value ? undefined : value,
                   page: 1,
                 })}
                 scroll={false}
-                aria-pressed={category === entry.slug}
-                className={chipClass(category === entry.slug)}
+                aria-pressed={kind === value}
+                className={chipClass(kind === value)}
               >
-                {entry.label}
-                <span className="ml-1.5 text-xs opacity-70">{entry.count}</span>
+                {label}
               </Link>
             ))}
           </nav>
-        ) : null}
 
-        <p className="text-texto/60" aria-live="polite">
-          {total === 1 ? "1 aviso" : `${total} avisos`}
-        </p>
-      </div>
-    </section>
+          {tags.length > 0 ? (
+            <nav aria-label="Etiquetas" className="flex flex-wrap items-center gap-2">
+              <span aria-hidden="true" className="text-sm text-texto/60">
+                Etiquetas
+              </span>
+              {tags.map(({ tag, count }) => {
+                const active = selectedTags.includes(tag);
+
+                return (
+                  <Link
+                    key={tag}
+                    href={buildPageHref(basePath, query, {
+                      tags: toggleTag(selectedTags, tag).join(","),
+                      page: 1,
+                    })}
+                    scroll={false}
+                    aria-pressed={active}
+                    className={chipClass(active)}
+                  >
+                    {tag}
+                    <span className="ml-1.5 text-xs opacity-70">{count}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : null}
+
+          {categories.length > 0 ? (
+            <nav aria-label="Categoría" className="flex flex-wrap items-center gap-2">
+              <span aria-hidden="true" className="text-sm text-texto/60">
+                {type === "LOST" ? "Qué se perdió" : "Qué encontraron"}
+              </span>
+              {categories.map((entry) => (
+                <Link
+                  key={entry.slug}
+                  href={buildPageHref(basePath, query, {
+                    category: category === entry.slug ? undefined : entry.slug,
+                    page: 1,
+                  })}
+                  scroll={false}
+                  aria-pressed={category === entry.slug}
+                  className={chipClass(category === entry.slug)}
+                >
+                  {entry.label}
+                  <span className="ml-1.5 text-xs opacity-70">{entry.count}</span>
+                </Link>
+              ))}
+            </nav>
+          ) : null}
+        </div>
+      </details>
+
+      <p className="px-1 text-xs text-texto/60" aria-live="polite">
+        {total === 1 ? "1 aviso" : `${total} avisos`}
+      </p>
+    </div>
   );
 }
 
@@ -375,11 +406,19 @@ export function Pagination({ basePath, query, page }: PaginationProps) {
   );
 }
 
-export function ListingGrid({ page }: { page: ListingPage }) {
+export function ListingGrid({
+  basePath = "/",
+  page,
+  query,
+}: {
+  basePath?: string;
+  page: ListingPage;
+  query: Record<string, string | number | undefined>;
+}) {
   if (page.items.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 rounded-card border border-dashed border-borde bg-white/60 px-6 py-14 text-center">
-        <PeachLogo size={56} title="Sin resultados" />
+        <CloverLogo size={56} title="Sin resultados" />
         <div>
           <p className="font-semibold text-texto">
             Todavía no hay avisos que coincidan
@@ -393,16 +432,13 @@ export function ListingGrid({ page }: { page: ListingPage }) {
   }
 
   return (
-    <ul aria-label="Avisos publicados" className="grid grid-cols-1 gap-4">
-      {page.items.map((listing) => (
-        <li key={listing.id} className="flex">
-          <div className="flex w-full">
-            <ListingCard listing={listing} />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <>
+      <InfiniteListingGrid
+        key={`${query.type ?? "LOST"}-${JSON.stringify(query)}`}
+        initialPage={page}
+        query={query}
+      />
+      <Pagination basePath={basePath} query={query} page={page} />
+    </>
   );
 }
-
-export const listingPageSize = DEFAULT_PAGE_SIZE;

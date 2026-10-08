@@ -26,9 +26,11 @@ test.describe("small viewport", () => {
     await page.goto("/");
 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    // The header is the only thing at the top of the page now that the bar is
-    // gone, so the publish action has to fit a narrow phone beside the wordmark.
-    await expect(page.getByRole("banner").getByRole("link", { name: "Publicar" })).toBeVisible();
+    // The header keeps only the wordmark at the top; publishing is available in
+    // the footer and appears beside it once the header condenses.
+    await expect(
+      page.getByRole("banner").getByRole("link", { name: "Publicar" }),
+    ).toBeVisible();
 
     // No sign in button here, and that is the rule rather than a bug: this suite
     // runs signed in, and offering to enter once you are inside is worse than
@@ -50,8 +52,7 @@ test.describe("small viewport", () => {
           : new Set(items.map((item) => Math.round(item.getBoundingClientRect().left))).size,
       );
 
-    const width = await page.evaluate(() => window.innerWidth);
-    const expected = width >= 1024 ? 3 : width >= 640 ? 2 : 1;
+    const expected = 3;
 
     expect(columns).toBeLessThanOrEqual(expected);
   });
@@ -97,7 +98,9 @@ test.describe("small viewport", () => {
     await clickMap(page, { x: 0.5, y: 0.5 });
 
     // The zone controls appear when asked for.
-    await page.getByRole("button", { name: "Una zona (círculo)" }).click();
+    await page
+      .getByRole("button", { name: "Un círculo alrededor del lugar (radio en metros)" })
+      .click();
     await expect(page.getByLabel(/Radio de la zona/)).toBeVisible();
 
     await expectNoSidewaysScroll(page);

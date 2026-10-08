@@ -51,7 +51,7 @@ test.describe("sharing and indexing", () => {
       await page.goto(listing.path);
 
       // The layout appends the site name, which is what a reader sees in a tab.
-      await expect(page).toHaveTitle(new RegExp(`^${listing.title} \\| Ojete$`));
+      await expect(page).toHaveTitle(new RegExp(`^Zafé \\| ${listing.title}$`));
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         "href",
         new RegExp(`${listing.path.replace(/\//g, "\\/")}$`),

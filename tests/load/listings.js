@@ -3,7 +3,7 @@
  *
  * Usage:
  *   k6 run tests/load/listings.js
- *   BASE_URL=https://ojete.app k6 run tests/load/listings.js
+ *   BASE_URL=https://zafe.app k6 run tests/load/listings.js
  *
  * What it measures and why:
  *

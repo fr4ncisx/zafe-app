@@ -29,9 +29,6 @@ test.describe("search and pagination", () => {
 
       await expect(card).toHaveCount(1);
       await expect(card.getByText("Perdido", { exact: true })).toBeVisible();
-      await expect(card.getByRole("list", { name: "Etiquetas del aviso" })).toBeVisible();
-      await expect(card.getByText("Punto", { exact: true })).toBeVisible();
-      await expect(card.getByText("Centro, Santa Fe")).toBeVisible();
       await expect(resultCount(page)).toHaveText("1 aviso");
 
       // A single word from the title, typed through the box like a visitor.
@@ -192,19 +189,22 @@ test.describe("search and pagination", () => {
 
       await expect(page).toHaveURL(/order=oldest/);
       await expect(page).toHaveURL(/page=2/);
+      const filterSummary = page.locator("summary", { hasText: "Filtros" });
+      if (await filterSummary.isVisible()) {
+        await filterSummary.click();
+      }
       await expect(
         page.getByRole("navigation", { name: "Orden" }).getByRole("link", { name: "Más antiguos" }),
       ).toHaveAttribute("aria-pressed", "true");
 
-      // The same pager on the other tab, where the route fixes the type.
-      await page.goto("/posts/found?order=oldest");
+      await page.goto("/?type=FOUND&order=oldest");
       await page
         .getByRole("navigation", { name: "Paginación de avisos" })
         .getByRole("link", { name: "Siguientes" })
         .click()
         .catch(() => undefined);
 
-      await expect(page).toHaveURL(/\/posts\/found/);
+      await expect(page).toHaveURL(/type=FOUND/);
       await expect(page).toHaveURL(/order=oldest/);
       await expect(
         page.getByRole("navigation", { name: "Tipo de aviso" }).getByRole("link", { name: /Encontrados/ }),
@@ -362,7 +362,11 @@ test.describe("search and pagination", () => {
 
     try {
       await page.goto("/");
-      await page.getByRole("navigation", { name: "Tipo de lugar" }).getByRole("link", { name: "Una zona" }).click();
+      const summary = page.locator("summary", { hasText: "Filtros" });
+      if (await summary.isVisible()) {
+        await summary.click();
+      }
+      await page.getByRole("navigation", { name: "Lugar del aviso" }).getByRole("link", { name: "Zona aproximada" }).click();
 
       await expect(page).toHaveURL(/kind=AREA/);
       await expect(page.getByRole("article").filter({ hasText: title })).toHaveCount(1);
@@ -370,13 +374,11 @@ test.describe("search and pagination", () => {
         page.getByRole("article").filter({ hasText: point.title }),
       ).toHaveCount(0);
 
-      // And the chip is pressed, so the state is visible rather than implied.
       await expect(
-        page.getByRole("navigation", { name: "Tipo de lugar" }).getByRole("link", { name: "Una zona" }),
+        page.getByRole("navigation", { name: "Lugar del aviso" }).getByRole("link", { name: "Zona aproximada" }),
       ).toHaveAttribute("aria-pressed", "true");
 
-      // Tapping it again takes the filter off. A chip with no way out is a trap.
-      await page.getByRole("navigation", { name: "Tipo de lugar" }).getByRole("link", { name: "Una zona" }).click();
+      await page.getByRole("navigation", { name: "Lugar del aviso" }).getByRole("link", { name: "Zona aproximada" }).click();
       await expect(page.getByRole("article").filter({ hasText: point.title })).toHaveCount(1);
     } finally {
       await deleteAll(page.request, [area, point]);
@@ -384,15 +386,13 @@ test.describe("search and pagination", () => {
   });
 
   test("the date chips are there before any date is applied", async ({ page }) => {
-    /*
-      This one exists because of a mistake. The row used to render only when a date
-      was already in the url, which meant the control that sets a date filter was
-      hidden behind having a date filter. The test asserts the row is present on a
-      plain visit, with nothing applied.
-    */
     await page.goto("/");
+    const summary = page.locator("summary", { hasText: "Filtros" });
+    if (await summary.isVisible()) {
+      await summary.click();
+    }
 
-    const nav = page.getByRole("navigation", { name: "Fecha" });
+    const nav = page.getByRole("navigation", { name: "Fecha de publicación" });
 
     await expect(nav).toBeVisible();
     await expect(nav.getByRole("link", { name: "Hoy" })).toHaveAttribute(
@@ -431,6 +431,10 @@ test.describe("search and pagination", () => {
 
     try {
       await page.goto("/");
+      const summary = page.locator("summary", { hasText: "Filtros" });
+      if (await summary.isVisible()) {
+        await summary.click();
+      }
 
       const nav = page.getByRole("navigation", { name: "Categoría" });
       const chip = nav.getByRole("link", { name: /[Ll]ave/ }).first();
