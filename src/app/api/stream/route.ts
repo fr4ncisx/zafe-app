@@ -56,11 +56,9 @@ const encoder = new TextEncoder();
 /**
  * Watches for new avisos and tells the browser how many there are.
  *
- * The payload is a count and nothing else. The agreed behaviour is a pill that
- * says how many avisos are new and refreshes when it is pressed, not a card
- * appearing at the top of the list: inserting into a list a visitor is reading
- * moves the thing they are looking at, and a count they choose to act on does
- * not.
+ * The payload is a count and nothing else. The client uses it to load the new
+ * cards into a separate section, rather than inserting them at the top of the
+ * list a visitor is reading and moving the thing they are looking at.
  *
  * What the count does not consider is the text search or the tag filters. A
  * visitor searching for something who sees "3 avisos nuevos" and finds none of

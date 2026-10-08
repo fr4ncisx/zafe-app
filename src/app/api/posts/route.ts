@@ -34,10 +34,13 @@ export async function GET(request: Request) {
     "limit",
     "type",
     "category",
+    "tags",
     "kind",
     "q",
     "from",
     "to",
+    "order",
+    "includeResolved",
   ]) {
     const value = searchParams.get(key);
 
@@ -108,7 +111,7 @@ export async function POST(request: Request) {
         });
       }
 
-      const created = await createListing(input);
+      const created = await createListing(input, { userId: session.userId });
 
       // The private token travels once, in an HttpOnly cookie scoped to the
       // success page. It is never returned in the JSON body, never stored in

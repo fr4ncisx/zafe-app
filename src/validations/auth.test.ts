@@ -15,7 +15,7 @@ describe("otpRequestSchema", () => {
     unknown address here would turn the form into a membership check.
   */
   it("accepts an address that may not exist, because shape is all it checks", () => {
-    expect(otpRequestSchema.safeParse({ email: "nadie@ojete.test" }).success).toBe(true);
+    expect(otpRequestSchema.safeParse({ email: "nadie@zafe.test" }).success).toBe(true);
   });
 
   it.each([

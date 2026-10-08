@@ -15,7 +15,7 @@ type RouteContext = { params: Promise<{ id: string }> };
  * listings on purpose.
  */
 function fingerprint(value: string): string {
-  return createHash("sha256").update(`ojete:${value}`).digest("hex").slice(0, 12);
+  return createHash("sha256").update(`zafe:${value}`).digest("hex").slice(0, 12);
 }
 
 export async function POST(request: Request, context: RouteContext) {
