@@ -73,7 +73,7 @@ describe("sanitizeImageBytes", () => {
       return;
     }
 
-    expect(result.contentType).toBe("image/jpeg");
+    expect(result.contentType).toBe("image/webp");
     expect(result.width).toBe(200);
     expect(result.height).toBe(150);
     expect(result.bytes.length).toBeGreaterThan(0);
@@ -154,7 +154,7 @@ describe("sanitizeImageBytes", () => {
     expect(result.height).toBe(30);
   });
 
-  it("normalizes png to jpeg", async () => {
+  it("normalizes png to webp", async () => {
     const result = await sanitizeImageBytes({
       bytes: await makePng(),
       contentType: "image/png",
@@ -166,7 +166,7 @@ describe("sanitizeImageBytes", () => {
       return;
     }
 
-    expect(result.contentType).toBe("image/jpeg");
+    expect(result.contentType).toBe("image/webp");
   });
 
   it("keeps webp as webp", async () => {

@@ -69,9 +69,13 @@ describe("rate-limit", () => {
       "presignUpload 10/10 m",
       "contactByIp 10/1 h",
       "contactByListing 30/1 d",
+      "listListings 200/1 m",
       "authOtp 5/10 m",
       "stream 30/1 m",
       "geocode 30/1 m",
+      "viewByListing 1/24 h",
+      "viewByIp 60/1 m",
+      "shareByListing 5/1 h",
     ]);
   });
 
@@ -82,7 +86,7 @@ describe("rate-limit", () => {
       const options = (instance as unknown as { options: { prefix: string } })
         .options;
 
-      expect(options.prefix).toBe("ojeteapp");
+      expect(options.prefix).toBe("zafe");
     }
   });
 
@@ -92,6 +96,9 @@ describe("rate-limit", () => {
     expect(redisConstructor).toHaveBeenCalledWith({
       url: "https://redis.example.com",
       token: "redis-token",
+      retry: {
+        retries: 0,
+      },
     });
   });
 

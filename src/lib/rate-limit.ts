@@ -8,6 +8,9 @@ import { env } from "@/lib/env";
 const redis = new Redis({
   url: env.UPSTASH_REDIS_REST_URL,
   token: env.UPSTASH_REDIS_REST_TOKEN,
+  retry: {
+    retries: 0,
+  },
 });
 
 type Duration = `${number} ${"ms" | "s" | "m" | "h" | "d"}`;
@@ -32,6 +35,8 @@ const SPECS = {
   contactByIp: { limit: 10, window: "1 h", windowMs: 60 * 60_000 },
   /** Revealing the contact of one listing, across all IPs. */
   contactByListing: { limit: 30, window: "1 d", windowMs: 24 * 60 * 60_000 },
+  /** Listing search API, generous because it is the main read path. */
+  listListings: { limit: 200, window: "1 m", windowMs: 60_000 },
   /**
    * One live updates connection.
    *
@@ -57,18 +62,12 @@ const SPECS = {
    * so a limit tuned for a page load would cut a legitimate visitor off.
    */
   stream: { limit: 30, window: "1 m", windowMs: 60_000 },
-  /** Address lookup through the geocoder proxy. */
   geocode: { limit: 30, window: "1 m", windowMs: 60_000 },
+  viewByListing: { limit: 1, window: "24 h", windowMs: 24 * 60 * 60_000 },
+  viewByIp: { limit: 60, window: "1 m", windowMs: 60_000 },
+  shareByListing: { limit: 5, window: "1 h", windowMs: 60 * 60_000 },
 } as const satisfies Record<string, LimiterSpec>;
 
-/**
- * Test only escape hatch.
- *
- * The end to end suite publishes, resolves and deletes many listings in a few
- * minutes, which the production limits would block on purpose. When
- * `RATE_LIMIT_RELAXED` is set, the limits stop applying and the process says so
- * loudly on every boot. It is deliberately absent from `.env.example`.
- */
 const RELAXED = process.env.RATE_LIMIT_RELAXED === "1";
 
 if (RELAXED) {
@@ -89,7 +88,7 @@ function build(name: RateLimiterName) {
   return new Ratelimit({
     redis,
     limiter: Ratelimit.slidingWindow(effectiveLimit(name), spec.window),
-    prefix: "ojeteapp",
+    prefix: "zafe",
     analytics: !RELAXED,
   });
 }
@@ -99,9 +98,13 @@ export const rateLimiters = {
   presignUpload: build("presignUpload"),
   contactByIp: build("contactByIp"),
   contactByListing: build("contactByListing"),
+  listListings: build("listListings"),
   geocode: build("geocode"),
   authOtp: build("authOtp"),
   stream: build("stream"),
+  viewByListing: build("viewByListing"),
+  viewByIp: build("viewByIp"),
+  shareByListing: build("shareByListing"),
 } as const;
 
 export type RateLimitResult = {
@@ -195,10 +198,17 @@ export function resetLocalBuckets(): void {
  * Runs the shared limiter, falling back to the local one when Upstash cannot
  * be reached.
  */
+let redisOutageUntil = 0;
+
 export async function enforce(
   name: RateLimiterName,
   identifier: string,
 ): Promise<RateLimitResult> {
+  const now = Date.now();
+  if (now < redisOutageUntil) {
+    return enforceLocal(name, identifier);
+  }
+
   try {
     const { success, limit, remaining, reset } = await rateLimiters[name].limit(
       identifier,
@@ -206,6 +216,7 @@ export async function enforce(
 
     return { ok: success, limit, remaining, reset, degraded: false };
   } catch {
+    redisOutageUntil = Date.now() + 30_000;
     return enforceLocal(name, identifier);
   }
 }
@@ -233,9 +244,13 @@ export const rateLimitKey = {
   presign: (ip: string) => `presign:${ip}`,
   contactByIp: (ip: string) => `contact:ip:${ip}`,
   contactByListing: (listingId: string) => `contact:listing:${listingId}`,
+  listListings: (ip: string) => `list:${ip}`,
   geocode: (ip: string) => `geocode:${ip}`,
   authOtp: (ip: string) => `auth-otp:${ip}`,
   stream: (ip: string) => `stream:${ip}`,
+  viewByListing: (listingId: string, ip: string) => `view:listing:${listingId}:${ip}`,
+  viewByIp: (ip: string) => `view:ip:${ip}`,
+  shareByListing: (listingId: string, ip: string) => `share:listing:${listingId}:${ip}`,
 } as const;
 
 /** Response headers that let clients back off politely. */

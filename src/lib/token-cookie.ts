@@ -11,7 +11,7 @@
  * 4. Never cached: the success page renders dynamically.
  */
 
-export const TOKEN_COOKIE = "ojete_pending_token";
+export const TOKEN_COOKIE = "zafe_pending_token";
 
 /**
  * Scope of the pending token cookie. Scoping it to the success page keeps it

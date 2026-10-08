@@ -33,30 +33,13 @@ export type SanitizeResult =
     }
   | { ok: false; reason: PhotoRejection };
 
-/** Target format. Everything is normalized to JPEG or kept as WebP. */
-function outputFormat(contentType: AllowedImageType): {
-  format: "jpeg" | "webp";
+function outputFormat(): {
+  format: "webp";
   outputType: AllowedImageType;
 } {
-  return contentType === "image/webp"
-    ? { format: "webp", outputType: "image/webp" }
-    : { format: "jpeg", outputType: "image/jpeg" };
+  return { format: "webp", outputType: "image/webp" };
 }
 
-/**
- * Verification and re-encode of image bytes. Pure: no storage, no environment,
- * so the rules are testable in isolation.
- *
- * Three things happen here, in order:
- *
- * 1. The real bytes are checked against the declared type, so a renamed script
- *    never reaches the database.
- * 2. The image is decoded and re-encoded without metadata. This is what strips
- *    EXIF, including the GPS coordinates a phone photo carries, and it also
- *    defuses polyglot files, because anything sharp cannot decode is rejected.
- * 3. The longest edge is capped, so a 12 MP phone photo does not become a
- *    multi megabyte download for everyone.
- */
 export async function sanitizeImageBytes(input: {
   bytes: Uint8Array;
   contentType: AllowedImageType;
@@ -81,7 +64,7 @@ export async function sanitizeImageBytes(input: {
     return { ok: false, reason: "not-an-image" };
   }
 
-  const { format, outputType } = outputFormat(contentType);
+  const { format, outputType } = outputFormat();
 
   try {
     // `.rotate()` with no argument applies the EXIF orientation to the pixels,
