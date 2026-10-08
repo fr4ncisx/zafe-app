@@ -31,7 +31,7 @@ const buffer = await sharp({
       IFD0: {
         Make: "Sample",
         Model: "Sample Phone",
-        Software: "ojete dev tools",
+        Software: "zafe dev tools",
       },
       // IFD3 is the Exif sub-IFD, where the GPS tags live. Values are written
       // as rationals and only as strings.

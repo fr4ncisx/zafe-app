@@ -6,6 +6,7 @@
 -- what a plain column cannot carry.
 
 -- Spatial index backing ST_DWithin, viewport and distance queries.
+SET search_path TO public, extensions;
 CREATE INDEX "listings_geom_gist_idx" ON "listings" USING GIST ("geom");
 
 -- An area without a radius would be silently meaningless.

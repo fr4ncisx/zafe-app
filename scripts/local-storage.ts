@@ -25,7 +25,7 @@ import S3rver from "s3rver";
 const PORT = Number(process.env.S3RVER_PORT ?? 4568);
 const ADDRESS = "127.0.0.1";
 const DIRECTORY = process.env.S3RVER_DIR ?? ".s3rver";
-const BUCKET = process.env.S3RVER_BUCKET ?? "ojeteapp-local";
+const BUCKET = process.env.S3RVER_BUCKET ?? "zafe-local";
 
 const CORS_CONFIG = `<?xml version="1.0" encoding="UTF-8"?>
 <CORSConfiguration>
