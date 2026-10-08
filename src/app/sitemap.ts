@@ -17,7 +17,7 @@ const STATIC_ROUTES: StaticRoute[] = [
   // and is not in the sitemap, because listing a url that answers 308 is asking a
   // crawler to spend a request on finding out what the redirect already says.
   { path: "/", priority: 1, changeFrequency: "daily" },
-  { path: "/posts/found", priority: 0.9, changeFrequency: "daily" },
+  { path: "/?type=FOUND", priority: 0.9, changeFrequency: "daily" },
   { path: "/publish", priority: 0.6, changeFrequency: "monthly" },
 ];
 

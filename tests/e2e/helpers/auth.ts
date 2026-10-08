@@ -27,7 +27,7 @@ import { mkdir } from "node:fs/promises";
 const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
 
 /** One address for the whole run. Supabase would not care and neither do we. */
-const EMAIL = "e2e@ojete.test";
+const EMAIL = "e2e@zafe.test";
 
 /** The cookie `@supabase/ssr` writes for the session. */
 const SESSION_COOKIE = /^sb-.*-auth-token$/;

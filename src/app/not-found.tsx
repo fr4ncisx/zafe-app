@@ -18,8 +18,7 @@ export default function NotFound() {
           No encontramos esta página
         </h1>
         <p className="max-w-2xl text-lg text-texto/80">
-          Puede que el aviso se haya borrado, que la dirección esté mal escrita o que
-          la página ya no exista.
+          Puede que el aviso se haya resuelto o no exista.
         </p>
       </div>
 
@@ -50,7 +49,7 @@ export default function NotFound() {
             </Link>
           </li>
           <li>
-            <Link href="/posts/found" className="font-medium text-primary hover:underline">
+            <Link href="/?type=FOUND" className="font-medium text-primary hover:underline">
               Avisos de cosas encontradas
             </Link>
           </li>

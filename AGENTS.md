@@ -1,85 +1,133 @@
 # AGENTS.md
 
-Operating rules for any agent or contributor working in this repository.
-
-Read `SDD.md` before designing anything. Update `WALKTHROUGH.md` before every commit.
+Operating rules, architecture specifications, design patterns, and engineering standards for any agent or contributor working in this repository.
 
 ---
 
-## 1. Hard rules
+## 1. Hard Engineering Rules
 
-1. **No emoji.** Not in UI, docs, comments, commit messages, identifiers, or metadata. The peach is the owner's own artwork, a 160 px png at `src/components/brand/peach.png`. The interface renders `public/brand/peach.png` by url; the Open Graph images read `src/components/brand/peach-og.png` through the server only `peach-og.ts`, because satori cannot fetch a url. Both derived files come from `bun run brand:peach`. Never edit a derived file, and never add a `node:fs` import to `PeachLogo.tsx`: it belongs in the browser graph.
-2. **English in code, Spanish in the interface.** Routes, files, functions, types, commits, and docs are English. Every string rendered to the user is Spanish for Argentina.
-3. **Latest stable versions only.** Check the current release before adding or upgrading a dependency. Never pin an outdated major on purpose.
-4. **Security patches land the same day** they are published. A security advisory outranks the milestone plan.
-5. **`bun run audit` must pass.** The gate ignores `GHSA-vfj7-8cjw-p6xm`, the documented dev-only advisory in `braces`. A new runtime dependency with a high or critical finding is not accepted. Dev-only advisories are tracked in `WALKTHROUGH.md` with a justification, never silenced silently.
-6. **Bun is the only toolchain.** Bun installs, runs scripts, and executes binaries. Never use npm, yarn, pnpm, or npx. Type checking always goes through `tsc`, never through the transpiler.
-7. **Never create a repository or a commit unless the user explicitly asks.** No `git init`, no `git commit`, no remote configuration. Prepare the work, report it, and wait.
-8. **Never let scaffolding overwrite project documents.** `SDD.md`, `WALKTHROUGH.md`, `AGENTS.md`, and `README.md` belong to this project. Re-read and restore them if a generator replaces them.
-9. **Answer with the conclusion first.** The owner reads on a phone. Every reply opens with the answer in a line or two, and the detail follows only if it is asked for. A long explanation of work that is already done and verified is noise, and so is restating a diff. Lead with what changed, what is green, and what needs the owner, in that order.
+1. **No emoji.** Strictly forbidden across all surfaces: UI, documentation, commit messages, identifiers, source code, and metadata.
+2. **Language boundaries.** English for all code, routes, filenames, functions, types, commits, and documentation. Argentine Spanish exclusively for all user-facing interface copy.
+3. **Latest stable versions only.** Check current releases before adding or updating any dependency. Never intentionally pin outdated major releases.
+4. **Immediate security remediation.** Security advisories take immediate priority over milestones and feature delivery; patches land the same day they are published.
+5. **Zero audit vulnerability policy.** `bun run audit` must pass cleanly without high or critical findings (excepting documented development-only advisories tracked with formal justification).
+6. **Bun is the sole toolchain.** Bun installs dependencies, runs scripts, and executes binaries (`bun install`, `bun run`, `bun test`, `bunx`). Never invoke npm, yarn, pnpm, or npx. Typechecking always runs through `tsc --noEmit`.
+7. **Strict Git governance.** Never initialize a repository, create commits, push, or configure remotes unless explicitly instructed by the user. Prepare code, verify, report, and wait.
+8. **Document persistence.** Never allow code generators or scaffolding scripts to overwrite core project documents (`AGENTS.md`, `README.md`).
+9. **Conclusion first.** Open every response with the direct outcome in one or two lines. Technical context and diff details are provided only when requested.
+10. **Zero comments in source code.** Code must be expressive, strongly typed, and self-documenting. Never include trivial comments, line-by-line descriptions, redundant overviews, or `// TODO` markers.
+11. **Zero agentic residue in repository.** All scratch scripts (Python, shell, Node), intermediate test fixtures, and visual review captures must be stored in the operating system temp directory (`%TEMP%`, `C:\Users\fr4ncisx\AppData\Local\Temp`). Never write agent artifacts, scratch files, or temp folders inside the project repository.
+12. **On-demand E2E testing.** Never execute Playwright or full end-to-end test suites automatically on routine verification. Run unit and integration tests only when needed to verify the specific touched changes. E2E tests are executed solely when explicitly requested by the user.
 
+---
 
-## 2. Server and client boundary
+## 2. Enterprise Clean Architecture & Layer Boundaries
 
-The single most likely source of a leak in this project is the server/client boundary. These rules are not stylistic.
-
-1. `src/lib/prisma.ts`, `src/lib/crypto.ts`, `src/lib/env.ts`, and `src/lib/storage.ts` start with `import 'server-only'`. Never remove it.
-2. Never place a secret behind `NEXT_PUBLIC_`. Anything with that prefix is public bundle content.
-3. Prisma queries always use an explicit `select`. Listing and detail queries never select `contact`.
-4. Never pass a full database record to a Client Component. Build a whitelisted view model first.
-5. Route Handlers, Server Components, and the server side of Server Actions never reach the browser. Do not move business logic into a Client Component.
-6. Any input a client can influence, including action ids, is untrusted. Validate with Zod and rate limit.
-7. Never log `contact`, tokens, or decrypted values. Sentry runs with `sendDefaultPii: false`.
-
-## 3. Architecture boundaries
+The codebase enforces strict separation of concerns following Clean Architecture and unidirectional downward dependency flow:
 
 ```
-src/app/**/route.ts   HTTP surface only: parse, Zod validate, rate limit, delegate, respond
-src/services/         Business rules, transactions, geo queries
-src/lib/              crypto, storage, rate limit, geo, slug, seo, env
-src/validations/      Zod schemas shared by routes and forms
-src/components/       Presentation. Client Components only where interaction requires it
-src/prisma/           Schema, migrations, client
+src/components/       Presentation: Reusable UI components, Server Components by default.
+                      Client Components strictly where interactivity is required.
+src/app/**/route.ts   HTTP Surface: Request parsing, Zod schema validation, rate limiting,
+                      delegation to domain services, and HTTP response mapping.
+src/services/         Domain & Application Layer: Use cases, business workflows, transactions,
+                      and domain orchestration. Never imports from Presentation or HTTP routes.
+src/lib/              Infrastructure: Database client, object storage, cryptography,
+                      geocoding, rate limiters, environment configuration.
+src/validations/      Shared Contracts: Runtime Zod validation schemas shared between layers.
+src/types/            Shared Contracts: Domain types and TypeScript type definitions.
+prisma/               Data Persistence: Prisma schema, SQL migrations, database seed scripts.
 ```
 
-1. Calls go downward only. `route.ts` never imports another route.
-2. `src/services/` never imports from `src/app/`.
-3. Shared validation schemas live in `src/validations/` and are imported by both the route and the form.
-4. Extraction of a separate backend happens only with a measurable reason: WebSockets, long jobs, or a second client. Not for tidiness.
-5. One layout, phone shaped. The content column is capped and centred on a larger screen. Do not add a second breakpoint: two layouts mean every decision and every test exists twice.
-6. A fixed or floating control may never cover something interactive. There is no fixed control at the bottom of the viewport: the bottom navigation and the floating publish button were both removed, because a translucent tab bar with a pill above it read as a native app and it covered the photograph on a card, which is a link. Publishing is a header link, the map is a link beside the tabs, and `html` carries no `scroll-padding-bottom`. If a fixed control ever comes back, the scroll padding comes back with it.
-7. A header that changes height on scroll needs a hysteresis band. Condensing changes the document height, the browser compensates the scroll position, and a single threshold turns that into an endless update loop. The band must be wider than the height the header loses.
+### Architectural Constraints
+1. **Unidirectional calls downward only:** Outer presentation and HTTP layers call downward into domain services and infrastructure. A route handler never imports another route handler or component.
+2. **Domain isolation:** `src/services/` never imports from `src/app/` or `src/components/`. Business workflows remain decoupled from HTTP transports and UI frameworks.
+3. **Shared validation schemas:** Input contracts reside in `src/validations/` and are imported by both routes and client forms.
+4. **Separation of concerns:** Business rules, database transactions, and data sanitization belong exclusively in the domain layer (`src/services/`), never inside UI components.
 
-## 4. Data and security conventions
+---
 
-1. `contact` is stored only as AES-256-GCM ciphertext with a versioned key prefix. Plaintext contact never touches the database.
-2. Private tokens are stored as `HMAC-SHA256(token, TOKEN_SECRET)` and compared with `timingSafeEqual`.
-3. Tokens travel in the `x-delete-token` header. The query string is reserved for the human confirmation page.
-4. Uploads are presigned with a fixed content type, size cap, server-side magic byte check, and EXIF removal.
-5. Outbound HTTP is denied by default. The only exception is the geocoder proxy with a strict host allowlist.
-6. Geo columns and indexes come from raw SQL migrations. Prisma does not model `geography`.
-7. Listing queries never return `contact`. Contact leaves the server only through `POST /api/contact/:id` after the dual rate limit.
-8. The Content Security Policy lives in `src/proxy.ts` with a nonce per request. Any page that ships a client component must render per request, or the browser refuses to run its scripts. The root layout calls `connection()` so this holds for every route without anyone remembering it. Do not remove that call to make a page static: a page that renders and never hydrates is worse than a slow one.
-9. Sentry collects nothing identifying: no request bodies, no cookies, no headers, no query strings, no IP, no replay. Every category is switched off on purpose in `sentry.server.config.ts`.
-10. `category` and `tags` are read out of the text by `src/lib/tagger.ts`, inside the create transaction. No client sends them and no form asks for them. Never write a list of things people lose: the only lists in that file are Spanish function words, the verbs of reporting a loss, and the vague nouns people use when they would rather not name the object. A category is nullable on purpose, and a null one is the honest answer.
+## 3. Software Design Patterns
 
-## 5. Versioning
+1. **Adapter Pattern:** External third-party integrations (e.g., Object Storage, Geocoding providers, Authentication systems) are wrapped in adapter modules under `src/lib/`. The domain interacts with unified internal interfaces, allowing underlying providers to be swapped without domain refactoring.
+2. **Facade Pattern:** Complex multi-step operations (e.g., entity creation involving geocoding, text tokenization, and asset upload authorization) are encapsulated behind cohesive service facades in `src/services/`.
+3. **Repository / Query Object Pattern:** Database access is abstracted into explicit query functions in `src/services/`. Queries enforce strict projections (`select`), preventing leaky data models and unintended field exposure.
+4. **Dependency Inversion & Typed Contracts:** Dependencies point toward shared Zod schemas and TypeScript interfaces (`src/validations/`, `src/types/`), establishing compile-time and runtime type safety.
+5. **Single Source of Truth:** Application configuration originates from validated environment modules (`src/lib/env.ts`). Package versioning derives exclusively from `package.json`.
 
-Semantic versioning with a single source of truth: the `version` field in `package.json`. No other file stores the version number.
+---
 
-| Bump | Trigger | Examples |
-|---|---|---|
-| `MAJOR` | Only a stable release ready for real production | `0.x.y` to `1.0.0` when Phase 1 goes live with CI green, tests passing, monitoring, and verified backups. After `1.0.0`, a breaking change in routes, API, or schema |
-| `MINOR` | Backwards-compatible functionality | New route, endpoint, component, page, or milestone scope |
-| `PATCH` | No change in behavior | Bug fix, security patch, dependency bump, documentation, refactor, performance, accessibility |
+## 4. Server and Client Boundaries (Next.js App Router)
 
-1. Development starts at `0.0.0`. Below `1.0.0`, a breaking change ships inside a `MINOR` bump and is listed in the pull request body.
-2. `1.0.0` is declared only when every M0 through M5 item in `WALKTHROUGH.md` is done, the production deploy is verified, and the restore procedure has been tested once.
-3. A security patch ships immediately as `PATCH`, out of milestone order, ahead of any in-progress feature.
-4. Never rewrite, reuse, or renumber a published version. Never bump without a matching entry in `WALKTHROUGH.md`.
-5. One work session produces at most one version bump.
+The boundary between server execution and the client bundle is strictly enforced to prevent data and credential leaks:
 
-## 6. Commands
+1. **Server-only enforcement:** Infrastructure modules (`src/lib/prisma.ts`, `src/lib/crypto.ts`, `src/lib/env.ts`, `src/lib/storage.ts`) must open with `import 'server-only'`.
+2. **Zero secret leakage:** Never prefix sensitive environment variables with `NEXT_PUBLIC_`. Variables with `NEXT_PUBLIC_` are baked into the public browser bundle.
+3. **Selective database projections:** Database queries must specify an explicit `select` clause. Never query or leak sensitive columns to public endpoints.
+4. **Whitelisted View Models (DTOs):** Never pass raw database entities to Client Components. Transform records into whitelisted Data Transfer Objects (DTOs) first.
+5. **Untrusted client input:** All client-provided data (route parameters, headers, payloads, query strings) is untrusted. Validate immediately using Zod schemas and enforce rate limits.
+6. **Zero PII in logs:** Sensitive credentials, contact data, authentication tokens, and decrypted values must never be logged. Sentry operates with `sendDefaultPii: false`.
+
+---
+
+## 5. Universal Security & OWASP Top 10 Standards
+
+1. **Cryptographic standards:**
+   - Sensitive personal information is stored exclusively as AES-256-GCM ciphertext with a versioned key prefix. Plaintext sensitive data must never persist in the database.
+   - Authentication tokens and capability secrets are hashed via HMAC-SHA256 and compared using constant-time evaluation (`crypto.timingSafeEqual`) to eliminate timing attacks.
+2. **Content Security Policy (CSP):**
+   - Implemented via middleware/proxy generating a cryptographic per-request nonce.
+   - Scripts and styles require valid nonces or strict allowlists. Pages shipping client components render dynamically per request to ensure valid nonces.
+3. **Strict file upload pipeline:**
+   - Uploads use presigned URLs with strict content-type enforcement and file size caps.
+   - Server-side validation inspects binary magic bytes, strips EXIF and geolocation metadata, and converts media to standardized secure formats (e.g. WebP).
+4. **Network hardening:**
+   - Outbound HTTP from server functions is blocked by default, with exceptions strictly limited to allowlisted hosts.
+5. **Strict TypeScript:**
+   - `strict: true` across the entire codebase. The `any` type is strictly forbidden. Utilize generics, utility types, and type guards.
+
+---
+
+## 6. Premium UI/UX Engineering & Design Systems
+
+1. **Mobile-first responsive architecture:** All layouts, interactions, and grids are engineered primarily for mobile viewports, scaling up fluidly to containerized desktop screens (`max-w-md` content container).
+2. **Strict design tokenization (Zero arbitrary values):**
+   - Arbitrary bracket notation (e.g. `h-[...]`, `w-[...]`, `text-[...]`, `p-[...]`, `duration-[...]`) is strictly prohibited in Tailwind markup.
+   - Sizing, spacing, typography, and colors must exclusively use native Tailwind scale tokens and semantic elevation tokens from `globals.css` (`shadow-card`, `shadow-float`).
+3. **Universal Accessibility (WCAG 2.2 AAA):**
+   - Complete keyboard navigability with visible, high-contrast focus rings (`focus-visible:outline-2 focus-visible:outline-offset-2`).
+   - Semantic HTML elements (`<header>`, `<main>`, `<article>`, `<nav>`, `<button>`) with accurate ARIA states (`aria-hidden`, `aria-expanded`).
+   - Touch targets must meet or exceed 44x44px.
+4. **Layout stability (CLS = 0):**
+   - Fixed or sticky elements that condense, expand, or toggle during user interaction must provide a matching static spacer in the document flow, preventing document height changes, layout jumps, or overlapping interactive text.
+   - Hysteresis thresholds must be implemented on scroll state observers to prevent oscillations and render loops.
+5. **Motion and animation physics:**
+   - CSS transitions for interactive states must remain bounded to 150-200ms with standard easing curves (`ease-out`).
+   - Modal and drawer dialogs utilize damped harmonic spring physics.
+   - Full compliance with `@media (prefers-reduced-motion: reduce)`: all transitions and animations must stop immediately (`motion-reduce:duration-0`).
+6. **Unobstructed interactivity:** Fixed or floating controls must never obscure underlying interactive elements, cards, or text.
+
+---
+
+## 7. Quality Gates & Definition of Done
+
+A task is complete only when all quality gates pass:
+
+- [ ] Input boundary enforced via runtime Zod schema validation
+- [ ] TypeScript strict check passes cleanly (`bun run typecheck`)
+- [ ] ESLint passes cleanly with zero warnings or errors (`bun run lint`)
+- [ ] Unit tests pass for touched scope when applicable (`bun run test`)
+- [ ] Integration tests pass for touched scope when applicable (`bun run test:integration`)
+- [ ] E2E tests executed strictly on-demand when explicitly requested by the user (`bun run test:e2e`)
+- [ ] Production build succeeds without errors (`bun run build`)
+- [ ] Security audit passes with zero high/critical vulnerabilities (`bun run audit`)
+- [ ] Zero secrets in client bundles and zero PII in logs
+- [ ] WCAG accessibility verified (keyboard path, focus rings, contrast)
+- [ ] Visual verification conducted on mobile profile with artifacts saved to `%TEMP%`
+
+---
+
+## 8. Toolchain Commands
 
 | Task | Command |
 |---|---|
@@ -88,50 +136,15 @@ Semantic versioning with a single source of truth: the `version` field in `packa
 | Production build | `bun run build` |
 | Lint | `bun run lint` |
 | Typecheck | `bun run typecheck` |
-| Typecheck, watch mode | `bun run typecheck:watch` |
 | Unit tests | `bun run test` |
 | Integration tests | `bun run test:integration` |
 | E2E tests | `bun run test:e2e` |
-| Load test | `k6 run tests/load/listings.js` |
-| Migration, local | `bunx prisma migrate dev` |
-| Migration, production | `bunx prisma migrate deploy` |
-| Database browser | `bunx prisma studio` |
-| Dependency audit | `bun run audit` |
-| Add a dependency | `bun add <package>` |
-| Add a dev dependency | `bun add -d <package>` |
-| Local object storage | `bun run storage:local` |
-| Sample photo with EXIF | `bun run photo:sample` |
-| Inspect a stored photo | `bun run photo:inspect <file>` |
-| Image fixtures for the E2E suite | `bun run fixtures:images`. The files under `tests/fixtures` are generated and gitignored, so every clone and every CI job builds them |
-
-Never run `prisma migrate dev` against production. Production uses `migrate deploy` only. Type checking is always `tsc`; `next build` type checking is a second gate, never a replacement.
-
-## 7. Workflow
-
-1. Read `WALKTHROUGH.md` and pick the first unchecked item of the current milestone.
-2. Implement the smallest change that satisfies it.
-3. Add or update the test that covers the change in the same work unit.
-4. Run `bun run lint`, `bun run typecheck`, and `bun run test` before reporting.
-5. Update `WALKTHROUGH.md`: check the box, move the status, add a session log row.
-6. Apply at most one version bump per session, following section 5.
-7. Report the work unit with its proposed message in the format `feat(scope): what changed`. Commit, push, and pull request only on explicit request.
-
-## 8. Definition of done
-
-An item is done when all of the following hold:
-
-- [ ] Behavior implemented with Zod validation at the input boundary
-- [ ] Tests covering the new behavior, green locally and in CI
-- [ ] Lint and typecheck clean
-- [ ] No secret in client code, no PII in logs
-- [ ] Accessibility checked: keyboard path, labels, contrast, focus
-- [ ] No performance regression on the public routes
-- [ ] `WALKTHROUGH.md` updated
-- [ ] Version bumped when the change is releasable, per section 5
-
-## 9. Out of scope
-
-Unless the user asks explicitly, do not implement Phase 2 email alerts or the Phase 3 exploration map beyond stubs. Do not add authentication, roles, messaging, payments, or coverage outside Santa Fe. Do not introduce a separate backend service.
+| Database migration (local) | `bunx prisma migrate dev` |
+| Database migration (production) | `bunx prisma migrate deploy` |
+| Database studio | `bunx prisma studio` |
+| Security dependency audit | `bun run audit` |
+| Local database service start | `bun run db:start` |
+| Local database service stop | `bun run db:stop` |
 
 ---
 

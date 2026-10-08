@@ -1,8 +1,8 @@
 <div align="center">
 
-# ojete app
+# Zafé
 
-**Publish and find lost objects and pets in Santa Fe, no account required**
+**Publish and find lost objects and pets in Santa Fe, with a magic-link account**
 
 Lost and found platform for Santa Fe, Argentina — contact details stay encrypted until a visitor asks for them.
 
@@ -13,7 +13,7 @@ Lost and found platform for Santa Fe, Argentina — contact details stay encrypt
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169e1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)](https://vercel.com)
 
-[**Specification**](SDD.md) · [**Walkthrough**](WALKTHROUGH.md) · [**Agent Guide**](AGENTS.md) · [**Deploy**](DEPLOY.md)
+[**Agent Guide**](AGENTS.md) · [**Deploy**](DEPLOY.md)
 
 </div>
 
@@ -27,13 +27,13 @@ Six steps: install dependencies, fill the environment file, prepare the database
 
 ```bash
 # macOS
-git clone <your-repo-url> ojeteapp && cd ojeteapp && bun install
+git clone <your-repo-url> zafe && cd zafe && bun install
 
 # Linux
-git clone <your-repo-url> ojeteapp && cd ojeteapp && bun install
+git clone <your-repo-url> zafe && cd zafe && bun install
 
 # Windows
-powershell -c "git clone <your-repo-url> ojeteapp; cd ojeteapp; bun install"
+powershell -c "git clone <your-repo-url> zafe; cd zafe; bun install"
 ```
 
 **2. Create the environment file**
@@ -71,13 +71,19 @@ Fill every value before starting. The server refuses to boot with a missing or m
 **3. Start Supabase, which carries the database**
 
 ```bash
-bunx supabase start
+bun run db:start
 bunx prisma migrate deploy
 ```
 
 Postgres listens on `54322`, the API on `54321`, and everything Supabase sends lands in the
 mail catcher on `54324`. One stack, so `auth.users` sits next to `listings` instead of in a second
 database that would need its own credentials and its own migrations.
+
+Stop the local stack when you are finished:
+
+```bash
+bun run db:stop
+```
 
 `migrate deploy` and not `migrate dev`: nothing is deployed, so there is nothing to diff a schema
 against. The first migration creates the `extensions` schema and puts PostGIS in it, so the
@@ -112,7 +118,7 @@ Visit **http://localhost:3000** and publish a test listing at **http://localhost
 
 > **Note:** Type checking runs through `tsc` with `bun run typecheck`. The production build type checks a second time, so both gates run before a release.
 
-> **Note:** The private delete link appears once on the success screen. Losing it means losing control of the listing, because there are no accounts to recover it with.
+> **Note:** The private link appears once on the success screen. Keep it: it manages the listing from any browser, even without signing in.
 
 ---
 
@@ -140,7 +146,7 @@ Visit **http://localhost:3000** and publish a test listing at **http://localhost
 
 |  |  |
 |---|---|
-| **Account-free publishing** | Publish a lost or found listing in under 30 seconds with photo, description, and location |
+| **Publishing with a magic-link account** | Publish a lost or found listing in under 30 seconds with photo, description, and location. Sign in with email or Google; no passwords |
 | **Encrypted contact** | Contact details are stored as AES-256-GCM ciphertext and revealed only after a rate-limited request |
 | **Map location** | Drop a pin, draw a circle for a zone, or trace a bus line such as Santa Fe to Santo Tome |
 | **Private deletion link** | Each listing gets a single-use token that deletes it without any account |
@@ -148,10 +154,10 @@ Visit **http://localhost:3000** and publish a test listing at **http://localhost
 | **Instant search** | Filter by text, tag, and date on listings rendered with incremental static regeneration |
 | **Live updates** | A button tells you how many avisos arrived while you were reading, instead of moving the list under your thumb |
 | **No categories to maintain** | Nobody picks a category. The site reads one out of what people write, and the vocabulary grows with the avisos |
-| **Phone first** | One phone shaped layout: a condensing brand header, a fixed bottom navigation with the lost and found tabs, and a floating publish button |
+| **Phone first** | One phone shaped layout: a condensing brand header with the publish action, tabs plus a map link, no bottom navigation |
 | **Technical SEO** | Unique metadata, Open Graph images, canonical URLs, robots rules, and an hourly sitemap |
 | **Accessible by default** | Keyboard paths for every map interaction, AA contrast, visible focus, semantic HTML |
-| **Privacy notice** | What is stored, what is not, the two cookies that exist, and how to erase an aviso, at `/privacidad` |
+| **Privacy notice** | What is stored, what is not, the cookies that exist, and how to erase an aviso, at `/privacidad` |
 
 ---
 
@@ -163,7 +169,7 @@ The system consists of 6 main components:
 2. **Route Handlers** (`app/api/**/route.ts`) — The REST API for listings, uploads, geocoding, and contact reveal.
 3. **Services** (`services/`) — Business rules, token verification, rate-limit orchestration, and geo queries.
 4. **Libraries** (`lib/`) - Crypto, S3 object storage, Supabase session, Upstash rate limiting, slug builder, SEO helpers, validated environment.
-5. **Components** (`components/`) — Publishing form, listing cards, map picker, contact button, header, bottom navigation, brand marks.
+5. **Components** (`components/`) — Publishing form, listing cards, map picker, contact button, header, footer, brand marks.
 6. **Data layer** (`prisma/`) — Schema, migrations, and the PostGIS geography column with its GIST index.
 
 ---
@@ -198,6 +204,7 @@ The system consists of 6 main components:
 | `UPSTASH_REDIS_REST_URL` | none | Upstash REST endpoint |
 | `UPSTASH_REDIS_REST_TOKEN` | none | Upstash REST token |
 | `GEOCODER_ALLOWED_HOSTS` | none | Comma-separated allowlist for the geocoding proxy |
+| `NEXT_PUBLIC_CARTO_API_KEY` | empty locally | Public CARTO tile key; restrict `http://localhost:3000` and deployed origins in the CARTO dashboard |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Canonical origin used by metadata and the sitemap |
 | `ALLOW_PRIVATE_PHOTO_HOST` | empty | Local only. Lets the image optimizer read a photo host on a private address |
 | `NEXT_PUBLIC_SENTRY_DSN` | empty | Error monitoring. Without it nothing is sent |
@@ -205,6 +212,8 @@ The system consists of 6 main components:
 | `RATE_LIMIT_RELAXED` | empty | End to end tests only. Disables rate limiting and warns on every boot |
 
 > **Warning:** Never prefix a secret with `NEXT_PUBLIC_`. Every variable carrying that prefix is compiled into the browser bundle and is readable by any visitor.
+
+> **Map key:** The map uses CARTO basemaps with OpenStreetMap data and required attribution. The CARTO key is intentionally public and must be restricted by origin; it is not a secret. The tile URL uses CARTO's `/rastertiles/light_all/...?...key=` format. Next.js compiles `NEXT_PUBLIC_*` values when `bun dev` starts, so restart the dev server after changing `.env` or `.env.local`. If CARTO rejects the key, development falls back to OpenStreetMap tiles and reports the fallback without exposing the key. Address search uses Photon through the server proxy and is controlled by `GEOCODER_ALLOWED_HOSTS`.
 
 > **Note:** The bucket needs a CORS rule allowing `PUT` from the site origin. The browser uploads the photo straight to storage, and without the rule the visitor sees "Falló la subida de la foto". The local storage server already ships one.
 
@@ -243,7 +252,7 @@ The system consists of 6 main components:
 | Suite | Command | Needs |
 |---|---|---|
 | Unit | `bun run test` | nothing |
-| Integration | `bun run test:integration` | `bunx supabase start` |
+| Integration | `bun run test:integration` | `bun run db:start` |
 | End to end | `bun run test:e2e` | Supabase, and Chromium from `bunx playwright install chromium`. It starts the object storage on its own |
 | Image fixtures | `bun run fixtures:images` | nothing, run it once before the end to end suite. The files are generated, not committed, because their bytes follow the installed sharp version |
 | Brand mark | `bun run brand:peach` | nothing. Derives `public/brand/peach.png` for the interface and `src/components/brand/peach-og.png` for the Open Graph images from `src/components/brand/peach.png`. Run it after replacing the artwork, never edit a derived file |
@@ -280,7 +289,7 @@ The object storage is started by the suite in both.
 - Search is a literal substring match, so `camara` finds nothing for `Cámara`, and two words in the wrong order find nothing either. A folded search column with per-term matching is planned.
 - Map tiles come from public providers with fair-use limits. Check those limits before a traffic spike.
 - Geocoding depends on a third-party service reached through an allowlisted proxy.
-- Phase 1 has no accounts, no messaging, and no email. Email alerts and the exploration map land in later phases.
+- Phase 1 has accounts (magic link plus Google), no messaging, and no email. Email alerts and the exploration map land in later phases.
 - Rate limiting is the only abuse protection. A captcha is added only if abuse shows up in the logs.
 - Error reports carry no personal data: no contact, no token, no cookie, no request body, no IP. That is enforced in the Sentry configuration, not by convention.
 
@@ -316,8 +325,8 @@ production. Migrations run by hand through the **Database migrations** workflow,
 | **Upload fails with "Falló la subida de la foto"** | The bucket has no CORS rule for `PUT`. Apply one allowing the site origin, or restart `bun run storage:local`, which ships it. |
 | **Nothing on a page is clickable** | The policy is missing its nonce. `src/proxy.ts` must be running and the page must render per request; `bun run test:e2e` fails loudly when this happens. |
 | **Search returns everything** | A filter parameter arrived empty. `bun run test:integration` and the end to end suite both cover it. |
-| **Integration tests fail to connect** | Run `bunx supabase start` and check that `DATABASE_URL` points at port `54322`. |
-| **End to end suite cannot start** | Run `bun run fixtures:images` once, then `bunx playwright install chromium`. It also needs `bunx supabase start` running, because the suite signs in with a real magic link before anything else. |
+| **Integration tests fail to connect** | Run `bun run db:start` and check that `DATABASE_URL` points at port `54322`. |
+| **End to end suite cannot start** | Run `bun run fixtures:images` once, then `bunx playwright install chromium`. It also needs `bun run db:start` running, because the suite signs in with a real magic link before anything else. |
 | **Audit reports the `braces` advisory** | Expected. The gate ignores `GHSA-vfj7-8cjw-p6xm` on purpose: it reaches the linter only and never ships. |
 | **Audit reports a `dicer` advisory** | Already fixed. The local storage server pulls `busboy`, and an override moves it to 1.6, which drops `dicer` entirely. |
 
@@ -325,7 +334,7 @@ production. Migrations run by hand through the **Database migrations** workflow,
 
 ## Feedback
 
-Report bugs and propose changes through the issue tracker of the repository, and keep the walkthrough updated in the same pull request.
+Report bugs and propose changes through the issue tracker of the repository.
 
 ### Join the Community
 
@@ -335,6 +344,6 @@ Review `AGENTS.md` before opening a pull request. It defines the server and clie
 
 <div align="center">
 
-**Read the [specification](SDD.md) before you build.**
+**Review the [agent guide](AGENTS.md) before you build.**
 
 </div>

@@ -69,9 +69,7 @@ export function formAlert(page: Page) {
  * describes the markup breaks the next time the markup improves.
  */
 export function resultCount(page: Page) {
-  return page
-    .getByRole("region", { name: "Buscar y filtrar avisos" })
-    .locator('p[aria-live="polite"]');
+  return page.getByRole("main").locator('p[aria-live="polite"]').last();
 }
 
 /** Records whether a request to a path was made, without leaving a waiter behind. */
@@ -151,11 +149,15 @@ export async function fillPublishForm(
   await page.getByLabel("WhatsApp").fill(contact);
 
   if (options.locationKind === "AREA") {
-    await page.getByRole("button", { name: "Una zona (círculo)" }).click();
+    await page
+      .getByRole("button", { name: "Un círculo alrededor del lugar (radio en metros)" })
+      .click();
   }
 
   if (options.locationKind === "ROUTE") {
-    await page.getByRole("button", { name: "Una línea de colectivo" }).click();
+    await page
+      .getByRole("button", { name: "Una línea de colectivo o ruta dibujada" })
+      .click();
     await drawRoute(page);
   }
 
@@ -273,7 +275,7 @@ export async function clickMap(
 
 /** Adds three vertices to the route, asserting each one appears. */
 export async function drawRoute(page: Page): Promise<void> {
-  const vertices = page.locator(".ojete-pin--vertex");
+  const vertices = page.locator(".zafe-pin--vertex");
 
   await clickMap(page, { x: 0.3, y: 0.35 });
   await expect(vertices).toHaveCount(1);
@@ -404,7 +406,7 @@ export async function seedListing(
 
   const body = (await created.json()) as { id: string; path: string; photoUrl: string | null };
   const cookie = created.headers()["set-cookie"] ?? "";
-  const value = /ojete_pending_token=([^;]+)/.exec(decodeURIComponent(cookie))?.[1] ?? "";
+  const value = /zafe_pending_token=([^;]+)/.exec(decodeURIComponent(cookie))?.[1] ?? "";
   const token = value.slice(value.indexOf(":") + 1);
 
   return {

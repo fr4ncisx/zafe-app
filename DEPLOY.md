@@ -1,11 +1,10 @@
 # Deploy
 
-Everything needed to take ojete app from this repository to production, in the order it has to
+Everything needed to take Zafé from this repository to production, in the order it has to
 happen. Nothing here is automated on purpose: the first deploy touches a database that cannot be
 undone, so each step waits for a person.
 
-Read `SDD.md` for what the system is and `AGENTS.md` for the rules. This file is only the order of
-the operations.
+Read `AGENTS.md` for the operating rules. This file is only the order of the operations.
 
 ---
 
@@ -206,11 +205,10 @@ to "someone deleted the table" and to "a deploy wrote bad rows".
    curl -s "$NEXT_PUBLIC_SITE_URL/api/posts?limit=1"
    ```
 
-6. Record the incident in `WALKTHROUGH.md`.
+6. Record the incident.
 
 **This procedure has to be rehearsed once before production**, on staging, with a restore that is
-then thrown away. A restore nobody has ever run is a plan, not a procedure. Tick that box in
-`WALKTHROUGH.md` only after doing it.
+then thrown away. A restore nobody has ever run is a plan, not a procedure.
 
 ---
 
@@ -241,4 +239,4 @@ Everything below is what turns the version into `1.0.0`.
 - [ ] Sentry alerts configured on the error rate
 - [ ] CI green on the default branch
 - [ ] Custom domain live, `NEXT_PUBLIC_SITE_URL` matching it
-- [ ] `WALKTHROUGH.md` updated, version moved to `1.0.0`
+- [ ] Release notes prepared, version moved to `1.0.0`

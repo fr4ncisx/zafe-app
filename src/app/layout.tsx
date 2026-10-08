@@ -16,10 +16,6 @@ const figtree = Figtree({
   display: "swap",
 });
 
-/**
- * The brand face, used only by the wordmark. Pacifico ships a single weight, so
- * the weight is explicit: next/font refuses variable options for a static font.
- */
 const script = Pacifico({
   variable: "--font-script",
   subsets: ["latin"],
@@ -27,13 +23,13 @@ const script = Pacifico({
   display: "swap",
 });
 
-const TITLE = "Ojete - Perdidos y encontrados en Santa Fe";
+const TITLE = "Zafé | Perdidos y encontrados en Santa Fe";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
     default: TITLE,
-    template: `%s | ${siteName}`,
+    template: `${siteName} | %s`,
   },
   description: siteDescription,
   applicationName: siteName,
@@ -78,7 +74,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       {/* Phone first: the content column is capped at phone width and centred on a
           desktop screen. The padding is the footer's own, not a reservation for a
           fixed control: there is no longer one covering the bottom of the viewport. */}
-      <body className="flex min-h-full flex-col bg-fondo pb-8 antialiased">
+      <body className="flex min-h-full flex-col bg-fondo antialiased">
         {/*
           One account dialog for the whole site, mounted here because the two
           gated flows are a form and a button on a notice, and neither can be the
@@ -88,7 +84,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         */}
         <AccountProvider>
           <SiteHeader signedIn={signedIn} />
-          <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">{children}</main>
+          <main className="mx-auto w-full max-w-2xl flex-1 px-3 py-4 sm:px-5 sm:py-6">
+            {children}
+          </main>
           <SiteFooter />
         </AccountProvider>
       </body>
