@@ -18,6 +18,7 @@ const MAX_RESULTS = 8;
 const MAX_RESPONSE_BYTES = 256 * 1024;
 
 const DEFAULT_CENTER = { lat: -31.6333, lng: -60.7 } as const;
+const GRAN_SANTA_FE_BBOX = "-60.85,-31.75,-60.55,-31.50";
 
 export type GeocodeResult = {
   label: string;
@@ -87,6 +88,7 @@ export async function searchAddresses(
   // Bias results towards the city without hard filtering.
   url.searchParams.set("lat", String(center.lat));
   url.searchParams.set("lon", String(center.lng));
+  url.searchParams.set("bbox", GRAN_SANTA_FE_BBOX);
 
   const response = await fetch(url, {
     headers: { accept: "application/json", "accept-language": "es" },

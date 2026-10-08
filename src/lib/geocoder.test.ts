@@ -98,6 +98,7 @@ describe("geocoder", () => {
 
     expect(url.searchParams.get("lat")).toBe("-31.6333");
     expect(url.searchParams.get("lon")).toBe("-60.7");
+    expect(url.searchParams.get("bbox")).toBe("-60.85,-31.75,-60.55,-31.50");
   });
 
   it("refuses to run when the host is not allowlisted", async () => {
