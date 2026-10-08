@@ -56,6 +56,7 @@ export function buildCsp(nonce: string): string {
       ...photoOrigin(),
       "https://*.basemaps.cartocdn.com",
       "https://tile.openstreetmap.org",
+      ...(isDev ? ["https://images.unsplash.com"] : []),
     ].join(" "),
     "font-src 'self'",
     [

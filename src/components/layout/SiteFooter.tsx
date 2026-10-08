@@ -12,7 +12,11 @@ const INSTAGRAM_URL = "https://www.instagram.com/humanosdesantafe";
 export function SiteFooter() {
   const pathname = usePathname();
 
-  if (pathname?.startsWith("/post/") && !pathname.includes("/delete")) {
+  if (
+    (pathname?.startsWith("/post/") && !pathname.includes("/delete")) ||
+    pathname === "/map" ||
+    pathname === "/map-preview"
+  ) {
     return null;
   }
 

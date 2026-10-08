@@ -67,7 +67,8 @@ export function SiteHeader({ signedIn }: Readonly<{ signedIn: boolean }>) {
     getScrollCompact,
     neverScrolled,
   );
-  const compact = scrolledCompact;
+  const isMapPage = pathname === "/map" || pathname === "/map-preview";
+  const compact = isMapPage ? true : scrolledCompact;
 
   if (pathname?.startsWith("/post/") && !pathname.includes("/delete")) {
     return null;
@@ -79,7 +80,10 @@ export function SiteHeader({ signedIn }: Readonly<{ signedIn: boolean }>) {
 
   return (
     <>
-      <div aria-hidden="true" className="h-24 w-full shrink-0" />
+      <div
+        aria-hidden="true"
+        className={`${isMapPage ? "h-[52px]" : "h-24"} w-full shrink-0`}
+      />
       <header
         data-compact={compact ? "true" : "false"}
         suppressHydrationWarning
@@ -96,33 +100,41 @@ export function SiteHeader({ signedIn }: Readonly<{ signedIn: boolean }>) {
             href="/"
             aria-label="Zafé"
             style={{
-              left: compact ? compactLeft : "50%",
-              transform: compact
+              left: isMapPage ? "50%" : compact ? compactLeft : "50%",
+              transform: isMapPage
+                ? "translate(-50%, -50%) scale(0.55)"
+                : compact
                 ? "translate(0%, -50%) scale(0.5)"
                 : "translate(-50%, calc(-50% - 1px)) scale(1)",
-              transformOrigin: compact ? "left center" : "center center",
+              transformOrigin: isMapPage
+                ? "center center"
+                : compact
+                ? "left center"
+                : "center center",
             }}
             className="absolute top-1/2 block shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-[left,transform] duration-200 ease-out motion-reduce:duration-0"
           >
             <Wordmark size="lg" lockup={!compact} />
           </Link>
 
-          <div
-            className={`absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out motion-reduce:duration-0 ${
-              compact
-                ? "opacity-100 scale-100 pointer-events-auto"
-                : "opacity-0 scale-95 pointer-events-none"
-            }`}
-          >
+          {!isMapPage ? (
             <div
-              className="h-5 w-px shrink-0 bg-white/45"
-              aria-hidden="true"
-            />
-            <div className="flex items-center gap-2">
-              <PublishButton />
-              {signedIn ? <MyListingsLink /> : <SignInButton />}
+              className={`absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out motion-reduce:duration-0 ${
+                compact
+                  ? "opacity-100 scale-100 pointer-events-auto"
+                  : "opacity-0 scale-95 pointer-events-none"
+              }`}
+            >
+              <div
+                className="h-5 w-px shrink-0 bg-white/45"
+                aria-hidden="true"
+              />
+              <div className="flex items-center gap-2">
+                <PublishButton />
+                {signedIn ? <MyListingsLink /> : <SignInButton />}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       </header>
     </>
