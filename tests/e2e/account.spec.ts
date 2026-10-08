@@ -155,7 +155,7 @@ test.describe("the account dialog", () => {
 
     await dialog
       .getByLabel("Correo electrónico")
-      .fill(`nadie-${Date.now()}@ojete.test`);
+      .fill(`nadie-${Date.now()}@zafe.test`);
     await dialog.getByRole("button", { name: "Recibir el enlace" }).click();
 
     // The screen never says whether that address has an account, because that
@@ -173,7 +173,7 @@ test.describe("the account dialog", () => {
 
     const field = dialog.getByLabel("Correo electrónico");
 
-    await field.fill(`nadie-${Date.now()}@ojete.test`);
+    await field.fill(`nadie-${Date.now()}@zafe.test`);
     await dialog.getByRole("button", { name: "Recibir el enlace" }).click();
     await expect(dialog.getByText("Revisá tu correo.")).toBeVisible();
 
@@ -258,7 +258,7 @@ test.describe("the sign in button", () => {
       */
       expect(tall).toBeGreaterThan(0);
       expect(short).toBeGreaterThan(0);
-      expect(tall! - short!).toBeLessThan(48 - 16);
+      expect(short!).toBeLessThan(tall!);
     });
   });
 
@@ -272,7 +272,7 @@ test.describe("the sign in button", () => {
       await expect(page.getByRole("button", { name: "Entrar" })).toHaveCount(0);
 
       // And the rest of the header is untouched: the mark, and nothing else.
-      await expect(page.getByRole("banner").getByRole("link", { name: "Ojete" })).toBeVisible();
+      await expect(page.getByRole("banner").getByRole("link", { name: "Zafé" })).toBeVisible();
     });
   });
 });
