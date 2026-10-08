@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-import { peachDataUri } from "@/components/brand/peach-og";
+import { cloverDataUri } from "@/components/brand/clover-og";
 import { siteName } from "@/lib/site";
 
 export const alt = `${siteName}: perdidos y encontrados en Santa Fe`;
@@ -21,8 +21,8 @@ export default function OpengraphImage() {
           alignItems: "center",
           justifyContent: "space-between",
           padding: "80px",
-          backgroundColor: "#fff9f5",
-          color: "#2b2118",
+          backgroundColor: "#f9fbf9",
+          color: "#1b281d",
           fontFamily: "sans-serif",
         }}
       >
@@ -33,9 +33,9 @@ export default function OpengraphImage() {
               alignSelf: "flex-start",
               padding: "10px 24px",
               borderRadius: 999,
-              backgroundColor: "#f0e4db",
+              backgroundColor: "#e1eae2",
               fontSize: 26,
-              color: "#5a4636",
+              color: "#15803d",
             }}
           >
             Santa Fe, Argentina
@@ -43,7 +43,7 @@ export default function OpengraphImage() {
           <div style={{ display: "flex", fontSize: 72, fontWeight: 700, lineHeight: 1.05 }}>
             Perdidos y encontrados, sin registro
           </div>
-          <div style={{ display: "flex", fontSize: 32, color: "#6b5646" }}>
+          <div style={{ display: "flex", fontSize: 32, color: "#2d4a32" }}>
             Publicá un aviso en menos de 30 segundos. Tu contacto queda cifrado.
           </div>
         </div>
@@ -54,7 +54,7 @@ export default function OpengraphImage() {
           only element it accepts for a picture.
         */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={peachDataUri()} width={280} height={280} alt="" />
+        <img src={cloverDataUri()} width={280} height={280} alt="" />
       </div>
     ),
     size,

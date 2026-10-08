@@ -1,18 +1,13 @@
-/**
- * Interface icons, drawn here rather than pulled from a package.
- *
- * Same rule as the peach: the brand is vector geometry, there is no icon
- * dependency, and nothing renders an emoji. Every icon inherits the text color
- * of whatever holds it, and every one is marked decorative because the label
- * next to it carries the meaning.
- */
-
 type IconProps = {
   size?: number;
   className?: string;
 };
 
-function Frame({ size, className, children }: IconProps & { children: React.ReactNode }) {
+function Frame({
+  size,
+  className,
+  children,
+}: IconProps & { children: React.ReactNode }) {
   return (
     <svg
       width={size}
@@ -32,50 +27,11 @@ function Frame({ size, className, children }: IconProps & { children: React.Reac
   );
 }
 
-/**
- * The mark on a notice published without a photograph.
- *
- * Drawn rather than typed, for the same reason as every icon here: nothing in
- * this interface is an emoji, and a symbol character would also have been the one
- * place on the site with a different visual language from the rest.
- *
- * A frame with a corner folded and a stroke through it, which reads as "a picture
- * is not here" without saying anything about why. It carries no meaning of its
- * own: the label beside it is what names the state, and the icon is decorative.
- */
 export function NoPhotoIcon(props: IconProps) {
   return (
     <Frame {...props}>
       <path d="M3.8 7.4h5l1.4-2h3.6l1.4 2h5v11.2H3.8z" />
       <path d="M4.5 18.2 20 4.4" />
-    </Frame>
-  );
-}
-
-export function HomeIcon(props: IconProps) {
-  return (
-    <Frame {...props}>
-      <path d="M3.5 10.5 12 3.5l8.5 7" />
-      <path d="M5.5 9.5V20h13V9.5" />
-      <path d="M9.8 20v-5.4h4.4V20" />
-    </Frame>
-  );
-}
-
-export function SearchIcon(props: IconProps) {
-  return (
-    <Frame {...props}>
-      <circle cx="10.6" cy="10.6" r="6.1" />
-      <path d="m15.2 15.2 4.6 4.6" />
-    </Frame>
-  );
-}
-
-export function FoundIcon(props: IconProps) {
-  return (
-    <Frame {...props}>
-      <circle cx="12" cy="12" r="8.4" />
-      <path d="m8.2 12.3 2.7 2.7 5-5.4" />
     </Frame>
   );
 }
@@ -117,5 +73,13 @@ export function InstagramIcon({ size = 18, className }: IconProps) {
       <circle cx="12" cy="12" r="4.1" />
       <circle cx="17.1" cy="6.9" r="1" fill="currentColor" stroke="none" />
     </svg>
+  );
+}
+
+export function GithubIcon({ size = 18, className }: IconProps) {
+  return (
+    <Frame size={size} className={className}>
+      <path d="M12 3.5a8 8 0 0 0-2.5 15.6c.4.1.5-.2.5-.4v-1.5c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.8 1.2.8.7 1.3 1.9.9 2.4.7.1-.6.3-1 .5-1.2-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.2-.1-.2-.3-1 0-2.1 0 0 .7-.2 2.2.8a7.6 7.6 0 0 1 4 0c1.5-1 2.2-.8 2.2-.8.3 1.1.1 1.9 0 2.1.5.6.8 1.3.8 2.2 0 3.1-1.8 3.8-3.6 4 .3.3.6.8.6 1.6v2.3c0 .2.1.5.5.4A8 8 0 0 0 12 3.5Z" />
+    </Frame>
   );
 }

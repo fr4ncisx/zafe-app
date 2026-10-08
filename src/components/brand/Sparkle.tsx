@@ -1,34 +1,65 @@
-/**
- * Four point sparkle, drawn rather than typed.
- *
- * The reference mark used the emoji, and this project has no emoji anywhere,
- * so the shape is vector geometry with the same silhouette: a tall star with
- * concave edges and a small companion star beside it.
- */
+import { useId } from "react";
 
-type SparkleProps = {
+export type SparkleVariant = "on-dark" | "on-light";
+
+interface SparkleProps {
   size?: number;
-  /** Fills the current text color, so it inherits from whatever holds it. */
+  variant?: SparkleVariant;
   className?: string;
-};
+}
 
-export function Sparkle({ size = 16, className }: SparkleProps) {
+export function Sparkle({
+  size = 18,
+  variant = "on-dark",
+  className = "",
+}: Readonly<SparkleProps>) {
+  const gradientId = useId();
+
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 32 32"
-      className={className}
+      className={`shrink-0 ${
+        variant === "on-light"
+          ? "drop-shadow-[0_1px_2px_rgba(217,119,6,0.3)]"
+          : "drop-shadow-[0_1px_3px_rgba(15,63,26,0.35)]"
+      } ${className}`}
       aria-hidden="true"
       focusable="false"
     >
+      <defs>
+        <linearGradient id={gradientId} x1="20%" y1="0%" x2="80%" y2="100%">
+          {variant === "on-light" ? (
+            <>
+              <stop offset="0%" stopColor="#FBBF24" />
+              <stop offset="50%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#D97706" />
+            </>
+          ) : (
+            <>
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="45%" stopColor="#E0F2FE" />
+              <stop offset="100%" stopColor="#BAE6FD" />
+            </>
+          )}
+        </linearGradient>
+      </defs>
+
       <path
-        d="M13 2.5c.95 5.9 4.9 9.85 10.8 10.8-5.9.95-9.85 4.9-10.8 10.8-.95-5.9-4.9-9.85-10.8-10.8C8.1 12.35 12.05 8.4 13 2.5Z"
-        fill="currentColor"
+        d="M19 3.5c.84 5.19 4.31 8.66 9.5 9.5-5.19.84-8.66 4.31-9.5 9.5-.84-5.19-4.31-8.66-9.5-9.5 5.19-.84 8.66-4.31 9.5-9.5Z"
+        fill={`url(#${gradientId})`}
       />
+
       <path
-        d="M24 19.5c.5 3.1 2.6 5.2 5.7 5.7-3.1.5-5.2 2.6-5.7 5.7-.5-3.1-2.6-5.2-5.7-5.7 3.1-.5 5.2-2.6 5.7-5.7Z"
-        fill="currentColor"
+        d="M7.5 18.5c.44 2.73 2.27 4.56 5 5-2.73.44-4.56 2.27-5 5-.44-2.73-2.27-4.56-5-5 2.73-.44 4.56-2.27 5-5Z"
+        fill={`url(#${gradientId})`}
+        opacity={0.95}
+      />
+
+      <path
+        d="M6.5 4.3c.28 1.75 1.45 2.92 3.2 3.2-1.75.28-2.92 1.45-3.2 3.2-.28-1.75-1.45-2.92-3.2-3.2 1.75-.28 2.92-1.45 3.2-3.2Z"
+        fill={`url(#${gradientId})`}
         opacity={0.85}
       />
     </svg>
