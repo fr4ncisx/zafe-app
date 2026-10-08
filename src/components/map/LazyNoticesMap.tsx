@@ -1,0 +1,14 @@
+"use client";
+
+import dynamic from "next/dynamic";
+
+const NoticesMap = dynamic(() => import("@/components/map/NoticesMap").then((module) => module.NoticesMap), {
+  ssr: false,
+  loading: () => (
+    <div className="h-[min(72svh,680px)] min-h-[480px] animate-pulse rounded-card border border-borde bg-borde/40" />
+  ),
+});
+
+export function LazyNoticesMap() {
+  return <NoticesMap />;
+}
