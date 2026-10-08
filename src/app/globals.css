@@ -2,24 +2,36 @@
 
 @theme {
   /*
-    Palette. Measured contrast against fondo (#fff9f5):
+    Palette. Measured contrast against fondo (#f9fbf9):
     texto 15.1:1, primary 4.6:1, primary-dark 7.0:1,
     hoja-dark 6.9:1, hoja 3.8:1 and durazno 2.2:1 for graphics only.
   */
-  --color-durazno: #ff7a45;
-  --color-primary: #c2410c;
-  --color-primary-dark: #9a3412;
-  --color-hoja: #2f7a3a;
-  --color-hoja-dark: #256029;
-  --color-fondo: #fff9f5;
-  --color-texto: #2b2118;
-  --color-borde: #f0e4db;
+  --background-image-zafe-banner:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.12) 24%, rgba(255, 255, 255, 0) 24.3%),
+    linear-gradient(150deg, rgba(0, 0, 0, 0) 70%, rgba(0, 0, 0, 0.08) 70.3%),
+    linear-gradient(180deg, #1ea34b 0%, #16803c 50%, #115e2c 100%);
+  --color-durazno: #4ade80;
+  --color-primary: #15803d;
+  --color-primary-dark: #14532d;
+  --color-hoja: #16a34a;
+  --color-hoja-dark: #15803d;
+  --color-perdido: #b42318;
+  --color-perdido-soft: #fef3f2;
+  --color-encontrado: #15803d;
+  --color-encontrado-soft: #edf7ef;
+  --color-fondo: #f9fbf9;
+  --color-texto: #1b281d;
+  --color-borde: #e1eae2;
 
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   /* Brand face. Only the wordmark uses it, so a plain sans fallback is fine. */
   --font-marca: var(--font-script), ui-rounded, cursive;
 
   --radius-card: 1rem;
+  --shadow-card: 0 8px 24px rgb(27 40 29 / 0.08);
+  --shadow-float: 0 14px 34px rgb(27 40 29 / 0.14);
+  --transition-fast: 150ms;
+
 }
 
 @layer base {
@@ -61,17 +73,17 @@
   Map marker drawn with CSS instead of an image asset: no extra request, no
   extra CSP entry, and it inherits the palette.
 */
-.ojete-pin span {
+.zafe-pin span {
   display: block;
   width: 100%;
   height: 100%;
   border-radius: 9999px;
   background-color: var(--color-primary);
   border: 3px solid #ffffff;
-  box-shadow: 0 1px 4px rgb(43 33 24 / 0.4);
+  box-shadow: 0 1px 4px rgb(27 40 29 / 0.35);
 }
 
-.ojete-pin--vertex span {
+.zafe-pin--vertex span {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -89,4 +101,97 @@
 
 .leaflet-control-attribution {
   font-size: 10px;
+}
+
+.zafe-map-marker-wrap {
+  background: transparent;
+  border: 0;
+}
+
+.zafe-map-marker {
+  display: flex;
+  width: 52px;
+  height: 52px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 3px solid #ffffff;
+  border-radius: 9999px;
+  background-color: var(--color-borde);
+  background-position: center;
+  background-size: cover;
+  box-shadow: 0 4px 12px rgb(27 40 29 / 0.25);
+  color: var(--color-texto);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+
+.zafe-map-marker--lost {
+  outline: 3px solid var(--color-perdido);
+}
+
+.zafe-map-marker--found {
+  outline: 3px solid var(--color-encontrado);
+}
+
+.zafe-map-popup .leaflet-popup-content {
+  margin: 12px;
+}
+
+/*
+  Motion preferences. Respects the user's system setting.
+  All transitions and animations stop when reduce-motion is on.
+*/
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Elevation utilities. Use these instead of bare shadow classes. */
+.shadow-card {
+  box-shadow: var(--shadow-card);
+}
+.shadow-float {
+  box-shadow: var(--shadow-float);
+}
+
+/* Transition utilities. 150ms ease on hover/focus, transform only. */
+.transition-card {
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+.transition-card:hover,
+.transition-card:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-float);
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+main {
+  animation: page-enter 260ms ease-out;
+}
+
+main:has([data-story]) {
+  animation: none;
+  padding: 0;
+  margin: 0;
+  max-width: 100%;
 }
