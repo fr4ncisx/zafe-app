@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { useAccount } from "@/components/account/AccountProvider";
 import {
@@ -10,15 +10,19 @@ import {
   whatsappUrl,
 } from "@/lib/contact";
 
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+
 type State = "idle" | "loading" | "error" | "done";
 
-/**
- * Reveals the contact of a listing on demand.
- *
- * The value is fetched from the server after an explicit click, so it never
- * travels with the page and never reaches a shared cache.
- */
-export function ContactReveal({ listingId }: { listingId: string }) {
+export function ContactReveal({
+  listingId,
+  className = "",
+  autoReveal = false,
+}: {
+  listingId: string;
+  className?: string;
+  autoReveal?: boolean;
+}) {
   const [state, setState] = useState<State>("idle");
   const [contact, setContact] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -26,9 +30,22 @@ export function ContactReveal({ listingId }: { listingId: string }) {
   const [kind, setKind] = useState<"WHATSAPP" | "INSTAGRAM" | "EMAIL" | null>(null);
   const { openAccount } = useAccount();
 
-  async function reveal() {
+  const reveal = useCallback(async () => {
     setState("loading");
     setMessage(null);
+
+    const supabase = createSupabaseBrowserClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session) {
+      setState("idle");
+      openAccount(
+        "Para ver el contacto necesitamos que entres a tu cuenta. Después volvés a apretar el botón y te lo mostramos.",
+      );
+      return;
+    }
 
     try {
       const response = await fetch(`/api/contact/${listingId}`, {
@@ -42,11 +59,6 @@ export function ContactReveal({ listingId }: { listingId: string }) {
         return;
       }
 
-      /*
-        The gate, answered with the dialog rather than with a sentence. Nothing is
-        lost by opening it: the button is right there when the dialog closes, and
-        the caller presses it again signed in.
-      */
       if (response.status === 401) {
         setState("idle");
 
@@ -76,7 +88,63 @@ export function ContactReveal({ listingId }: { listingId: string }) {
       setState("error");
       setMessage("Falló la petición. Revisá tu conexión.");
     }
-  }
+  }, [listingId, openAccount]);
+
+  useEffect(() => {
+    let ignore = false;
+
+    if (autoReveal && state === "idle") {
+      void (async () => {
+        const supabase = createSupabaseBrowserClient();
+        const { data } = await supabase.auth.getSession();
+        if (ignore) return;
+        if (!data?.session) {
+          openAccount(
+            "Para ver el contacto necesitamos que entres a tu cuenta. Después volvés a apretar el botón y te lo mostramos.",
+          );
+          return;
+        }
+
+        try {
+          const res = await fetch(`/api/contact/${listingId}`, { method: "POST" });
+          if (ignore) return;
+          if (res.status === 429) {
+            setState("error");
+            setMessage("Pediste demasiados contactos en poco tiempo. Probá en un rato.");
+            return;
+          }
+          if (res.status === 401) {
+            openAccount(
+              "Para ver el contacto necesitamos que entres a tu cuenta. Después volvés a apretar el botón y te lo mostramos.",
+            );
+            return;
+          }
+          if (!res.ok) {
+            setState("error");
+            setMessage("No pudimos mostrar el contacto ahora.");
+            return;
+          }
+          const payload = (await res.json()) as {
+            contact: string;
+            contactKind: "WHATSAPP" | "INSTAGRAM" | "EMAIL" | null;
+          };
+          if (ignore) return;
+          setContact(payload.contact);
+          setKind(payload.contactKind);
+          setState("done");
+        } catch {
+          if (!ignore) {
+            setState("error");
+            setMessage("Falló la petición. Revisá tu conexión.");
+          }
+        }
+      })();
+    }
+
+    return () => {
+      ignore = true;
+    };
+  }, [autoReveal, listingId, openAccount, state]);
 
   async function copy() {
     if (!contact) {
@@ -90,21 +158,7 @@ export function ContactReveal({ listingId }: { listingId: string }) {
       setCopied(false);
     }
   }
-
   if (state === "done" && contact) {
-    /*
-      A button, not a printed number.
-
-      The value used to be shown as text and the reader was expected to copy it
-      somewhere else and type it in. That is two people doing the same job badly,
-      and for a phone number it means reading digits off a screen and retyping them.
-
-      Each kind opens the application it belongs to: wa.me hands off to WhatsApp,
-      instagram.com opens the app when it is installed, and a mailto hands the
-      address to whatever mail client the person uses. The value stays visible
-      underneath, because a link whose destination you cannot see is a link nobody
-      trusts.
-    */
     const href =
       kind === "WHATSAPP"
         ? whatsappUrl(contact)
@@ -151,11 +205,6 @@ export function ContactReveal({ listingId }: { listingId: string }) {
           </button>
         </div>
 
-        {/*
-          A notice written before the kind existed has a string and nothing else.
-          It is shown as it always was, because guessing which application it was
-          meant for would be a guess.
-        */}
         {!kind ? (
           <p className="text-sm text-texto/70">
             Esta persona no dijo por dónde prefiere que le escriban.
@@ -166,13 +215,13 @@ export function ContactReveal({ listingId }: { listingId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className={`flex flex-col gap-2 ${className}`}>
       <button
         type="button"
         onClick={reveal}
         disabled={state === "loading"}
         aria-busy={state === "loading"}
-        className="w-full rounded-full bg-primary px-6 py-3 font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-70"
+        className="min-h-14 w-full rounded-card bg-primary px-6 py-4 text-lg font-semibold text-white shadow-float transition-colors hover:bg-primary-dark disabled:opacity-70"
       >
         {state === "loading" ? "Mostrando…" : "Ver contacto"}
       </button>

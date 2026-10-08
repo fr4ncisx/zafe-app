@@ -138,7 +138,11 @@ export function LifecycleActions({
             </span>
           </label>
 
-          <div className="mt-1 flex gap-2">
+          <p className="mt-1 text-xs text-texto/70">
+            Deja de aparecer en las búsquedas y en el mapa, y hoy no se puede deshacer. Tu enlace privado sigue funcionando.
+          </p>
+
+          <div className="mt-2 flex gap-2">
             <button
               type="button"
               disabled={reason === null}

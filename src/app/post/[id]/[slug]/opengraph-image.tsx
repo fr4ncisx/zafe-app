@@ -1,12 +1,12 @@
 import { ImageResponse } from "next/og";
 
-import { peachDataUri } from "@/components/brand/peach-og";
+import { cloverDataUri } from "@/components/brand/clover-og";
 import { siteName } from "@/lib/site";
 import { getPublicListing } from "@/services/listing-queries";
 import { listingIdSchema } from "@/validations/listing";
 import { listingPath } from "@/lib/slug";
 
-export const alt = "Aviso en Ojete";
+export const alt = "Aviso en Zafé";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -42,8 +42,8 @@ export default async function OpengraphImage({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "#fff9f5",
-            color: "#2b2118",
+            backgroundColor: "#f9fbf9",
+            color: "#1b281d",
             fontSize: 48,
             fontFamily: "sans-serif",
           }}
@@ -62,8 +62,8 @@ export default async function OpengraphImage({
           width: "100%",
           height: "100%",
           display: "flex",
-          backgroundColor: "#fff9f5",
-          color: "#2b2118",
+          backgroundColor: "#f9fbf9",
+          color: "#1b281d",
           fontFamily: "sans-serif",
         }}
       >
@@ -74,12 +74,12 @@ export default async function OpengraphImage({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "#f0e4db",
+            backgroundColor: "#e1eae2",
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={listing.photoUrl}
+            src={listing.photoUrl ?? ""}
             alt=""
             width={520}
             height={630}
@@ -99,8 +99,8 @@ export default async function OpengraphImage({
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- satori's only
                 element for a picture, with the bytes inline. */}
-            <img src={peachDataUri()} width={56} height={56} alt="" />
-            <div style={{ display: "flex", fontSize: 28, color: "#6b5646" }}>
+            <img src={cloverDataUri()} width={56} height={56} alt="" />
+            <div style={{ display: "flex", fontSize: 28, color: "#15803d", fontWeight: 700 }}>
               {siteName}
             </div>
           </div>
@@ -113,9 +113,10 @@ export default async function OpengraphImage({
                   padding: "8px 20px",
                   borderRadius: 999,
                   backgroundColor:
-                    listing.type === "LOST" ? "#f6e3d8" : "#e2efe4",
-                  color: listing.type === "LOST" ? "#c2410c" : "#256029",
+                    listing.type === "LOST" ? "#fef3f2" : "#edf7ef",
+                  color: listing.type === "LOST" ? "#b42318" : "#15803d",
                   fontSize: 24,
+                  fontWeight: 600,
                 }}
               >
                 {TYPE_LABEL[listing.type]}
@@ -125,8 +126,8 @@ export default async function OpengraphImage({
                   display: "flex",
                   padding: "8px 20px",
                   borderRadius: 999,
-                  backgroundColor: "#f0e4db",
-                  color: "#6b5646",
+                  backgroundColor: "#e1eae2",
+                  color: "#1b281d",
                   fontSize: 24,
                 }}
               >
@@ -140,9 +141,10 @@ export default async function OpengraphImage({
                     display: "flex",
                     padding: "8px 20px",
                     borderRadius: 999,
-                    backgroundColor: "#256029",
+                    backgroundColor: "#15803d",
                     color: "#ffffff",
                     fontSize: 24,
+                    fontWeight: 600,
                   }}
                 >
                   Resuelto
@@ -163,12 +165,12 @@ export default async function OpengraphImage({
                 : listing.title}
             </div>
 
-            <div style={{ display: "flex", fontSize: 28, color: "#6b5646" }}>
+            <div style={{ display: "flex", fontSize: 28, color: "#4a5e4e" }}>
               {listing.locationLabel}
             </div>
           </div>
 
-          <div style={{ display: "flex", fontSize: 22, color: "#8a7666" }}>
+          <div style={{ display: "flex", fontSize: 22, color: "#15803d" }}>
             {siteUrlFor(listing.id, listing.title)}
           </div>
         </div>
