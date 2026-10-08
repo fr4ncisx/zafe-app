@@ -109,35 +109,82 @@
 }
 
 .zafe-map-marker {
+  position: relative;
   display: flex;
-  width: 52px;
-  height: 52px;
+  width: 40px;
+  height: 40px;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: 3px solid #ffffff;
+  border: 1.5px solid #ffffff;
   border-radius: 9999px;
-  background-color: var(--color-borde);
-  background-position: center;
-  background-size: cover;
-  box-shadow: 0 4px 12px rgb(27 40 29 / 0.25);
-  color: var(--color-texto);
-  font-size: 8px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 10px rgb(27 40 29 / 0.22);
+  transition: transform 150ms ease-out;
+  cursor: pointer;
+}
+
+.zafe-map-marker:hover {
+  transform: scale(1.12);
+  z-index: 1000;
+}
+
+.zafe-map-marker__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 9999px;
+  display: block;
+}
+
+.zafe-map-marker__fallback {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background-color: var(--color-perdido);
+  color: #ffffff;
+}
+
+.zafe-map-cluster {
+  display: flex;
+  width: 42px;
+  height: 42px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #ffffff;
+  border-radius: 9999px;
+  background-color: var(--color-perdido);
+  color: #ffffff;
+  font-family: var(--font-figtree), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1;
-  text-align: center;
+  letter-spacing: -0.01em;
+  font-variant-numeric: normal;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.28);
+  cursor: pointer;
+  transition: transform 150ms ease-out, filter 150ms ease-out;
 }
 
-.zafe-map-marker--lost {
-  outline: 3px solid var(--color-perdido);
-}
-
-.zafe-map-marker--found {
-  outline: 3px solid var(--color-encontrado);
+.zafe-map-cluster:hover {
+  transform: scale(1.14);
+  filter: brightness(0.85);
 }
 
 .zafe-map-popup .leaflet-popup-content {
   margin: 12px;
+}
+
+.zafe-map-popup .leaflet-popup-content a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.zafe-map-popup-btn-primary {
+  color: #ffffff !important;
 }
 
 /*
