@@ -102,9 +102,9 @@ export function SiteHeader({ signedIn }: Readonly<{ signedIn: boolean }>) {
             style={{
               left: isMapPage ? "50%" : compact ? compactLeft : "50%",
               transform: isMapPage
-                ? "translate(-50%, -50%) scale(0.55)"
+                ? "translate(-50%, calc(-50% - 1.5px)) scale(0.5)"
                 : compact
-                ? "translate(0%, -50%) scale(0.5)"
+                ? "translate(0%, calc(-50% - 1.5px)) scale(0.5)"
                 : "translate(-50%, calc(-50% - 1px)) scale(1)",
               transformOrigin: isMapPage
                 ? "center center"
