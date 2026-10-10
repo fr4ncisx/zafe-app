@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -55,6 +56,30 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     an error somebody already read.
   */
   const [nonce, setNonce] = useState(0);
+
+  useEffect(() => {
+    function handleUnhandledRejection(event: PromiseRejectionEvent) {
+      const reason = event.reason;
+      const stack =
+        typeof reason?.stack === "string"
+          ? reason.stack
+          : typeof reason?.message === "string"
+            ? reason.message
+            : "";
+      if (
+        stack.includes("chrome-extension://") ||
+        stack.includes("moz-extension://")
+      ) {
+        event.preventDefault();
+      }
+    }
+
+    window.addEventListener("unhandledrejection", handleUnhandledRejection);
+
+    return () => {
+      window.removeEventListener("unhandledrejection", handleUnhandledRejection);
+    };
+  }, []);
 
   const openAccount = useCallback((next?: string) => {
     setReason(next ?? null);

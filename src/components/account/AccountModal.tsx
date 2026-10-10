@@ -168,15 +168,26 @@ export function AccountModal({ open, reason, onClose }: Props) {
       */
       const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
 
+      const isAutoPublish =
+        typeof window !== "undefined" &&
+        (window.sessionStorage.getItem("zafe_auto_publish") === "true" ||
+          new URLSearchParams(window.location.search).get("autoPublish") === "1");
+
+      const currentPath = window.location.pathname;
+      const targetPath =
+        isAutoPublish && currentPath === "/publish"
+          ? "/publish?autoPublish=1"
+          : currentPath + window.location.search;
+
+      const callbackUrl = new URL("/auth/callback", window.location.origin);
+      if (targetPath && targetPath !== "/") {
+        callbackUrl.searchParams.set("next", targetPath);
+      }
+
       const { error } = await createSupabaseBrowserClient().auth.signInWithOAuth({
         provider: "google",
         options: {
-          /*
-            Same callback as the emailed link, and the same PKCE verifier: the
-            browser client keeps the verifier in a cookie, so Google comes back to
-            `/auth/callback` with a code that the server can trade.
-          */
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: callbackUrl.toString(),
         },
       });
 
@@ -210,10 +221,24 @@ export function AccountModal({ open, reason, onClose }: Props) {
     setBusy(true);
 
     try {
+      const isAutoPublish =
+        typeof window !== "undefined" &&
+        (window.sessionStorage.getItem("zafe_auto_publish") === "true" ||
+          new URLSearchParams(window.location.search).get("autoPublish") === "1");
+
+      const currentPath = window.location.pathname;
+      const targetPath =
+        isAutoPublish && currentPath === "/publish"
+          ? "/publish?autoPublish=1"
+          : currentPath + window.location.search;
+
       const response = await fetch("/api/auth/otp", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(parsed.data),
+        body: JSON.stringify({
+          ...parsed.data,
+          next: targetPath && targetPath !== "/" ? targetPath : undefined,
+        }),
       });
 
       if (response.status === 429) {

@@ -4,14 +4,8 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 import { supabasePublicEnv } from "@/lib/supabase-env";
+import { formatDisplayName, type UserSummary } from "@/lib/user";
 
-/**
- * Who is asking.
- *
- * Only what the application acts on: an identifier and an email, never the JWT.
- * The token stays inside the Supabase client, and a value that leaves this file is
- * a value that can end up in a log or a serialized payload by accident.
- */
 export type Session = {
   userId: string;
   email: string | null;
@@ -105,4 +99,26 @@ export async function hasSessionCookie(): Promise<boolean> {
   } = await supabase.auth.getSession();
 
   return Boolean(session);
+}
+
+export async function readUserSummary(): Promise<UserSummary | null> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.user) {
+    return null;
+  }
+
+  const user = session.user;
+  const fullName =
+    (user.user_metadata?.full_name as string | undefined) ??
+    (user.user_metadata?.name as string | undefined);
+  const email = user.email ?? null;
+
+  return {
+    displayName: formatDisplayName(fullName, email),
+    email,
+  };
 }

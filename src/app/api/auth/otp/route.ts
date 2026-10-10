@@ -1,4 +1,4 @@
-import { ipIdentifier, withRateLimit } from "@/lib/guards";
+import { checkBlacklistedRequest, ipIdentifier, withRateLimit } from "@/lib/guards";
 import { badRequest, problemResponse } from "@/lib/problem";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { siteUrl } from "@/lib/site";
@@ -17,6 +17,11 @@ import { otpRequestSchema } from "@/validations/auth";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const blacklisted = await checkBlacklistedRequest(request);
+  if (blacklisted) {
+    return blacklisted;
+  }
+
   return withRateLimit(request, "authOtp", ipIdentifier(request, "authOtp"), async () => {
     const body = await request.json().catch(() => null);
     // The same schema the form validates with, so the sentence a visitor reads for
@@ -41,10 +46,14 @@ export async function POST(request: Request) {
       gets a working session the first time instead of being told they do not
       exist.
     */
+    const callbackPath = parsed.data.next
+      ? `/auth/callback?next=${encodeURIComponent(parsed.data.next)}`
+      : "/auth/callback";
+
     const { error } = await supabase.auth.signInWithOtp({
       email: parsed.data.email,
       options: {
-        emailRedirectTo: new URL("/auth/callback", siteUrl).toString(),
+        emailRedirectTo: new URL(callbackPath, siteUrl).toString(),
         shouldCreateUser: true,
       },
     });
