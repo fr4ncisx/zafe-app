@@ -4,10 +4,10 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { CloverLogo } from "@/components/brand/CloverLogo";
 import { PublishedSkeleton } from "@/components/listings/ListingSkeleton";
 import { absoluteUrl } from "@/lib/site";
 import { TOKEN_COOKIE, TOKEN_COOKIE_PATH, parsePendingToken } from "@/lib/token-cookie";
+import { CopyPrivateLinkButton } from "@/app/published/CopyPrivateLinkButton";
 
 export const metadata: Metadata = {
   title: "Aviso publicado",
@@ -19,16 +19,12 @@ async function consumeToken() {
 
   const jar = await cookies();
 
-  // The path has to match the one the cookie was written with, or the browser
-  // keeps it and the private link is still there after "Ya lo guardé".
   jar.delete({ name: TOKEN_COOKIE, path: TOKEN_COOKIE_PATH });
 
   redirect("/published");
 }
 
 export default function PublishedPage() {
-  // The token lives in a cookie, which is runtime data, so the content
-  // resolves inside a Suspense boundary and the shell still prerenders.
   return (
     <Suspense fallback={<PublishedSkeleton />}>
       <PublishedContent />
@@ -44,63 +40,68 @@ async function PublishedContent() {
     : null;
 
   return (
-    <section className="flex flex-col gap-6 py-4">
-      <div className="flex flex-col gap-3">
-        <CloverLogo size={44} title="Zafé" />
-        <h1 className="text-3xl font-semibold tracking-tight text-texto">
+    <section className="flex flex-col items-center text-center gap-6 py-6 max-w-md mx-auto w-full px-4">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-texto">
           Tu aviso ya está publicado
         </h1>
-        <p className="max-w-2xl text-lg text-texto/80">
-          Ya aparece en el listado y se puede encontrar por búsqueda.
+        <p className="text-sm sm:text-base text-texto/80 max-w-sm">
+          Ya podés encontrarlo en el listado y en el mapa.
         </p>
       </div>
 
       {deleteLink ? (
         <div
           role="status"
-          className="flex flex-col gap-3 rounded-card border border-hoja-dark/40 bg-hoja-dark/5 p-6"
+          className="flex flex-col gap-5 rounded-2xl border border-hoja-dark/20 bg-hoja-dark/5 p-5 sm:p-6 shadow-2xs w-full text-center"
         >
-          <h2 className="text-lg font-semibold text-texto">
-            Guardá este enlace privado
-          </h2>
-          <p className="text-texto/80">
-            Con tu cuenta podés borrar o marcar como resuelto el aviso. Si perdés el
-            enlace privado, entrá con tu cuenta desde cualquier navegador y sigue
-            gestionándolo.
-          </p>
-          <code className="block overflow-x-auto rounded-md border border-borde bg-white px-4 py-3 text-sm break-all text-texto">
-            {deleteLink}
-          </code>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col items-center gap-1.5 text-center">
+            <h2 className="text-base sm:text-lg font-bold text-texto">
+              Enlace privado de tu aviso
+            </h2>
+            <p className="text-xs sm:text-sm text-texto/80 leading-relaxed max-w-sm">
+              Tu aviso quedó asociado a tu cuenta para que puedas editarlo o darlo de baja desde tu perfil. También podés guardar este enlace privado de respaldo:
+            </p>
+          </div>
+
+          <CopyPrivateLinkButton link={deleteLink} />
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1 w-full">
             <Link
               href={`/post/${pending?.listingId ?? ""}`}
-              className="rounded-full border border-borde bg-white px-5 py-2 font-medium text-texto hover:bg-durazno/10"
+              className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center rounded-xl border border-borde bg-white px-5 text-xs sm:text-sm font-semibold text-texto shadow-2xs transition hover:bg-neutral-50 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              Ver mi aviso
+              Ver mi aviso publicado
             </Link>
-            <form action={consumeToken}>
+            <form action={consumeToken} className="w-full sm:w-auto">
               <button
                 type="submit"
-                className="rounded-full bg-primary px-5 py-2 font-medium text-white transition-colors hover:bg-primary-dark"
+                className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center rounded-xl bg-primary px-5 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-primary-dark active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                Ya lo guardé
+                Listo, ya lo copié
               </button>
             </form>
           </div>
         </div>
       ) : (
-        <div className="rounded-card border border-borde bg-white p-6">
-          <p className="text-texto/80">
-            El enlace privado ya no está disponible. Se muestra durante los diez
-            minutos siguientes a la publicación y se descarta al ocultarlo.
-            Como no hay cuentas de usuario, no hay forma de recuperarlo.
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-borde bg-white p-5 sm:p-6 shadow-2xs w-full text-center">
+          <h2 className="text-base font-bold text-texto">
+            Aviso activo
+          </h2>
+          <p className="text-xs sm:text-sm text-texto/80 leading-relaxed max-w-sm">
+            El enlace privado temporal ya fue retirado de esta pantalla. Podés consultar, editar o dar de baja tu aviso en cualquier momento ingresando a tu cuenta desde el menú superior.
           </p>
         </div>
       )}
 
-      <Link href="/" className="font-medium text-primary hover:underline">
-        Volver al inicio
-      </Link>
+      <div className="flex justify-center w-full">
+        <Link
+          href="/"
+          className="inline-flex items-center justify-center text-xs sm:text-sm font-semibold text-primary-dark hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          ← Volver al inicio
+        </Link>
+      </div>
     </section>
   );
 }
