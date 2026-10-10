@@ -106,6 +106,16 @@ The boundary between server execution and the client bundle is strictly enforced
    - Modal and drawer dialogs utilize damped harmonic spring physics.
    - Full compliance with `@media (prefers-reduced-motion: reduce)`: all transitions and animations must stop immediately (`motion-reduce:duration-0`).
 6. **Unobstructed interactivity:** Fixed or floating controls must never obscure underlying interactive elements, cards, or text.
+7. **Clinical UX Writing, Visual Centering & Chromatic Accessibility:**
+   - **Zero brand redundancy:** Never duplicate application brand names ("Zafé") or brand marks in content bodies, cards, or confirmation views if the layout header or footer already displays them.
+   - **Semantic precision in actions (CTAs):** Buttons and action controls must describe their concrete outcome unambiguously. Never use deceptive or ambiguous labels like "Ocultar" for operations that discard, consume, or invalidate temporary tokens.
+   - **Zero administrative or corporate jargon:** Never use bureaucratic terms like "administración", "panel", "gestión corporativa", or "operar". Use clear, human, direct verbs focused on the user's task ("dar de baja", "ver en tu perfil", "marcar como resuelto").
+   - **Geometric visual centering:** Focus views and confirmation layouts must maintain strict geometric centering (`max-w-md mx-auto items-center text-center`) with balanced whitespace and symmetric interactive controls.
+   - **Strict human chromatic accessibility (WCAG 2.2 AAA):**
+     - Color pairings must guarantee effortless human readability. Primary body text requires a minimum 7:1 contrast ratio against background surfaces (`text-texto` on light backgrounds).
+     - Pale or desaturated greens are strictly prohibited for text on light backgrounds due to visual strain and accessibility failure.
+     - Secondary copy must maintain at least 4.5:1 to 7:1 contrast ratios (`text-texto/80`).
+     - Tonal backgrounds (`bg-hoja-dark/5`, `bg-alerta/5`) must always pair with high-contrast text tokens (`text-texto`).
 
 ---
 
@@ -145,6 +155,8 @@ A task is complete only when all quality gates pass:
 | Security dependency audit | `bun run audit` |
 | Local database service start | `bun run db:start` |
 | Local database service stop | `bun run db:stop` |
+| Docker build (multi-stage) | `docker build -t zafe .` |
+| Docker run (production container) | `docker run -p 3000:3000 --env-file .env zafe` |
 
 ---
 

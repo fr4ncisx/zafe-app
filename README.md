@@ -2,9 +2,9 @@
 
 # Zafé
 
-**Publish and find lost objects and pets in Santa Fe, with a magic-link account**
+**Publish and find lost objects and pets in Santa Fe and Paraná metropolitan area, with a magic-link account**
 
-Lost and found platform for Santa Fe, Argentina — contact details stay encrypted until a visitor asks for them.
+Lost and found platform for Santa Fe and Paraná, Argentina — contact details stay encrypted until a visitor asks for them.
 
 [![Next.js](https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-087ea4?style=flat-square&logo=react&logoColor=white)](https://react.dev)
@@ -13,7 +13,7 @@ Lost and found platform for Santa Fe, Argentina — contact details stay encrypt
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169e1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)](https://vercel.com)
 
-[**Agent Guide**](AGENTS.md) · [**Deploy**](DEPLOY.md)
+[**Agent Guide**](AGENTS.md) · [**Deploy**](DEPLOY.md) · [**API Docs**](http://localhost:3000/docs)
 
 </div>
 
@@ -133,6 +133,7 @@ Visit **http://localhost:3000** and publish a test listing at **http://localhost
 - [Usage](#usage)
   - [Publish a listing](#publish-a-listing)
   - [Find a listing](#find-a-listing)
+  - [Interactive API Documentation (Swagger / OpenAPI)](#interactive-api-documentation-swagger--openapi)
   - [Capabilities](#capabilities)
   - [Gates](#gates)
 - [Limitations and Security](#limitations-and-security)
@@ -213,7 +214,7 @@ The system consists of 6 main components:
 
 > **Warning:** Never prefix a secret with `NEXT_PUBLIC_`. Every variable carrying that prefix is compiled into the browser bundle and is readable by any visitor.
 
-> **Map key:** The map uses CARTO basemaps with OpenStreetMap data and required attribution. The CARTO key is intentionally public and must be restricted by origin; it is not a secret. The tile URL uses CARTO's `/rastertiles/light_all/...?...key=` format. Next.js compiles `NEXT_PUBLIC_*` values when `bun dev` starts, so restart the dev server after changing `.env` or `.env.local`. If CARTO rejects the key, development falls back to OpenStreetMap tiles and reports the fallback without exposing the key. Address search uses Photon through the server proxy and is controlled by `GEOCODER_ALLOWED_HOSTS`.
+> **Map key:** The map uses CARTO basemaps with OpenStreetMap data and required attribution. The CARTO key is intentionally public and must be restricted by origin; it is not a secret. The tile URL uses CARTO's `/rastertiles/light_all/...?...key=` format. Next.js compiles `NEXT_PUBLIC_*` values when `bun dev` starts, so restart the dev server after changing `.env` or `.env.local`. If CARTO rejects the key, development falls back to OpenStreetMap tiles and reports the fallback without exposing the key. Address search uses a local metropolitan street catalog and in-memory cache with Nominatim upstream fallback controlled by `GEOCODER_ALLOWED_HOSTS`.
 
 > **Note:** The bucket needs a CORS rule allowing `PUT` from the site origin. The browser uploads the photo straight to storage, and without the rule the visitor sees "Falló la subida de la foto". The local storage server already ships one.
 
@@ -237,6 +238,19 @@ The system consists of 6 main components:
 2. Open a listing to see the description, the map, and the photo.
 3. Select **revear contacto** to decrypt the contact details.
 4. Share the listing link with the Web Share API or the clipboard.
+
+### Interactive API Documentation (Swagger / OpenAPI)
+
+Zafe provides an interactive, Swagger-style API explorer and OpenAPI 3.1 schema:
+
+- **Interactive API Explorer (Swagger UI alternative)**: Visit **http://localhost:3000/docs**
+  - Live query testing with real HTTP responses
+  - Filtering by tag (Listings, Auth, Media & Uploads, Geo)
+  - Detailed parameter and payload schemas
+  - Auto-generated `cURL` snippets
+- **Raw OpenAPI 3.1 Specification (JSON)**: Visit **http://localhost:3000/api/openapi**
+
+> **Environment Control:** `/docs` and `/api/openapi` are enabled by default in local development (`NODE_ENV !== "production"`). To enable them in production, set `ENABLE_API_DOCS="true"` in your environment variables.
 
 ### Capabilities
 
@@ -305,6 +319,8 @@ visitor's-eye check before going live, the restore procedure, and the launch che
 
 Short version: create staging first, verify it with the checklist, rehearse the restore, then
 production. Migrations run by hand through the **Database migrations** workflow, never on every push.
+
+For containerized environments, build with `docker build -t zafe .` and run via `docker run -p 3000:3000 --env-file .env zafe`.
 
 ---
 

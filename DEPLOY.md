@@ -147,6 +147,26 @@ Two variables exist for local work and must stay unset in production:
 
 ---
 
+## 5b. Docker (Containerized Production)
+
+A multi-stage `Dockerfile` is provided for running Zafé in containerized environments.
+
+1. Build the production image:
+
+   ```bash
+   docker build -t zafe .
+   ```
+
+2. Run the container with validated environment variables:
+
+   ```bash
+   docker run -d --name zafe -p 3000:3000 --env-file .env zafe
+   ```
+
+The container runs as non-root user `nextjs` (UID 1001) listening on port 3000.
+
+---
+
 ## 6. Sentry
 
 1. Create the project with the **Next.js** platform.
