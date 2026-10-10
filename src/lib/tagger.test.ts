@@ -62,6 +62,16 @@ describe("tokenize", () => {
   it("folds accents, so a phone keyboard finds the same terms", () => {
     expect(tokenize("Cámara y GAFAS")).toEqual(["camara", "gafa"]);
   });
+
+  it("drops keyboard mashing and gibberish", () => {
+    expect(tokenize("sasdas y dsadasd")).toEqual([]);
+    expect(tokenize("asdfghjkl zxcvbnm")).toEqual([]);
+  });
+
+  it("drops calendar months and filler interaction words", () => {
+    expect(tokenize("Perdí en enero por favor")).toEqual([]);
+    expect(tokenize("Publicado en febrero con recompensa")).toEqual([]);
+  });
 });
 
 describe("scoreTerms", () => {

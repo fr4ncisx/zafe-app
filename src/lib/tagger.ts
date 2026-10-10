@@ -53,7 +53,15 @@ const FUNCTION_WORDS = new Set([
   "asunto", "avenida", "aviso", "avisos", "calle", "camino", "caso", "cosa",
   "cosas", "detalle", "detalles", "dia", "domingo", "largo", "lugar", "manana",
   "forma", "fotos", "foto", "imagen", "medida", "mensaje", "momento", "noche",
-  "parte", "publicacion", "ruta", "tarde", "tiempo", "zona", "ayer", "hoy",
+  "parte", "publicacion", "publicado", "publicada", "ruta", "tarde", "tiempo", "zona", "ayer", "hoy",
+  // Calendar: months and days.
+  "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+  "septiembre", "setiembre", "octubre", "noviembre", "diciembre",
+  "lunes", "martes", "miercoles", "jueves", "viernes", "sabado",
+  // Temporal and interaction filler.
+  "semana", "pasado", "pasada", "proximo", "proxima", "mediodia", "madrugada",
+  "temprano", "despues", "alrededor", "inmediaciones", "favor", "gracias",
+  "contacto", "telefono", "celular", "comunicarse", "recompensa",
 ]);
 
 /**
@@ -103,6 +111,44 @@ export type TaggerInput = {
 };
 
 /**
+ * Detects keyboard-mashing or random non-words.
+ */
+export function isGibberishTerm(term: string): boolean {
+  if (term.length < MIN_TERM_LENGTH) return true;
+
+  const vowels = (term.match(/[aeiou]/g) || []).length;
+  if (vowels === 0) return true;
+
+  if (vowels / term.length < 0.20 && term.length >= 6) return true;
+  if (vowels / term.length > 0.85 && term.length >= 6) return true;
+
+  if (/[bcdfghjklmnpqrstvwxyz]{4,}/.test(term)) return true;
+
+  if (/(.)\1{2,}/.test(term)) return true;
+
+  if (/(.{2,3})\1{1,}/.test(term) && term.length >= 5) return true;
+
+  if (/^(..+)\1+$/.test(term)) return true;
+
+  if (/^(?:as|sa|da|ad|sd|ds){2,}[a-z]?$/i.test(term)) return true;
+
+  if (/^[asdfghjkl]{5,}$/.test(term) && !/^[a-z]*(?:lla|cha|aja|ala|ada|aza)[a-z]*$/.test(term) && (term.includes("asd") || term.includes("sda") || term.includes("dsa") || term.includes("asdf"))) {
+    return true;
+  }
+
+  const mashingPatterns = [
+    /^[asdfghjkl]{6,}$/,
+    /^[qwertyuiop]{6,}$/,
+    /^[zxcvbnm]{5,}$/,
+  ];
+  if (mashingPatterns.some((pattern) => pattern.test(term)) && vowels <= 1) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Folds a term to a single form so "llaves" and "llave" do not become two
  * categories.
  *
@@ -133,10 +179,18 @@ export function tokenize(text: string): string[] {
         return false;
       }
 
-      return !FUNCTION_WORDS.has(term);
+      if (FUNCTION_WORDS.has(term)) {
+        return false;
+      }
+
+      if (isGibberishTerm(term)) {
+        return false;
+      }
+
+      return true;
     })
     .map(normalizeTerm)
-    .filter((term) => term.length >= MIN_TERM_LENGTH);
+    .filter((term) => term.length >= MIN_TERM_LENGTH && !isGibberishTerm(term));
 }
 
 /** Weighted frequency of every term in the notice, best first. */

@@ -2,13 +2,18 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 
+import { decryptContact } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { buildSearchTerms } from "@/lib/search";
 import { listingPath } from "@/lib/slug";
 import { cleanGeneratedTitle } from "@/lib/text";
 import type { ListingQuery } from "@/validations/listing-query";
 
-import { Prisma, type Prisma as PrismaTypes } from "@/generated/prisma/client";
+import {
+  Prisma,
+  type ListingContactKind,
+  type Prisma as PrismaTypes,
+} from "@/generated/prisma/client";
 
 /** Listing pages and the api read through a five minute cache. */
 export const LISTING_REVALIDATE_SECONDS = 300;
@@ -440,6 +445,43 @@ export async function runListingGeometryQuery(
     radiusM: row.radiusM,
     line,
   };
+}
+
+export async function getListingOwnerId(id: string): Promise<string | null> {
+  const listing = await prisma.listing.findUnique({
+    where: { id },
+    select: { userId: true },
+  });
+
+  return listing?.userId ?? null;
+}
+
+export type OwnerContact = {
+  contact: string;
+  contactKind: ListingContactKind | null;
+};
+
+export async function getListingOwnerContact(
+  id: string,
+  userId: string,
+): Promise<OwnerContact | null> {
+  const listing = await prisma.listing.findFirst({
+    where: { id, userId },
+    select: { contactCiphertext: true, contactKind: true },
+  });
+
+  if (!listing) {
+    return null;
+  }
+
+  try {
+    return {
+      contact: decryptContact(listing.contactCiphertext),
+      contactKind: listing.contactKind,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**

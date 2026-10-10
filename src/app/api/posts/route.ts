@@ -1,6 +1,11 @@
 import { revalidateTag } from "next/cache";
 
-import { ipIdentifier, unauthorized, withRateLimit } from "@/lib/guards";
+import {
+  checkBlacklistedRequest,
+  ipIdentifier,
+  unauthorized,
+  withRateLimit,
+} from "@/lib/guards";
 import { badRequest, fieldErrors, problemResponse } from "@/lib/problem";
 import { sanitizeUploadedPhoto } from "@/lib/photo";
 import { serializeTokenCookie } from "@/lib/token-cookie";
@@ -10,6 +15,8 @@ import { createListing } from "@/services/listings";
 import { LISTINGS_TAG } from "@/services/listing-queries";
 import { createListingSchema } from "@/validations/listing";
 import { listingQuerySchema } from "@/validations/listing-query";
+import { recordNsfwStrike } from "@/lib/blacklist";
+import { getClientIp } from "@/lib/rate-limit";
 
 const REJECTION_MESSAGES: Record<string, string> = {
   missing: "La foto no llegó a subirse. Volvé a intentarlo.",
@@ -18,6 +25,7 @@ const REJECTION_MESSAGES: Record<string, string> = {
   "type-mismatch": "El tipo de foto no coincide con el archivo.",
   "not-an-image": "Ese archivo no es una imagen válida.",
   unreadable: "No pudimos procesar la foto. Probá con otra imagen.",
+  nsfw: "La foto contiene contenido explícito o inapropiado no permitido.",
 };
 
 /**
@@ -68,6 +76,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const blacklisted = await checkBlacklistedRequest(request);
+  if (blacklisted) {
+    return blacklisted;
+  }
+
   return withRateLimit(
     request,
     "createPost",
@@ -79,6 +92,11 @@ export async function POST(request: Request) {
 
       if (!session) {
         return unauthorized();
+      }
+
+      const userBlacklisted = await checkBlacklistedRequest(request, session.userId);
+      if (userBlacklisted) {
+        return userBlacklisted;
       }
 
       const body = await request.json().catch(() => null);
@@ -100,6 +118,37 @@ export async function POST(request: Request) {
       });
 
       if (!photo.ok) {
+        if (photo.reason === "nsfw") {
+          const ip = getClientIp(request.headers);
+          const strikeResult = await recordNsfwStrike(`ip:${ip}`);
+          if (session.userId) {
+            await recordNsfwStrike(`user:${session.userId}`);
+          }
+
+          if (strikeResult.blocked) {
+            return problemResponse({
+              status: 403,
+              title: "Acceso suspendido temporalmente",
+              detail:
+                "Tu acceso a la plataforma fue suspendido temporalmente por 6 horas debido a reiterados intentos de subir contenido no permitido.",
+            });
+          }
+
+          return problemResponse({
+            status: 400,
+            title: "Foto inválida",
+            detail: "La foto contiene contenido explícito o inapropiado no permitido.",
+            errors: {
+              photoKey: [
+                "La foto contiene contenido explícito o inapropiado no permitido.",
+              ],
+              nsfw: [
+                `Infracción ${strikeResult.strikes} de 3 registradas.`,
+              ],
+            },
+          });
+        }
+
         const message =
           REJECTION_MESSAGES[photo.reason] ?? "No pudimos validar la foto.";
 

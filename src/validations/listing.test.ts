@@ -54,6 +54,18 @@ describe("createListingSchema", () => {
     ).toThrow();
   });
 
+  it("rejects titles or descriptions with explicit prohibited text", () => {
+    expect(() =>
+      createListingSchema.parse({ ...validListing, title: "Se la garcharon" }),
+    ).toThrow(/no permitido/);
+    expect(() =>
+      createListingSchema.parse({ ...validListing, title: "Una mujer en gomas" }),
+    ).toThrow(/no permitido/);
+    expect(() =>
+      createListingSchema.parse({ ...validListing, description: "Video porno explícito" }),
+    ).toThrow(/no permitido/);
+  });
+
   it("rejects coordinates outside Santa Fe", () => {
     expect(() =>
       createListingSchema.parse({ ...validListing, lat: -34.6, lng: -58.38 }),
@@ -71,6 +83,58 @@ describe("createListingSchema", () => {
     });
 
     expect(parsed.lat).toBe(-31.657);
+  });
+
+  it("accepts coordinates in Parana and Los Zapallos", () => {
+    const paranaListing = createListingSchema.parse({
+      ...validListing,
+      locationLabel: "Peatonal San Martín, Paraná",
+      lat: -31.733,
+      lng: -60.529,
+    });
+    expect(paranaListing.lat).toBe(-31.733);
+
+    const zapallosListing = createListingSchema.parse({
+      ...validListing,
+      locationLabel: "Ruta 1 km 26, Los Zapallos",
+      lat: -31.455,
+      lng: -60.485,
+    });
+    expect(zapallosListing.lat).toBe(-31.455);
+  });
+
+  it("rejects coordinates placed in uninhabitable water bodies", () => {
+    expect(() =>
+      createListingSchema.parse({
+        ...validListing,
+        lat: -31.615,
+        lng: -60.67,
+      }),
+    ).toThrow(/agua o no habitable/i);
+
+    expect(() =>
+      createListingSchema.parse({
+        ...validListing,
+        lat: -31.7,
+        lng: -60.59,
+      }),
+    ).toThrow(/agua o no habitable/i);
+  });
+
+  it("permits water coordinates when locationKind is ROUTE", () => {
+    const routeListing = createListingSchema.parse({
+      ...validListing,
+      locationKind: "ROUTE",
+      lat: -31.7,
+      lng: -60.59,
+      line: [
+        [-60.7, -31.64],
+        [-60.59, -31.7],
+        [-60.52, -31.73],
+      ],
+      routeId: "linea-fluviales",
+    });
+    expect(routeListing.locationKind).toBe("ROUTE");
   });
 
   it("requires a radius for an area", () => {
@@ -99,31 +163,31 @@ describe("createListingSchema", () => {
     ).toThrow();
   });
 
-  it("requires a line with at least two points for a route", () => {
+  it("requires a routeId for a bus line listing", () => {
     expect(() =>
       createListingSchema.parse({ ...validListing, locationKind: "ROUTE" }),
-    ).toThrow(/línea/i);
-
-    expect(() =>
-      createListingSchema.parse({
-        ...validListing,
-        locationKind: "ROUTE",
-        line: [[-60.7, -31.63]],
-      }),
-    ).toThrow();
+    ).toThrow(/línea de colectivo/i);
   });
 
-  it("accepts a route as lng lat pairs", () => {
+  it("accepts a route with routeId and centroid without vector line", () => {
     const parsed = createListingSchema.parse({
       ...validListing,
       locationKind: "ROUTE",
-      line: [
-        [-60.7, -31.6333],
-        [-60.75, -31.64],
-      ],
+      routeId: "linea-1",
     });
 
-    expect(parsed.line).toHaveLength(2);
+    expect(parsed.locationKind).toBe("ROUTE");
+    expect(parsed.routeId).toBe("linea-1");
+  });
+
+  it("rejects routeId on a point listing", () => {
+    expect(() =>
+      createListingSchema.parse({
+        ...validListing,
+        locationKind: "POINT",
+        routeId: "linea-1",
+      }),
+    ).toThrow();
   });
 
   it("rejects a line on a point listing", () => {

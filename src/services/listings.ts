@@ -1,5 +1,6 @@
 import "server-only";
 
+import { sanitizeContact } from "@/lib/contact";
 import { createTokenPair, encryptContact } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { listingSearchText } from "@/lib/search";
@@ -99,7 +100,7 @@ export async function createListing(
         lat: input.lat,
         lng: input.lng,
         radiusM: input.radiusM ?? null,
-        contactCiphertext: encryptContact(input.contact),
+        contactCiphertext: encryptContact(sanitizeContact(input.contactKind, input.contact)),
         // Not personal data: this says which shape the ciphertext is, so the
         // interface knows whether to open WhatsApp, Instagram or a mail client.
         contactKind: input.contactKind,

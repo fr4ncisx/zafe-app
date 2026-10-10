@@ -3,18 +3,11 @@ import { z } from "zod";
 import { contactKindSchema, instagramSchema, whatsappSchema } from "@/lib/contact";
 import { ALLOWED_IMAGE_TYPES } from "@/lib/image";
 import { stripHtml } from "@/lib/text";
+import { containsProhibitedText } from "@/lib/text-moderation";
 
-/**
- * Bounding box for the province of Santa Fe city and its metro area, which
- * includes Santo Tome. Anything outside is rejected before it reaches the
- * database.
- */
-export const SANTA_FE_BOUNDS = {
-  minLat: -32.1,
-  maxLat: -31.55,
-  minLng: -60.85,
-  maxLng: -60.6,
-} as const;
+import { METROPOLITAN_BOUNDS, isPointInWaterBody } from "@/lib/geo-zones";
+
+export const SANTA_FE_BOUNDS = METROPOLITAN_BOUNDS;
 
 export const listingTypeSchema = z.enum(["LOST", "FOUND"]);
 export const locationKindSchema = z.enum(["POINT", "AREA", "ROUTE"]);
@@ -22,15 +15,14 @@ export const photoContentTypeSchema = z.enum(ALLOWED_IMAGE_TYPES);
 
 export const latSchema = z
   .number()
-  .min(SANTA_FE_BOUNDS.minLat, "Coordenada fuera de Santa Fe")
-  .max(SANTA_FE_BOUNDS.maxLat, "Coordenada fuera de Santa Fe");
+  .min(METROPOLITAN_BOUNDS.minLat, "Coordenada fuera de la región metropolitana")
+  .max(METROPOLITAN_BOUNDS.maxLat, "Coordenada fuera de la región metropolitana");
 
 export const lngSchema = z
   .number()
-  .min(SANTA_FE_BOUNDS.minLng, "Coordenada fuera de Santa Fe")
-  .max(SANTA_FE_BOUNDS.maxLng, "Coordenada fuera de Santa Fe");
+  .min(METROPOLITAN_BOUNDS.minLng, "Coordenada fuera de la región metropolitana")
+  .max(METROPOLITAN_BOUNDS.maxLng, "Coordenada fuera de la región metropolitana");
 
-/** Plain text with no markup, length checked after stripping. */
 function plainText(min: number, max: number, label: string) {
   return z
     .string()
@@ -39,7 +31,11 @@ function plainText(min: number, max: number, label: string) {
       z
         .string()
         .min(min, `${label} es muy corto`)
-        .max(max, `${label} es muy largo`),
+        .max(max, `${label} es muy largo`)
+        .refine(
+          (val) => !containsProhibitedText(val),
+          `${label} contiene vocabulario o contenido no permitido`,
+        ),
     );
 }
 
@@ -53,7 +49,7 @@ export const createListingSchema = z
     type: listingTypeSchema,
     
     title: plainText(4, 120, "El título"),
-    description: plainText(10, 2000, "La descripción"),
+    description: plainText(4, 2000, "La descripción"),
     locationLabel: plainText(3, 160, "La ubicación"),
     locationKind: locationKindSchema,
 
@@ -68,13 +64,10 @@ export const createListingSchema = z
       .max(50_000, "El radio máximo es 50 km")
       .optional(),
 
-    /** Required when `locationKind` is `ROUTE`. Two points minimum. */
-    line: z.array(linePointSchema).min(2, "Trazá al menos dos puntos").optional(),
-
-    /** Optional predefined line identifier from `src/data/lines`. */
+    line: z.array(linePointSchema).optional(),
     routeId: z.string().max(60).optional(),
 
-    contact: plainText(5, 120, "El contacto"),
+    contact: plainText(1, 120, "El contacto"),
 
     /*
       The contact is checked against the shape of the application it opens.
@@ -157,11 +150,19 @@ export const createListingSchema = z
       });
     }
 
-    if (value.locationKind === "ROUTE" && (!value.line || value.line.length < 2)) {
+    if (value.locationKind === "ROUTE" && !value.routeId) {
       ctx.addIssue({
         code: "custom",
-        path: ["line"],
-        message: "Trazá la línea en el mapa",
+        path: ["routeId"],
+        message: "Elegí la línea de colectivo",
+      });
+    }
+
+    if (value.locationKind !== "ROUTE" && value.routeId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["routeId"],
+        message: "La línea solo aplica a avisos de colectivo",
       });
     }
 
@@ -169,7 +170,16 @@ export const createListingSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["line"],
-        message: "La línea solo aplica a avisos de líneas de colectivo",
+        message: "La línea solo aplica a avisos de colectivo",
+      });
+    }
+
+    if (value.locationKind !== "ROUTE" && isPointInWaterBody(value.lat, value.lng)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["lat"],
+        message:
+          "La ubicación seleccionada está en una zona de agua o no habitable (río, laguna o bañado). Por favor, marcá el punto sobre tierra firme.",
       });
     }
   });
@@ -191,14 +201,22 @@ export const presignUploadSchema = z.object({
 export type PresignUploadInput = z.infer<typeof presignUploadSchema>;
 
 /** Query of `GET /api/geocode`. */
-export const geocodeQuerySchema = z.object({
-  q: z
-    .string()
-    .trim()
-    .min(3, "Escribí al menos 3 caracteres")
-    .max(120, "La búsqueda es demasiado larga")
-    .regex(/^[\p{L}\p{N}\s.,'-]+$/u, "La búsqueda tiene caracteres inválidos"),
-});
+export const geocodeQuerySchema = z
+  .object({
+    q: z
+      .string()
+      .trim()
+      .min(3, "Escribí al menos 3 caracteres")
+      .max(120, "La búsqueda es demasiado larga")
+      .regex(/^[\p{L}\p{N}\s.,'-]+$/u, "La búsqueda tiene caracteres inválidos")
+      .optional(),
+    lat: latSchema.optional(),
+    lng: lngSchema.optional(),
+  })
+  .refine(
+    (data) => Boolean(data.q || (data.lat !== undefined && data.lng !== undefined)),
+    "Escribí una dirección o indicá coordenadas.",
+  );
 
 /** Path parameter shared by every listing route. */
 export const listingIdSchema = z.string().uuid("Identificador inválido");

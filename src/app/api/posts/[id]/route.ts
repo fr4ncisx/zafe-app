@@ -1,13 +1,10 @@
 import { badRequest, notFound, problemResponse } from "@/lib/problem";
+import { readSession } from "@/lib/supabase/server";
 import { deleteListing } from "@/services/listing-lifecycle";
 import { listingIdSchema } from "@/validations/listing";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-/**
- * Deletes a listing. The private token travels in the `x-delete-token` header,
- * never in the query string, so it stays out of access logs and referrers.
- */
 export async function DELETE(request: Request, context: RouteContext) {
   const { id } = await context.params;
 
@@ -18,8 +15,9 @@ export async function DELETE(request: Request, context: RouteContext) {
   }
 
   const token = request.headers.get("x-delete-token");
+  const session = await readSession();
 
-  const result = await deleteListing(parsedId.data, token);
+  const result = await deleteListing(parsedId.data, token, session?.userId);
 
   if (result.ok) {
     return Response.json({ deleted: result.id });

@@ -33,38 +33,38 @@ export type ListingMutationResult =
   | { ok: true; id: string }
   | { ok: false; reason: "not-found" | "invalid-token" };
 
-/** Finds a listing by id and checks the presented private token. */
 async function authorize(
   id: string,
   token: string | null,
+  userId?: string | null,
 ): Promise<ListingMutationResult> {
-  if (!token) {
-    return { ok: false, reason: "invalid-token" };
-  }
-
   const listing = await prisma.listing.findUnique({
     where: { id },
-    select: { id: true, deletionTokenHash: true },
+    select: { id: true, deletionTokenHash: true, userId: true },
   });
 
   if (!listing) {
     return { ok: false, reason: "not-found" };
   }
 
-  if (!verifyToken(token, listing.deletionTokenHash)) {
+  if (userId && listing.userId && listing.userId === userId) {
+    return { ok: true, id: listing.id };
+  }
+
+  if (!token || !verifyToken(token, listing.deletionTokenHash)) {
     return { ok: false, reason: "invalid-token" };
   }
 
   return { ok: true, id: listing.id };
 }
 
-/** Marks a listing as resolved. The listing stays reachable by direct link. */
 export async function resolveListing(
   id: string,
   token: string | null,
   reason: ListingResolveReason = "UNKNOWN",
+  userId?: string | null,
 ): Promise<ListingMutationResult> {
-  const authorized = await authorize(id, token);
+  const authorized = await authorize(id, token, userId);
 
   if (!authorized.ok) {
     return authorized;
@@ -81,17 +81,12 @@ export async function resolveListing(
   return { ok: true, id };
 }
 
-/**
- * Deletes a listing and its photo.
- *
- * The database row goes first: a leftover object costs storage, a listing
- * pointing at a missing photo is worse.
- */
 export async function deleteListing(
   id: string,
   token: string | null,
+  userId?: string | null,
 ): Promise<ListingMutationResult> {
-  const authorized = await authorize(id, token);
+  const authorized = await authorize(id, token, userId);
 
   if (!authorized.ok) {
     return authorized;
@@ -122,7 +117,7 @@ export async function deleteListing(
 
 export type ContactReveal =
   | { ok: true; contact: string; contactKind: ListingContactKind | null }
-  | { ok: false; reason: "not-found" };
+  | { ok: false; reason: "not-found" | "corrupted" };
 
 /**
  * Decrypts the contact of a listing and increments the reveal counter.
@@ -147,15 +142,16 @@ export async function revealContact(id: string): Promise<ContactReveal> {
     select: { id: true },
   });
 
-  /*
-    The kind travels with the value so the interface can open the right
-    application instead of printing the value back for somebody to read off the
-    screen and type somewhere else. It is not personal data: it says which shape the
-    ciphertext is, not who wrote it.
-  */
+  let contact: string;
+  try {
+    contact = decryptContact(listing.contactCiphertext);
+  } catch {
+    return { ok: false, reason: "corrupted" };
+  }
+
   return {
     ok: true,
-    contact: decryptContact(listing.contactCiphertext),
+    contact,
     contactKind: listing.contactKind,
   };
 }
