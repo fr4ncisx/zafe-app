@@ -141,12 +141,15 @@ export async function fillPublishForm(
     .getByRole("radio", { name: options.type === "FOUND" ? "Lo encontré" : "Lo perdí" })
     .check();
 
-  // No "qué es" control: the category is read out of the title and the
-  // description when the notice is saved.
   await page.getByLabel("Título").fill(title);
   await page.getByLabel("Descripción").fill(description);
+
+  const nextToLocation = page.getByRole("button", { name: "Continuar a Ubicación" });
+  if (await nextToLocation.isVisible()) {
+    await nextToLocation.click();
+  }
+
   await page.getByLabel("Ubicación (texto)").fill(locationLabel);
-  await page.getByLabel("WhatsApp").fill(contact);
 
   if (options.locationKind === "AREA") {
     await page
@@ -160,6 +163,13 @@ export async function fillPublishForm(
       .click();
     await drawRoute(page);
   }
+
+  const nextToContact = page.getByRole("button", { name: "Continuar a Contacto" });
+  if (await nextToContact.isVisible()) {
+    await nextToContact.click();
+  }
+
+  await page.getByLabel("WhatsApp").fill(contact);
 
   if (photo) {
     await uploadPhoto(page, photo);

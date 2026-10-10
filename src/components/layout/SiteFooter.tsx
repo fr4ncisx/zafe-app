@@ -15,7 +15,7 @@ export function SiteFooter() {
   if (
     (pathname?.startsWith("/post/") && !pathname.includes("/delete")) ||
     pathname === "/map" ||
-    pathname === "/map-preview"
+    pathname === "/publish"
   ) {
     return null;
   }

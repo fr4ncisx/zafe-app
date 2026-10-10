@@ -12,11 +12,6 @@ import {
 
 import { NoPhotoIcon } from "@/components/brand/icons";
 
-type ListingPlaceholderProps = {
-  category?: string | null;
-  type: "LOST" | "FOUND";
-};
-
 const CATEGORY_ICONS = [
   { terms: ["mascota", "perro", "gato", "animal"], kind: "pet" },
   { terms: ["bicicleta", "bici"], kind: "bike" },
@@ -82,10 +77,44 @@ function PlaceholderIcon({ kind }: { kind: PlaceholderKind }) {
   }
 }
 
+type ListingPlaceholderProps = {
+  category?: string | null;
+  type: "LOST" | "FOUND";
+  variant?: "card" | "story";
+};
+
 export function ListingPlaceholder({
   category,
   type,
+  variant = "card",
 }: ListingPlaceholderProps) {
+  if (variant === "story") {
+    const isLost = type === "LOST";
+    return (
+      <div className="relative flex h-full w-full flex-col items-center justify-center p-6 bg-neutral-900 text-white select-none">
+        <div
+          className={`absolute inset-0 opacity-25 ${
+            isLost
+              ? "bg-radial-[circle_at_center,_var(--color-perdido)_0%,_transparent_70%]"
+              : "bg-radial-[circle_at_center,_var(--color-encontrado)_0%,_transparent_70%]"
+          }`}
+        />
+        <div className="relative z-1 flex flex-col items-center gap-3">
+          <div
+            className={`flex size-20 sm:size-24 items-center justify-center rounded-3xl border border-white/15 bg-white/10 backdrop-blur-md shadow-lg ${
+              isLost ? "text-perdido-light" : "text-encontrado-light"
+            }`}
+          >
+            <PlaceholderIcon kind={placeholderKind(category)} />
+          </div>
+          <span className="rounded-full border border-white/20 bg-black/40 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-white/90 backdrop-blur-sm shadow-sm">
+            Sin foto
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   const typeClasses =
     type === "LOST"
       ? "bg-perdido-soft text-perdido"
@@ -93,7 +122,7 @@ export function ListingPlaceholder({
 
   return (
     <div
-      className={`flex h-full w-full flex-col items-center justify-start pt-12 sm:pt-16 pb-20 gap-1 sm:gap-2 ${typeClasses}`}
+      className={`flex h-full w-full flex-col items-center justify-center pb-8 gap-1.5 sm:gap-2 ${typeClasses}`}
     >
       <PlaceholderIcon kind={placeholderKind(category)} />
       <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide opacity-80">
