@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { PublicListing } from "@/services/listing-queries";
 
 const NoticesMap = dynamic(() => import("@/components/map/NoticesMap").then((module) => module.NoticesMap), {
   ssr: false,
@@ -9,6 +10,11 @@ const NoticesMap = dynamic(() => import("@/components/map/NoticesMap").then((mod
   ),
 });
 
-export function LazyNoticesMap() {
-  return <NoticesMap />;
+type LazyNoticesMapProps = {
+  initialListings?: PublicListing[];
+};
+
+export function LazyNoticesMap({ initialListings }: LazyNoticesMapProps) {
+  return <NoticesMap initialListings={initialListings} />;
 }
+

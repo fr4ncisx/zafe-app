@@ -14,7 +14,7 @@ const validEnv = {
   OBJECT_STORAGE_PUBLIC_BASE_URL: "https://cdn.example.com",
   UPSTASH_REDIS_REST_URL: "https://redis.example.com",
   UPSTASH_REDIS_REST_TOKEN: "redis-token",
-  GEOCODER_ALLOWED_HOSTS: "photon.komoot.io",
+  GEOCODER_ALLOWED_HOSTS: "nominatim.openstreetmap.org",
 };
 
 const fetchMock = vi.fn();
@@ -25,13 +25,6 @@ async function loadModule(hosts = validEnv.GEOCODER_ALLOWED_HOSTS) {
   vi.stubGlobal("fetch", fetchMock);
 
   return import("./geocoder");
-}
-
-function photonResponse(features: unknown[]) {
-  return new Response(JSON.stringify({ features }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
 }
 
 describe("geocoder", () => {
@@ -47,139 +40,214 @@ describe("geocoder", () => {
     vi.resetModules();
   });
 
-  it("maps photon features to labels and coordinates", async () => {
+  it("resolves Santa Fe streets locally without external network call", async () => {
     const { searchAddresses } = await loadModule();
-    fetchMock.mockResolvedValue(
-      photonResponse([
-        {
-          properties: {
-            name: "Santa Fe",
-            street: "San Martín",
-            housenumber: "1450",
-            city: "Santa Fe",
-            state: "Santa Fe",
-          },
-          geometry: { coordinates: [-60.7, -31.6333] },
-        },
-      ]),
-    );
+    const results = await searchAddresses("San Martin 1800");
 
-    const results = await searchAddresses("San Martin 1450");
-
-    expect(results).toEqual([
-      { label: "San Martín 1450, Santa Fe", lat: -31.6333, lng: -60.7 },
-    ]);
-  });
-
-  it("queries the allowlisted host without an unsupported language", async () => {
-    const { searchAddresses } = await loadModule();
-    fetchMock.mockResolvedValue(photonResponse([]));
-
-    await searchAddresses("Av. Argentina");
-
-    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
-
-    expect(url.hostname).toBe("photon.komoot.io");
-    expect(url.searchParams.get("q")).toBe("Av. Argentina");
-    expect(url.searchParams.get("limit")).toBe("8");
-    // Photon answers 400 for anything other than de, en, fr or it.
-    expect(url.searchParams.get("lang")).toBeNull();
-    expect((init.headers as Record<string, string>)["accept-language"]).toBe("es");
-    expect(init.cache).toBe("no-store");
-  });
-
-  it("biases results towards Santa Fe", async () => {
-    const { searchAddresses } = await loadModule();
-    fetchMock.mockResolvedValue(photonResponse([]));
-
-    await searchAddresses("Centro");
-
-    const [url] = fetchMock.mock.calls[0] as [URL];
-
-    expect(url.searchParams.get("lat")).toBe("-31.6333");
-    expect(url.searchParams.get("lon")).toBe("-60.7");
-    expect(url.searchParams.get("bbox")).toBe("-60.85,-31.75,-60.55,-31.50");
-  });
-
-  it("refuses to run when the host is not allowlisted", async () => {
-    const { searchAddresses } = await loadModule("nominatim.openstreetmap.org");
-
-    await expect(searchAddresses("Centro")).rejects.toThrow(
-      /GEOCODER_ALLOWED_HOSTS/,
-    );
+    expect(results.length).toBeGreaterThan(0);
+    expect(results[0].label).toContain("San Martín 1800");
+    expect(results[0].lat).toBeLessThan(-31.55);
+    expect(results[0].lng).toBeGreaterThan(-60.85);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("never builds a url from user input", async () => {
+  it("resolves prefix queries locally in zero milliseconds", async () => {
     const { searchAddresses } = await loadModule();
-    fetchMock.mockResolvedValue(photonResponse([]));
+    const results = await searchAddresses("cast");
 
-    await searchAddresses(" Centro ");
-
-    const [url] = fetchMock.mock.calls[0] as [URL];
-
-    expect(url.origin).toBe("https://photon.komoot.io");
-    expect(url.hostname).not.toContain("localhost");
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.some((r) => r.label.includes("Castelli"))).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("skips features without usable coordinates", async () => {
+  it("resolves Parana and coastal queries locally", async () => {
     const { searchAddresses } = await loadModule();
-    fetchMock.mockResolvedValue(
-      photonResponse([
-        { properties: { city: "Sin坐标" }, geometry: { coordinates: [] } },
-        {
-          properties: { city: "Santa Fe" },
-          geometry: { coordinates: [-60.7, -31.6333] },
-        },
-      ]),
-    );
+    const paranaResults = await searchAddresses("Ramirez");
 
-    const results = await searchAddresses("x");
+    expect(paranaResults.length).toBeGreaterThan(0);
+    expect(paranaResults[0].label).toContain("Avenida Francisco Ramírez, Paraná");
+    expect(paranaResults[0].lng).toBeGreaterThan(-60.55);
 
-    expect(results).toHaveLength(1);
+    const zapallosResults = await searchAddresses("Zapallos");
+    expect(zapallosResults.length).toBeGreaterThan(0);
+    expect(zapallosResults[0].label).toContain("Los Zapallos");
+    expect(zapallosResults[0].lat).toBeLessThan(-31.42);
+
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("skips features without a label", async () => {
+  it("serves subsequent identical queries directly from bounded memory cache", async () => {
     const { searchAddresses } = await loadModule();
-    fetchMock.mockResolvedValue(
-      photonResponse([
-        { properties: {}, geometry: { coordinates: [-60.7, -31.6333] } },
-      ]),
-    );
+    const first = await searchAddresses("Urquiza");
+    const second = await searchAddresses("Urquiza");
 
-    expect(await searchAddresses("x")).toEqual([]);
+    expect(first).toEqual(second);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("caps the number of results", async () => {
+  it("falls back to Nominatim when not present in local street index", async () => {
     const { searchAddresses } = await loadModule();
     fetchMock.mockResolvedValue(
-      photonResponse(
-        Array.from({ length: 20 }, (_, index) => ({
-          properties: { name: `Calle ${index}` },
-          geometry: { coordinates: [-60.7 + index / 1000, -31.6333] },
-        })),
+      new Response(
+        JSON.stringify([
+          {
+            lat: "-31.6333",
+            lon: "-60.7000",
+            address: {
+              road: "Calle Desconocida",
+              city: "Santa Fe",
+            },
+          },
+        ]),
+        { status: 200, headers: { "content-type": "application/json" } },
       ),
     );
 
-    expect(await searchAddresses("calle")).toHaveLength(8);
+    const results = await searchAddresses("Calle Desconocida Extraordinaria");
+
+    expect(results.length).toBe(1);
+    expect(results[0].label).toContain("Calle Desconocida");
+    expect(fetchMock).toHaveBeenCalled();
+    const [url] = fetchMock.mock.calls[0] as [URL];
+    expect(url.hostname).toBe("nominatim.openstreetmap.org");
+    expect(url.searchParams.get("bounded")).toBe("1");
   });
 
-  it("throws on an upstream error status", async () => {
-    const { searchAddresses } = await loadModule();
-    fetchMock.mockResolvedValue(new Response("nope", { status: 503 }));
+  it("refuses to run when host is not allowlisted", async () => {
+    const { searchAddresses } = await loadModule("other.host.com");
 
-    await expect(searchAddresses("Centro")).rejects.toThrow(/503/);
+    await expect(searchAddresses("Cualquier calle")).rejects.toThrow(
+      /GEOCODER_ALLOWED_HOSTS/,
+    );
   });
 
-  it("rejects an oversized upstream response", async () => {
-    const { searchAddresses } = await loadModule();
+  it("performs reverse geocoding via Nominatim", async () => {
+    const { reverseGeocode } = await loadModule();
     fetchMock.mockResolvedValue(
-      new Response("x".repeat(300 * 1024), {
-        status: 200,
-        headers: { "content-length": String(300 * 1024) },
-      }),
+      new Response(
+        JSON.stringify({
+          address: {
+            road: "Bulevar Gálvez",
+            house_number: "1250",
+            neighbourhood: "Candioti Norte",
+            city: "Santa Fe",
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
     );
 
-    await expect(searchAddresses("Centro")).rejects.toThrow(/too large/);
+    const label = await reverseGeocode(-31.6374, -60.6944);
+
+    expect(label).toContain("Bulevar Gálvez 1250");
+    expect(label).toContain("Santa Fe");
+  });
+
+  it("falls back to human label when reverse geocode fails", async () => {
+    const { reverseGeocode } = await loadModule();
+    fetchMock.mockRejectedValue(new Error("Network failed"));
+
+    const label = await reverseGeocode(-31.65, -60.7);
+
+    expect(label).toBe("Ubicación en Santa Fe");
+  });
+
+  it("sanitizes Ex-Plaza España into Centro and cleans plaza names", async () => {
+    const { reverseGeocode } = await loadModule();
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          name: 'Plaza "Colón"',
+          address: {
+            road: 'Plaza "Colón"',
+            suburb: "Ex-Plaza España",
+            city: "Santa Fe",
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const label = await reverseGeocode(-31.6469, -60.704);
+
+    expect(label).not.toContain("Ex-Plaza España");
+    expect(label).toContain("Plaza Colón");
+    expect(label).toContain("Centro");
+  });
+
+  it("corrects cross-snapped San Martín to San Jerónimo and fixes Barrio Sur", async () => {
+    const { reverseGeocode } = await loadModule();
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          name: "Instituto Superior Particular Incorporado 4033",
+          address: {
+            road: "San Martín",
+            house_number: "1540",
+            suburb: "Pedro Candioti Sud",
+            city: "Santa Fe",
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const label = await reverseGeocode(-31.6585, -60.7093);
+
+    expect(label).toContain("San Jerónimo");
+    expect(label).not.toContain("San Martín");
+    expect(label).toContain("Barrio Sur");
+    expect(label).not.toContain("Pedro Candioti Sud");
+  });
+
+  it("sanitizes Plaza España park address and removes Ex-Plaza España", async () => {
+    const { reverseGeocode } = await loadModule();
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          name: "Anfiteatro",
+          address: {
+            park: "Plaza España",
+            suburb: "Ex-Plaza España",
+            city: "Santa Fe",
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const label = await reverseGeocode(-31.6423, -60.7024);
+
+    expect(label).not.toContain("Ex-Plaza España");
+    expect(label).toContain("Plaza España");
+    expect(label).toContain("Centro");
+  });
+
+  it("formats Nominatim search results for parks without road", async () => {
+    const { searchAddresses } = await loadModule();
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            lat: "-31.6469",
+            lon: "-60.7040",
+            address: {
+              park: 'Plaza "Colón"',
+              suburb: "Ex-Plaza España",
+              city: "Santa Fe",
+            },
+          },
+        ]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const results = await searchAddresses("Plaza Colon Desconocida");
+
+    expect(results.length).toBe(1);
+    expect(results[0].label).toContain("Plaza Colón");
+    expect(results[0].label).toContain("Centro");
+    expect(results[0].label).not.toContain("Ex-Plaza España");
   });
 });
+

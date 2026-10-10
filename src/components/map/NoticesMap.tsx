@@ -29,108 +29,6 @@ const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 const SANTA_FE_CENTER: [number, number] = [-31.6333, -60.7];
 
-const METROPOLITAN_TRANSIT_NOTICES: ClusterableItem[] = [
-  {
-    id: "transit-c-verde-1",
-    title: "Mochila escolar azul con cuadernos",
-    type: "LOST",
-    locationLabel: "Santo Tomé • Centro (Plaza 7 de Marzo)",
-    lat: -31.6661,
-    lng: -60.7678,
-    photoUrl: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=600&q=80",
-    routeId: "linea-c-verde",
-    routeName: "Línea C Verde",
-  },
-  {
-    id: "transit-c-verde-2",
-    title: "Billetera marrón con DNI y SUBE",
-    type: "FOUND",
-    locationLabel: "Sauce Viejo • Aeropuerto de Sauce Viejo",
-    lat: -31.7082,
-    lng: -60.8094,
-    photoUrl: "https://images.unsplash.com/photo-1627123424574-724758594e93?w=600&q=80",
-    routeId: "linea-c-verde",
-    routeName: "Línea C Verde",
-  },
-  {
-    id: "transit-c-negra-1",
-    title: "Juego de llaves con cinta roja",
-    type: "LOST",
-    locationLabel: "Santo Tomé • Barrio Loyola (Av. Richieri)",
-    lat: -31.675,
-    lng: -60.758,
-    photoUrl: "https://images.unsplash.com/photo-1582139329536-e7284fece509?w=600&q=80",
-    routeId: "linea-c-negra",
-    routeName: "Línea C Negra",
-  },
-  {
-    id: "transit-costa-1",
-    title: "Buzo deportivo negro talle M",
-    type: "FOUND",
-    locationLabel: "Colastiné Norte • Tramo Ruta 1 (km 2)",
-    lat: -31.623,
-    lng: -60.605,
-    photoUrl: "https://images.unsplash.com/photo-1556905055-8f358a7a47b2?w=600&q=80",
-    routeId: "linea-2-costa",
-    routeName: "Línea 2 a la Costa",
-  },
-  {
-    id: "transit-costa-2",
-    title: "Mochila infantil con cartuchera",
-    type: "LOST",
-    locationLabel: "San José del Rincón • Centro (Plaza Brigadier López)",
-    lat: -31.6064,
-    lng: -60.5675,
-    photoUrl: "https://images.unsplash.com/photo-1577733966973-d680bffd2e80?w=600&q=80",
-    routeId: "linea-continental-costa",
-    routeName: "Continental Costa",
-  },
-  {
-    id: "transit-10-1",
-    title: "Celular con funda transparente",
-    type: "FOUND",
-    locationLabel: "Santa Fe • Barrio Centro (Peatonal San Martín)",
-    lat: -31.6491,
-    lng: -60.7074,
-    photoUrl: "https://images.unsplash.com/photo-1580910051074-3eb694886505?w=600&q=80",
-    routeId: "linea-10",
-    routeName: "Línea 10",
-  },
-  {
-    id: "transit-14-1",
-    title: "Lentes de sol con estuche rígido",
-    type: "LOST",
-    locationLabel: "Santa Fe • Barrio Candioti Sur (Sarmiento)",
-    lat: -31.639,
-    lng: -60.694,
-    photoUrl: "https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=600&q=80",
-    routeId: "linea-14",
-    routeName: "Línea 14",
-  },
-  {
-    id: "transit-recreo-1",
-    title: "Carpeta con documentación laboral",
-    type: "LOST",
-    locationLabel: "Recreo • Centro (Cruce Ruta 11)",
-    lat: -31.542,
-    lng: -60.732,
-    photoUrl: null,
-    routeId: "linea-recreo",
-    routeName: "Línea Recreo",
-  },
-  {
-    id: "transit-monte-vera-1",
-    title: "Campera rompeviento verde",
-    type: "FOUND",
-    locationLabel: "Monte Vera • Centro (Plaza San Martín)",
-    lat: -31.5561,
-    lng: -60.6782,
-    photoUrl: "https://images.unsplash.com/photo-1544441893-675973e31985?w=600&q=80",
-    routeId: "linea-continental-monte-vera",
-    routeName: "Continental Monte Vera",
-  },
-];
-
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
@@ -182,13 +80,35 @@ function MapZoomTracker({ onZoomChange }: { onZoomChange: (zoom: number) => void
   return null;
 }
 
-export function NoticesMap() {
+type NoticesMapProps = {
+  initialListings?: PublicListing[];
+};
+
+export function NoticesMap({ initialListings }: NoticesMapProps) {
   const [activeZoom, setActiveZoom] = useState<number>(12);
-  const [dbListings, setDbListings] = useState<ClusterableItem[]>([]);
+  const [dbListings, setDbListings] = useState<ClusterableItem[]>(() => {
+    if (initialListings && initialListings.length > 0) {
+      return initialListings.map((listing) => ({
+        id: listing.id,
+        lat: listing.lat,
+        lng: listing.lng,
+        title: listing.title,
+        type: listing.type,
+        locationLabel: listing.locationLabel,
+        photoUrl: listing.photoUrl,
+        routeName: listing.locationKind === "ROUTE" ? listing.locationLabel : undefined,
+      }));
+    }
+    return [];
+  });
   const [usePublicFallback, setUsePublicFallback] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialListings || initialListings.length === 0);
 
   useEffect(() => {
+    if (initialListings && initialListings.length > 0) {
+      return;
+    }
+
     fetch("/api/posts?limit=50&includeResolved=false")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { items?: PublicListing[] } | null) => {
@@ -201,6 +121,7 @@ export function NoticesMap() {
             type: listing.type,
             locationLabel: listing.locationLabel,
             photoUrl: listing.photoUrl,
+            routeName: listing.locationKind === "ROUTE" ? listing.locationLabel : undefined,
           }));
 
           setDbListings(mapped);
@@ -210,11 +131,9 @@ export function NoticesMap() {
       .finally(() => {
         setLoading(false);
       });
-  }, []);
+  }, [initialListings]);
 
-  const allItems = useMemo<ClusterableItem[]>(() => {
-    return [...METROPOLITAN_TRANSIT_NOTICES, ...dbListings];
-  }, [dbListings]);
+  const allItems = dbListings;
 
   const clusters = useMemo<ClusterGroup[]>(
     () => computeClusters(allItems, activeZoom, 50),

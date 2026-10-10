@@ -6,7 +6,6 @@ import {
   Circle,
   MapContainer,
   Marker,
-  Polyline,
   TileLayer,
   useMap,
   useMapEvents,
@@ -15,12 +14,9 @@ import {
 import "leaflet/dist/leaflet.css";
 
 import type { LocationValue } from "@/components/publish/types";
-import { cartoTileUrl, hasCartoApiKey } from "@/lib/map-tiles";
+import { isPointInWaterBody } from "@/lib/geo-zones";
+import { MAP_ATTRIBUTION, cartoTileUrl, hasCartoApiKey } from "@/lib/map-tiles";
 
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
-
-/** Marker built from CSS instead of an image asset, which keeps the CSP tight. */
 const pointIcon = L.divIcon({
   className: "zafe-pin",
   html: "<span></span>",
@@ -28,34 +24,83 @@ const pointIcon = L.divIcon({
   iconAnchor: [10, 10],
 });
 
-function vertexIcon(index: number) {
-  return L.divIcon({
-    className: "zafe-pin zafe-pin--vertex",
-    html: `<span>${index + 1}</span>`,
-    iconSize: [22, 22],
-    iconAnchor: [11, 11],
-  });
+const errorIcon = L.divIcon({
+  className: "zafe-pin zafe-pin--error",
+  html: "<span></span>",
+  iconSize: [20, 20],
+  iconAnchor: [10, 10],
+});
+
+function InvalidateSize() {
+  const map = useMap();
+
+  useEffect(() => {
+    map.invalidateSize();
+    const frame = requestAnimationFrame(() => {
+      map.invalidateSize();
+    });
+    const timer = setTimeout(() => {
+      map.invalidateSize();
+    }, 250);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [map]);
+
+  return null;
+}
+
+function Recenter({ lat, lng }: { lat: number; lng: number }) {
+  const map = useMap();
+
+  useEffect(() => {
+    map.setView([lat, lng]);
+    if (process.env.NODE_ENV !== "production") {
+      (window as unknown as { __zafeMap?: L.Map }).__zafeMap = map;
+    }
+  }, [lat, lng, map]);
+
+  return null;
+}
+
+function FitArea({
+  lat,
+  lng,
+  radiusM,
+  kind,
+}: {
+  lat: number;
+  lng: number;
+  radiusM?: number;
+  kind: string;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (kind !== "AREA" || !radiusM) return;
+    const center = L.latLng(lat, lng);
+    const bounds = center.toBounds(radiusM * 1.4);
+    map.fitBounds(bounds, { maxZoom: 16 });
+  }, [lat, lng, radiusM, kind, map]);
+
+  return null;
 }
 
 function ClickHandler({
   kind,
   onPick,
-  onAppendVertex,
 }: {
   kind: LocationValue["kind"];
   onPick: (lat: number, lng: number) => void;
-  onAppendVertex: (lat: number, lng: number) => void;
 }) {
   useMapEvents({
     click(event) {
-      const { lat, lng } = event.latlng;
-
       if (kind === "ROUTE") {
-        onAppendVertex(lat, lng);
-
         return;
       }
-
+      const { lat, lng } = event.latlng;
       onPick(lat, lng);
     },
   });
@@ -63,28 +108,19 @@ function ClickHandler({
   return null;
 }
 
-/** Keeps the viewport on the shape the user is drawing. */
-function FitView({ line }: { line: [number, number][] }) {
-  const map = useMap();
-
-  useEffect(() => {
-    if (line.length > 1) {
-      map.fitBounds(
-        L.latLngBounds(line.map(([lng, lat]) => L.latLng(lat, lng))).pad(0.2),
-      );
-    }
-  }, [line, map]);
-
-  return null;
-}
-
 type MapPickerProps = {
   value: LocationValue;
   onChange: (next: LocationValue) => void;
+  onPickPoint?: (lat: number, lng: number) => void;
+  className?: string;
 };
 
-export default function MapPicker({ value, onChange }: MapPickerProps) {
-  const line = value.line ?? [];
+export default function MapPicker({
+  value,
+  onChange,
+  onPickPoint,
+  className,
+}: MapPickerProps) {
   const [usePublicFallback, setUsePublicFallback] = useState(false);
 
   const center = useMemo<[number, number]>(
@@ -92,17 +128,30 @@ export default function MapPicker({ value, onChange }: MapPickerProps) {
     [value.lat, value.lng],
   );
 
+  const isWater = useMemo(
+    () => value.kind !== "ROUTE" && isPointInWaterBody(value.lat, value.lng),
+    [value.kind, value.lat, value.lng],
+  );
+
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex h-full w-full flex-col gap-2">
       <MapContainer
         center={center}
         zoom={13}
-        scrollWheelZoom={false}
-        className="h-72 w-full rounded-card border border-borde"
+        scrollWheelZoom={true}
+        className={className ?? "h-72 w-full rounded-card border border-borde"}
       >
+        <InvalidateSize />
+        <Recenter lat={value.lat} lng={value.lng} />
+        <FitArea
+          lat={value.lat}
+          lng={value.lng}
+          radiusM={value.radiusM}
+          kind={value.kind}
+        />
         <TileLayer
           url={cartoTileUrl(usePublicFallback)}
-          attribution={ATTRIBUTION}
+          attribution={MAP_ATTRIBUTION}
           maxZoom={19}
           eventHandlers={{
             tileerror: () => {
@@ -114,43 +163,47 @@ export default function MapPicker({ value, onChange }: MapPickerProps) {
         />
         <ClickHandler
           kind={value.kind}
-          onPick={(lat, lng) => onChange({ ...value, lat, lng })}
-          onAppendVertex={(lat, lng) =>
-            onChange({
-              ...value,
-              lat,
-              lng,
-              line: [...line, [lng, lat]],
-              routeId: undefined,
-            })
-          }
+          onPick={(lat, lng) => {
+            if (value.kind === "ROUTE") return;
+            onChange({ ...value, lat, lng });
+            onPickPoint?.(lat, lng);
+          }}
         />
-        <FitView line={line} />
 
         {value.kind === "ROUTE" ? (
-          <>
-            {line.length > 1 ? (
-              <Polyline
-                positions={line.map(([lng, lat]) => [lat, lng] as [number, number])}
-                pathOptions={{ color: "#15803d", weight: 4, opacity: 0.85 }}
-              />
-            ) : null}
-            {line.map(([lng, lat], index) => (
-              <Marker
-                key={`${lat}-${lng}-${index}`}
-                position={[lat, lng]}
-                icon={vertexIcon(index)}
-              />
-            ))}
-          </>
+          <Marker
+            position={[value.lat, value.lng]}
+            icon={pointIcon}
+            interactive={false}
+          />
         ) : (
           <>
-            <Marker position={[value.lat, value.lng]} icon={pointIcon} />
+            <Marker
+              position={[value.lat, value.lng]}
+              icon={isWater ? errorIcon : pointIcon}
+              draggable={true}
+              eventHandlers={{
+                click: () => {
+                  onPickPoint?.(value.lat, value.lng);
+                },
+                dragend: (event) => {
+                  const marker = event.target as L.Marker;
+                  const position = marker.getLatLng();
+                  onChange({ ...value, lat: position.lat, lng: position.lng });
+                  onPickPoint?.(position.lat, position.lng);
+                },
+              }}
+            />
             {value.kind === "AREA" ? (
               <Circle
                 center={[value.lat, value.lng]}
                 radius={value.radiusM ?? 300}
-                pathOptions={{ color: "#15803d", fillOpacity: 0.12, weight: 2 }}
+                pathOptions={{
+                  color: isWater ? "#dc2626" : "#15803d",
+                  fillOpacity: 0.12,
+                  weight: 2,
+                  interactive: false,
+                }}
               />
             ) : null}
           </>

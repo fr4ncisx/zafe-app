@@ -4,6 +4,8 @@ import { connection } from "next/server";
 import { ArrowLeft } from "lucide-react";
 
 import { LazyNoticesMap } from "@/components/map/LazyNoticesMap";
+import { listListings } from "@/services/listing-queries";
+import { parseListingQuery } from "@/validations/listing-query";
 
 export const metadata: Metadata = {
   title: "Mapa de avisos",
@@ -14,6 +16,15 @@ export const metadata: Metadata = {
 
 export default async function MapPage() {
   await connection();
+
+  const query = parseListingQuery({
+    limit: "50",
+    includeResolved: "false",
+    page: "1",
+    order: "recent",
+  });
+
+  const listings = await listListings(query);
 
   return (
     <section className="flex h-[calc(100dvh-52px-2rem)] sm:h-[calc(100dvh-52px-3rem)] w-full flex-col gap-2 overflow-hidden">
@@ -36,8 +47,9 @@ export default async function MapPage() {
       </div>
 
       <div className="min-h-0 flex-1 w-full">
-        <LazyNoticesMap />
+        <LazyNoticesMap initialListings={listings.items} />
       </div>
     </section>
   );
 }
+

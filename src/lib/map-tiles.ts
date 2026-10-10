@@ -1,7 +1,9 @@
+const ESRI_WORLD_STREET_TILES =
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
 const CARTO_TILES =
   "https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png";
 const PUBLIC_FALLBACK_TILES =
-  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 const cartoApiKey = process.env.NEXT_PUBLIC_CARTO_API_KEY?.trim();
 
@@ -11,7 +13,7 @@ export function buildCartoTileUrl(
   apiKey: string | undefined,
   usePublicFallback = false,
 ): string {
-  if (!apiKey || usePublicFallback) {
+  if (usePublicFallback || !apiKey) {
     return PUBLIC_FALLBACK_TILES;
   }
 
@@ -19,5 +21,14 @@ export function buildCartoTileUrl(
 }
 
 export function cartoTileUrl(usePublicFallback = false): string {
-  return buildCartoTileUrl(cartoApiKey, usePublicFallback);
+  if (usePublicFallback) {
+    return PUBLIC_FALLBACK_TILES;
+  }
+  if (cartoApiKey) {
+    return buildCartoTileUrl(cartoApiKey, false);
+  }
+  return ESRI_WORLD_STREET_TILES;
 }
+
+export const MAP_ATTRIBUTION =
+  '&copy; <a href="https://www.esri.com/">Esri</a>, OpenStreetMap';
