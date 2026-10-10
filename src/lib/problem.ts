@@ -39,6 +39,10 @@ export function unauthorized(detail: string): Response {
   return problemResponse({ status: 401, title: "Token inválido", detail });
 }
 
+export function forbidden(detail: string): Response {
+  return problemResponse({ status: 403, title: "Acceso denegado", detail });
+}
+
 export function notFound(detail: string): Response {
   return problemResponse({ status: 404, title: "No encontrado", detail });
 }

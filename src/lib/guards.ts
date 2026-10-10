@@ -1,6 +1,7 @@
 import "server-only";
 
 import { problemResponse } from "@/lib/problem";
+import { isRequestBlacklisted } from "@/lib/blacklist";
 
 import {
   enforce,
@@ -10,6 +11,28 @@ import {
   type RateLimiterName,
 } from "@/lib/rate-limit";
 import { tooManyRequests } from "@/lib/problem";
+
+export async function checkBlacklistedRequest(
+  request: Request,
+  userId?: string | null,
+): Promise<Response | null> {
+  const status = await isRequestBlacklisted(request, userId);
+  if (status.blocked) {
+    const hours = Math.ceil(status.remainingSeconds / 3600);
+    const detail =
+      hours > 1
+        ? `Tu acceso a la plataforma fue suspendido temporalmente por ${hours} horas debido a reiterados intentos de subir contenido no permitido.`
+        : "Tu acceso a la plataforma fue suspendido temporalmente por menos de una hora debido a reiterados intentos de subir contenido no permitido.";
+
+    return problemResponse({
+      status: 403,
+      title: "Acceso suspendido temporalmente",
+      detail,
+    });
+  }
+  return null;
+}
+
 
 /**
  * Applies a rate limit and, when the caller passes, runs the handler.
