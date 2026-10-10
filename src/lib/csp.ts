@@ -13,23 +13,43 @@
 
 const isDev = process.env.NODE_ENV !== "production";
 
-/** Origins that are allowed to serve a photo, read from the environment. */
 function photoOrigin(): string[] {
+  const origins = new Set<string>();
+
   const base = process.env.OBJECT_STORAGE_PUBLIC_BASE_URL;
-
-  if (!base) {
-    return [];
+  if (base) {
+    try {
+      origins.add(new URL(base).origin);
+    } catch {}
   }
 
-  try {
-    return [new URL(base).origin];
-  } catch {
-    return [];
+  const endpoint = process.env.OBJECT_STORAGE_ENDPOINT;
+  if (endpoint) {
+    try {
+      origins.add(new URL(endpoint).origin);
+    } catch {}
   }
+
+  if (isDev) {
+    origins.add("http://127.0.0.1:4568");
+    origins.add("http://localhost:4568");
+  }
+
+  return [...origins];
 }
 
 function sentryOrigins(): string[] {
   return process.env.NEXT_PUBLIC_SENTRY_DSN ? ["https://*.ingest.sentry.io"] : [];
+}
+
+function supabaseOrigin(): string[] {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) return [];
+  try {
+    return [new URL(url).origin];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -56,6 +76,7 @@ export function buildCsp(nonce: string): string {
       ...photoOrigin(),
       "https://*.basemaps.cartocdn.com",
       "https://tile.openstreetmap.org",
+      "https://server.arcgisonline.com",
       ...(isDev ? ["https://images.unsplash.com"] : []),
     ].join(" "),
     "font-src 'self'",
@@ -64,6 +85,7 @@ export function buildCsp(nonce: string): string {
       // presigned url, so the photo host has to be reachable from the page.
       "connect-src 'self'",
       ...photoOrigin(),
+      ...supabaseOrigin(),
       ...(isDev ? ["ws:", "wss:"] : []),
       ...sentryOrigins(),
     ].join(" "),

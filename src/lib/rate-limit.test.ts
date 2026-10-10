@@ -40,7 +40,7 @@ const validEnv = {
   OBJECT_STORAGE_PUBLIC_BASE_URL: "https://cdn.example.com",
   UPSTASH_REDIS_REST_URL: "https://redis.example.com",
   UPSTASH_REDIS_REST_TOKEN: "redis-token",
-  GEOCODER_ALLOWED_HOSTS: "photon.komoot.io",
+  GEOCODER_ALLOWED_HOSTS: "nominatim.openstreetmap.org",
 };
 
 type RateLimitModule = typeof import("./rate-limit");

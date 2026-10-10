@@ -6,11 +6,8 @@ import {
   sniffImageMime,
   type AllowedImageType,
 } from "@/lib/image";
+import { moderateImageBuffer } from "@/lib/image-moderator";
 
-/**
- * Longest edge kept for a published photo. Phones send 12 MP files, the web
- * only needs enough for a card and a detail hero.
- */
 export const MAX_EDGE = 1600;
 
 const QUALITY = 82;
@@ -21,7 +18,8 @@ export type PhotoRejection =
   | "type-mismatch"
   | "not-an-image"
   | "too-small"
-  | "unreadable";
+  | "unreadable"
+  | "nsfw";
 
 export type SanitizeResult =
   | {
@@ -67,8 +65,6 @@ export async function sanitizeImageBytes(input: {
   const { format, outputType } = outputFormat();
 
   try {
-    // `.rotate()` with no argument applies the EXIF orientation to the pixels,
-    // then the re-encode drops every metadata field including GPS.
     const { data, info } = await sharp(bytes)
       .rotate()
       .resize({
@@ -79,6 +75,12 @@ export async function sanitizeImageBytes(input: {
       })
       .toFormat(format, { quality: QUALITY })
       .toBuffer({ resolveWithObject: true });
+
+    const moderation = await moderateImageBuffer(new Uint8Array(data));
+
+    if (!moderation.ok) {
+      return { ok: false, reason: "nsfw" };
+    }
 
     return {
       ok: true,

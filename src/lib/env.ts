@@ -69,7 +69,7 @@ const serverEnvSchema = z.object({
 
   GEOCODER_ALLOWED_HOSTS: z
     .string()
-    .min(1, "Required. Comma separated host list, for example photon.komoot.io"),
+    .min(1, "Required. Comma separated host list, for example nominatim.openstreetmap.org"),
 });
 
 const parsed = serverEnvSchema.safeParse(process.env);
