@@ -135,10 +135,10 @@ describe("buildSlug", () => {
 describe("compactRelativeTime", () => {
   const base = new Date("2026-10-08T12:00:00.000Z");
 
-  it("handles seconds", () => {
-    expect(compactRelativeTime("2026-10-08T11:59:50.000Z", base)).toBe("10s");
-    expect(compactRelativeTime("2026-10-08T11:59:01.000Z", base)).toBe("59s");
-    expect(compactRelativeTime("2026-10-08T12:00:00.000Z", base)).toBe("1s");
+  it("handles moments under one minute", () => {
+    expect(compactRelativeTime("2026-10-08T11:59:50.000Z", base)).toBe("Hace un rato");
+    expect(compactRelativeTime("2026-10-08T11:59:01.000Z", base)).toBe("Hace un rato");
+    expect(compactRelativeTime("2026-10-08T12:00:00.000Z", base)).toBe("Hace un rato");
   });
 
   it("handles minutes", () => {
@@ -164,10 +164,10 @@ describe("compactRelativeTime", () => {
   });
 
   it("handles invalid dates safely", () => {
-    expect(compactRelativeTime("invalid-date", base)).toBe("0s");
+    expect(compactRelativeTime("invalid-date", base)).toBe("Hace un rato");
   });
 
-  it("clamps future dates to 1s", () => {
-    expect(compactRelativeTime("2026-10-08T12:05:00.000Z", base)).toBe("1s");
+  it("clamps future dates to Hace un rato", () => {
+    expect(compactRelativeTime("2026-10-08T12:05:00.000Z", base)).toBe("Hace un rato");
   });
 });

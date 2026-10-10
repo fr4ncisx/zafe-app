@@ -87,11 +87,11 @@ export function compactRelativeTime(
 ): string {
   const time = typeof date === "string" ? Date.parse(date) : date.getTime();
   if (Number.isNaN(time)) {
-    return "0s";
+    return "Hace un rato";
   }
   const seconds = Math.max(0, Math.floor((now.getTime() - time) / 1000));
   if (seconds < 60) {
-    return `${Math.max(1, seconds)}s`;
+    return "Hace un rato";
   }
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) {
