@@ -10,42 +10,35 @@ import {
   whatsappUrl,
 } from "@/lib/contact";
 
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-
 type State = "idle" | "loading" | "error" | "done";
 
 export function ContactReveal({
   listingId,
   className = "",
   autoReveal = false,
+  isOwner = false,
+  initialContact = null,
+  initialContactKind = null,
 }: {
   listingId: string;
   className?: string;
   autoReveal?: boolean;
+  isOwner?: boolean;
+  initialContact?: string | null;
+  initialContactKind?: "WHATSAPP" | "INSTAGRAM" | "EMAIL" | null;
 }) {
-  const [state, setState] = useState<State>("idle");
-  const [contact, setContact] = useState<string | null>(null);
+  const [state, setState] = useState<State>(initialContact ? "done" : "idle");
+  const [contact, setContact] = useState<string | null>(initialContact);
   const [message, setMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [kind, setKind] = useState<"WHATSAPP" | "INSTAGRAM" | "EMAIL" | null>(null);
+  const [kind, setKind] = useState<"WHATSAPP" | "INSTAGRAM" | "EMAIL" | null>(
+    initialContactKind,
+  );
   const { openAccount } = useAccount();
 
   const reveal = useCallback(async () => {
     setState("loading");
     setMessage(null);
-
-    const supabase = createSupabaseBrowserClient();
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!session) {
-      setState("idle");
-      openAccount(
-        "Para ver el contacto necesitamos que entres a tu cuenta. Después volvés a apretar el botón y te lo mostramos.",
-      );
-      return;
-    }
 
     try {
       const response = await fetch(`/api/contact/${listingId}`, {
@@ -55,24 +48,20 @@ export function ContactReveal({
       if (response.status === 429) {
         setState("error");
         setMessage("Pediste demasiados contactos en poco tiempo. Probá en un rato.");
-
         return;
       }
 
       if (response.status === 401) {
         setState("idle");
-
         openAccount(
           "Para ver el contacto necesitamos que entres a tu cuenta. Después volvés a apretar el botón y te lo mostramos.",
         );
-
         return;
       }
 
       if (!response.ok) {
         setState("error");
         setMessage("No pudimos mostrar el contacto ahora.");
-
         return;
       }
 
@@ -95,16 +84,6 @@ export function ContactReveal({
 
     if (autoReveal && state === "idle") {
       void (async () => {
-        const supabase = createSupabaseBrowserClient();
-        const { data } = await supabase.auth.getSession();
-        if (ignore) return;
-        if (!data?.session) {
-          openAccount(
-            "Para ver el contacto necesitamos que entres a tu cuenta. Después volvés a apretar el botón y te lo mostramos.",
-          );
-          return;
-        }
-
         try {
           const res = await fetch(`/api/contact/${listingId}`, { method: "POST" });
           if (ignore) return;
@@ -114,9 +93,6 @@ export function ContactReveal({
             return;
           }
           if (res.status === 401) {
-            openAccount(
-              "Para ver el contacto necesitamos que entres a tu cuenta. Después volvés a apretar el botón y te lo mostramos.",
-            );
             return;
           }
           if (!res.ok) {
@@ -144,7 +120,7 @@ export function ContactReveal({
     return () => {
       ignore = true;
     };
-  }, [autoReveal, listingId, openAccount, state]);
+  }, [autoReveal, listingId, state]);
 
   async function copy() {
     if (!contact) {
@@ -180,7 +156,9 @@ export function ContactReveal({
     return (
       <div className="flex flex-col gap-3 rounded-card border border-hoja-dark/40 bg-hoja-dark/5 p-4">
         <p className="text-sm font-medium text-texto">
-          Contacto del aviso{kind ? ` por ${CONTACT_LABEL[kind]}` : ""}
+          {isOwner
+            ? `Tu medio de contacto${kind ? ` por ${CONTACT_LABEL[kind]}` : ""}`
+            : `Contacto del aviso${kind ? ` por ${CONTACT_LABEL[kind]}` : ""}`}
         </p>
 
         <p className="break-all text-lg font-semibold text-texto">{contact}</p>
@@ -207,7 +185,9 @@ export function ContactReveal({
 
         {!kind ? (
           <p className="text-sm text-texto/70">
-            Esta persona no dijo por dónde prefiere que le escriban.
+            {isOwner
+              ? "No especificaste una vía preferida de contacto."
+              : "Esta persona no dijo por dónde prefiere que le escriban."}
           </p>
         ) : null}
       </div>
@@ -223,11 +203,17 @@ export function ContactReveal({
         aria-busy={state === "loading"}
         className="min-h-14 w-full rounded-card bg-primary px-6 py-4 text-lg font-semibold text-white shadow-float transition-colors hover:bg-primary-dark disabled:opacity-70"
       >
-        {state === "loading" ? "Mostrando…" : "Ver contacto"}
+        {state === "loading"
+          ? "Mostrando…"
+          : isOwner
+            ? "Ver mis datos"
+            : "Ver contacto"}
       </button>
       <p aria-live="polite" className="text-sm text-texto/70">
         {message ??
-          "El contacto está cifrado. Solo se muestra cuando vos lo pedís."}
+          (isOwner
+            ? "Tus datos están protegidos y solo se revelan ante solicitudes directas."
+            : "El contacto está cifrado. Solo se muestra cuando vos lo pedís.")}
       </p>
     </div>
   );

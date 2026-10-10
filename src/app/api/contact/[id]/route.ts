@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { unauthorized, withRateLimit } from "@/lib/guards";
+import { checkBlacklistedRequest, unauthorized, withRateLimit } from "@/lib/guards";
 import { getClientIp, rateLimitKey } from "@/lib/rate-limit";
 import { badRequest, notFound, tooManyRequests } from "@/lib/problem";
 import { readSession } from "@/lib/supabase/server";
@@ -19,6 +19,11 @@ function fingerprint(value: string): string {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const blacklisted = await checkBlacklistedRequest(request);
+  if (blacklisted) {
+    return blacklisted;
+  }
+
   const { id } = await context.params;
 
   const parsedId = listingIdSchema.safeParse(id);
@@ -69,6 +74,12 @@ export async function POST(request: Request, context: RouteContext) {
   const result = await revealContact(listingId);
 
   if (!result.ok) {
+    if (result.reason === "corrupted") {
+      return Response.json(
+        { error: "No pudimos descifrar el contacto de este aviso." },
+        { status: 422 },
+      );
+    }
     return notFound("Este aviso no existe.");
   }
 

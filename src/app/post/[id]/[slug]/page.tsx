@@ -9,24 +9,21 @@ import { listingIdSchema } from "@/validations/listing";
 import {
   runAdjacentListingQuery,
   getListingGeometry,
+  getListingOwnerId,
+  getListingOwnerContact,
   getPublicListing,
 } from "@/services/listing-queries";
+import { readSession } from "@/lib/supabase/server";
 
 type PageProps = {
   params: Promise<{ id: string; slug: string }>;
 };
 
-/**
- * The page reads `params` before it can decide between 404 and a redirect to
- * the canonical slug, so it renders per request. Data reads are cached, which
- * keeps the query cost flat.
- */
 export const revalidate = 300;
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
 
-  // Postgres rejects a malformed uuid, so it is checked before any query.
   const parsedId = listingIdSchema.safeParse(id);
 
   if (!parsedId.success) {
@@ -53,8 +50,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: `${siteName} | ${listing.title}`,
       description,
       url,
-      // The image comes from the opengraph-image file convention in this
-      // segment, so Next injects it and caches it with the listing.
     },
     twitter: {
       card: "summary_large_image",
@@ -67,15 +62,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function PostPage({ params }: PageProps) {
   const { id, slug } = await params;
 
-  // A malformed uuid would make Postgres throw, and a 500 is the wrong answer.
   const parsedId = listingIdSchema.safeParse(id);
 
   if (!parsedId.success) {
     notFound();
   }
 
-  // Resolved listings stay reachable by direct link, so a shared url keeps
-  // working and shows that the search is over.
   const listing = await getPublicListing(parsedId.data, {
     includeResolved: true,
   });
@@ -90,17 +82,26 @@ export default async function PostPage({ params }: PageProps) {
     redirect(listingPath(listing.id, listing.title));
   }
 
-  const [geometry, adjacent] = await Promise.all([
+  const [geometry, adjacent, ownerId, session] = await Promise.all([
     getListingGeometry(listing.id),
     runAdjacentListingQuery(listing),
+    getListingOwnerId(listing.id),
+    readSession(),
   ]);
   const resolved = listing.status === "RESOLVED";
+  const isOwner = Boolean(session?.userId && ownerId && session.userId === ownerId);
+  const ownerContact =
+    isOwner && session?.userId
+      ? await getListingOwnerContact(listing.id, session.userId)
+      : null;
 
   return (
     <PostStory
       geometry={geometry}
       listing={listing}
       resolved={resolved}
+      isOwner={isOwner}
+      ownerContact={ownerContact}
       url={absoluteUrl(listingPath(listing.id, listing.title))}
       previous={adjacent.previous}
       next={adjacent.next}

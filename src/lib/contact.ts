@@ -14,19 +14,57 @@ export const CONTACT_KINDS = ["WHATSAPP", "INSTAGRAM", "EMAIL"] as const;
 
 export const contactKindSchema = z.enum(CONTACT_KINDS);
 
-/** Digits, with an optional country code. No spaces, no dashes, no plus inside. */
+export function sanitizeContact(
+  kind: (typeof CONTACT_KINDS)[number],
+  value: string,
+): string {
+  const trimmed = value.trim();
+
+  if (kind === "INSTAGRAM") {
+    return trimmed
+      .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
+      .replace(/\/.*$/, "")
+      .replace(/^@+/, "")
+      .trim();
+  }
+
+  if (kind === "WHATSAPP") {
+    return trimmed.replace(/[\s\-_()]/g, "");
+  }
+
+  if (kind === "EMAIL") {
+    return trimmed.toLowerCase();
+  }
+
+  return trimmed;
+}
+
 export const whatsappSchema = z
   .string()
   .trim()
-  .regex(/^\+?[0-9]{8,15}$/, "Escribí solo el número, sin espacios ni guiones.");
+  .transform((val) => sanitizeContact("WHATSAPP", val))
+  .pipe(
+    z
+      .string()
+      .min(8, "Escribí al menos 8 dígitos para el número de WhatsApp.")
+      .max(15, "El número de WhatsApp no puede tener más de 15 dígitos.")
+      .regex(/^\+?[0-9]{8,15}$/, "Escribí solo el número, sin letras ni símbolos."),
+  );
 
-/** An Instagram handle, typed without the at sign. */
 export const instagramSchema = z
   .string()
   .trim()
-  .min(1, "Escribí el usuario de Instagram.")
-  .max(30, "Ese usuario es demasiado largo.")
-  .regex(/^[a-zA-Z0-9._]+$/, "Un usuario de Instagram lleva letras, números, punto y guion bajo.");
+  .transform((val) => sanitizeContact("INSTAGRAM", val))
+  .pipe(
+    z
+      .string()
+      .min(1, "Escribí el usuario de Instagram.")
+      .max(30, "El usuario de Instagram no puede tener más de 30 caracteres.")
+      .regex(
+        /^[a-zA-Z0-9._]+$/,
+        "El usuario de Instagram solo puede tener letras, números, puntos y guiones bajos.",
+      ),
+  );
 
 /**
  * Normalises a WhatsApp value to the form `wa.me` wants.
@@ -54,8 +92,8 @@ export function mailtoUrl(value: string): string {
 
 /** What the person publishing types into the field, per kind. */
 export const CONTACT_PLACEHOLDER: Record<(typeof CONTACT_KINDS)[number], string> = {
-  WHATSAPP: "341 555 1234",
-  INSTAGRAM: "usuario.sin.arroba",
+  WHATSAPP: "342 555 1234",
+  INSTAGRAM: "@tu_usuario o tu_usuario",
   EMAIL: "nombre@ejemplo.com",
 };
 
