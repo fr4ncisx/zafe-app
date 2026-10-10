@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Eye,
   Share2,
+  CheckCircle2,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -30,12 +31,17 @@ import type {
   PublicListing,
 } from "@/services/listing-queries";
 
-type Modal = "map" | "contact" | "details" | null;
+type Modal = "map" | "contact" | "details" | "resolve" | null;
 
 type PostStoryProps = {
   listing: PublicListing;
   geometry: ListingGeometry | null;
   resolved: boolean;
+  isOwner?: boolean;
+  ownerContact?: {
+    contact: string;
+    contactKind: "WHATSAPP" | "INSTAGRAM" | "EMAIL" | null;
+  } | null;
   url: string;
   previous: AdjacentListing | null;
   next: AdjacentListing | null;
@@ -57,6 +63,8 @@ export function PostStory({
   listing,
   geometry,
   resolved,
+  isOwner = false,
+  ownerContact = null,
   url,
   previous,
   next,
@@ -73,12 +81,42 @@ export function PostStory({
   const [shares, setShares] = useState(listing.shareCount ?? 0);
   const [photoBox, setPhotoBox] = useState<PhotoBox | null>(null);
   const [naturalDimensions, setNaturalDimensions] = useState<ImageDimensions | null>(null);
+  const [isResolved, setIsResolved] = useState(resolved);
+  const [resolving, setResolving] = useState(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
 
+  async function handleResolveOwner(why: "RECOVERED" | "GAVE_UP") {
+    setResolving(true);
+    setResolveError(null);
+    try {
+      const res = await fetch(`/api/posts/${listing.id}/resolved`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reason: why }),
+      });
+      if (!res.ok) {
+        setResolveError("No pudimos actualizar el aviso. Probá de nuevo.");
+        setResolving(false);
+        return;
+      }
+      setIsResolved(true);
+      setModal(null);
+      router.refresh();
+    } catch {
+      setResolveError("Falló la conexión al resolver el aviso.");
+      setResolving(false);
+    }
+  }
+
   function handleClose(event: React.MouseEvent) {
     event.preventDefault();
-    router.push(listing.type === "FOUND" ? "/?type=FOUND" : "/");
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push(listing.type === "FOUND" ? "/?type=FOUND" : "/");
+    }
   }
 
   const verticalMask = createQuinticRamp("to bottom", 25);
@@ -251,14 +289,16 @@ export function PostStory({
           <ListingPlaceholder
             category={listing.category?.label}
             type={listing.type}
+            variant="story"
           />
         )}
 
         <div
           className="pointer-events-none absolute inset-0"
           style={{
-            background:
-              "linear-gradient(to bottom, rgba(0,0,0,0.5) 0px, rgba(0,0,0,0.2) 65px, transparent 120px, transparent calc(100% - 100px), rgba(0,0,0,0.65) 100%)",
+            background: listing.photoUrl
+              ? "linear-gradient(to bottom, rgba(0,0,0,0.65) 0px, rgba(0,0,0,0.3) 80px, transparent 150px, transparent calc(100% - 110px), rgba(0,0,0,0.75) 100%)"
+              : "linear-gradient(to bottom, rgba(0,0,0,0.8) 0px, rgba(0,0,0,0.4) 100px, transparent 170px, transparent calc(100% - 110px), rgba(0,0,0,0.85) 100%)",
           }}
         />
 
@@ -274,7 +314,7 @@ export function PostStory({
               >
                 {listing.type === "LOST" ? "Perdido" : "Encontrado"}
               </span>
-              {resolved ? (
+              {isResolved ? (
                 <span className="rounded-full bg-hoja-dark px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
                   Resuelto
                 </span>
@@ -381,7 +421,13 @@ export function PostStory({
               label="Mapa"
               onClick={(e) => openActionModal("map", e)}
             />
-            {!resolved ? (
+            {isOwner && !isResolved ? (
+              <StoryAction
+                icon={<CheckCircle2 aria-hidden="true" size={19} />}
+                label={listing.type === "LOST" ? "Lo encontré" : "Lo devolví"}
+                onClick={(e) => openActionModal("resolve", e)}
+              />
+            ) : !isResolved ? (
               <StoryAction
                 icon={<MessageCircle aria-hidden="true" size={19} />}
                 label="Ver contacto"
@@ -400,11 +446,19 @@ export function PostStory({
               compact
               onShare={handleShare}
             />
-            <StoryAction
-              icon={<Info aria-hidden="true" size={19} />}
-              label="Info"
-              onClick={(e) => openActionModal("details", e)}
-            />
+            {isOwner && !isResolved ? (
+              <StoryAction
+                icon={<MessageCircle aria-hidden="true" size={19} />}
+                label="Tu contacto"
+                onClick={(e) => openActionModal("contact", e)}
+              />
+            ) : (
+              <StoryAction
+                icon={<Info aria-hidden="true" size={19} />}
+                label="Info"
+                onClick={(e) => openActionModal("details", e)}
+              />
+            )}
           </nav>
         </div>
 
@@ -428,8 +482,14 @@ export function PostStory({
                   {modal === "map"
                     ? "Dónde buscarlo"
                     : modal === "contact"
-                      ? "Contacto"
-                      : "Detalles del aviso"}
+                      ? isOwner
+                        ? "Tus datos de contacto"
+                        : "Contacto"
+                      : modal === "resolve"
+                        ? listing.type === "LOST"
+                          ? "¿Encontraste lo que buscabas?"
+                          : "¿Ya devolviste lo que encontraste?"
+                        : "Detalles del aviso"}
                 </h2>
                 <button
                   aria-label="Cerrar ventana"
@@ -453,19 +513,68 @@ export function PostStory({
                   {geometry?.kind === "ROUTE" ? (
                     <div className="text-sm text-texto/80">
                       <span className="font-semibold">Línea de colectivo</span>
-                      <p>Recorrido dibujado de la línea donde se perdió o apareció.</p>
+                      <p>Línea de transporte donde se perdió o encontró el objeto.</p>
                     </div>
                   ) : null}
                   {geometry ? <LazyReadOnlyMap geometry={geometry} /> : null}
                 </div>
               ) : null}
 
-              {modal === "contact" && !resolved ? (
-                <div className="flex flex-col gap-3">
-                  <ContactReveal listingId={listing.id} autoReveal />
-                  <p className="text-xs text-texto/60 mt-2">
-                    Pedir el contacto no resuelve el aviso ni cambia sus fechas: sólo le avisa a quien lo publicó que hay alguien interesado. El aviso lo cierra su dueño.
+              {modal === "resolve" && isOwner && !isResolved ? (
+                <div className="flex flex-col gap-4 text-center">
+                  <p className="text-sm text-texto/80">
+                    {listing.type === "LOST"
+                      ? "Al marcarlo como resuelto, el aviso queda cerrado en la comunidad."
+                      : "Al marcarlo como devuelto, el aviso queda cerrado con éxito."}
                   </p>
+
+                  {resolveError ? (
+                    <div className="rounded-lg bg-alerta/10 p-3 text-xs font-medium text-alerta">
+                      {resolveError}
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      disabled={resolving}
+                      onClick={() => handleResolveOwner("RECOVERED")}
+                      className="flex-1 rounded-full bg-hoja-dark py-3 text-sm font-semibold text-white shadow-card transition-colors hover:bg-hoja disabled:opacity-50"
+                    >
+                      {resolving
+                        ? "Actualizando..."
+                        : listing.type === "LOST"
+                          ? "¡Sí, lo recuperé!"
+                          : "¡Sí, ya lo devolví!"}
+                    </button>
+                    {listing.type === "LOST" ? (
+                      <button
+                        type="button"
+                        disabled={resolving}
+                        onClick={() => handleResolveOwner("GAVE_UP")}
+                        className="rounded-full border border-borde py-3 px-4 text-sm font-medium text-texto/70 hover:bg-borde disabled:opacity-50"
+                      >
+                        Ya no lo busco
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              {modal === "contact" && !isResolved ? (
+                <div className="flex flex-col gap-3">
+                  <ContactReveal
+                    listingId={listing.id}
+                    isOwner={isOwner}
+                    initialContact={ownerContact?.contact}
+                    initialContactKind={ownerContact?.contactKind}
+                    autoReveal
+                  />
+                  {!isOwner ? (
+                    <p className="text-xs text-texto/60 mt-2">
+                      Pedir el contacto no resuelve el aviso ni cambia sus fechas: sólo le avisa a quien lo publicó que hay alguien interesado. El aviso lo cierra su dueño.
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 

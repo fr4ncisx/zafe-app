@@ -5,7 +5,8 @@ import { connection } from "next/server";
 import { AccountProvider } from "@/components/account/AccountProvider";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
-import { hasSessionCookie } from "@/lib/supabase/server";
+import { ScrollRestorer } from "@/components/layout/ScrollRestorer";
+import { readUserSummary } from "@/lib/supabase/server";
 import { siteDescription, siteName, siteUrl } from "@/lib/site";
 
 import "./globals.css";
@@ -67,7 +68,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     network call to the auth server on every render of a page that does not need an
     account would be a price paid by every visitor to label one button.
   */
-  const signedIn = await hasSessionCookie();
+  const user = await readUserSummary();
 
   return (
     <html lang="es-AR" className={`${figtree.variable} ${script.variable} h-full`}>
@@ -83,7 +84,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           somebody presses the Google button.
         */}
         <AccountProvider>
-          <SiteHeader signedIn={signedIn} />
+          <ScrollRestorer />
+          <SiteHeader user={user} />
           <main className="mx-auto w-full max-w-2xl flex-1 px-3 py-4 sm:px-5 sm:py-6">
             {children}
           </main>
