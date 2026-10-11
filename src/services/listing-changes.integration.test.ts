@@ -1,0 +1,112 @@
+import "dotenv/config";
+
+import { afterAll, describe, expect, it } from "vitest";
+
+import { prisma } from "@/lib/prisma";
+import { createListing } from "@/services/listings";
+import { deleteListing, resolveListing } from "@/services/listing-lifecycle";
+import { runListingChangesSince } from "@/services/notice-stream";
+import { createListingSchema } from "@/validations/listing";
+import { cursorFromNow } from "@/services/notice-cursor";
+
+const listingIds: string[] = [];
+const changeIds: string[] = [];
+
+async function createFixture(type: "LOST" | "FOUND" = "LOST") {
+  const result = await createListing(
+    createListingSchema.parse({
+      type,
+      title: "Mochila azul de prueba",
+      description: "Mochila azul para probar el ciclo de vida.",
+      locationLabel: "Centro de Santa Fe",
+      locationKind: "POINT",
+      lat: -31.6333,
+      lng: -60.7,
+      contact: "+54 342 555 0101",
+      contactKind: "WHATSAPP",
+    }),
+  );
+  listingIds.push(result.id);
+  return result;
+}
+
+afterAll(async () => {
+  if (listingIds.length > 0) {
+    await prisma.listingChange.deleteMany({ where: { listingId: { in: listingIds } } });
+    await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
+  }
+  if (changeIds.length > 0) {
+    await prisma.listingChange.deleteMany({ where: { id: { in: changeIds } } });
+  }
+  await prisma.$disconnect();
+});
+
+describe("listing lifecycle outbox", () => {
+  it("records creation and each resolution reason without exposing listing data", async () => {
+    for (const reason of ["RECOVERED", "GAVE_UP", "UNKNOWN"] as const) {
+      const cursor = cursorFromNow();
+      const listing = await createFixture();
+      expect((await resolveListing(listing.id, "invalid-token", reason)).ok).toBe(false);
+      const resolved = await resolveListing(listing.id, listing.token, reason);
+
+      expect(resolved.ok).toBe(true);
+      const events = await runListingChangesSince(cursor, "LOST");
+      const rows = await prisma.listingChange.findMany({
+        where: { listingId: listing.id },
+        select: { id: true, kind: true, listingType: true, dedupeKey: true },
+      });
+      changeIds.push(...rows.map(({ id }) => id));
+
+      expect(rows.map(({ kind }) => kind)).toEqual(
+        expect.arrayContaining(["CREATED", "RESOLVED"]),
+      );
+      expect(rows).toHaveLength(2);
+      expect(events.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["CREATED", "RESOLVED"]));
+      expect(rows.every(({ listingType }) => listingType === "LOST")).toBe(true);
+      expect(events.every((row) => Object.keys(row).sort().join(",") === "id,kind,occurredAt")).toBe(true);
+    }
+  });
+
+  it("records deletion before removing the listing and filters by tab", async () => {
+    const cursor = cursorFromNow();
+    const lost = await createFixture("LOST");
+    const found = await createFixture("FOUND");
+
+    expect((await deleteListing(lost.id, lost.token)).ok).toBe(true);
+    const lostEvents = await runListingChangesSince(cursor, "LOST");
+    const foundEvents = await runListingChangesSince(cursor, "FOUND");
+    const deletion = await prisma.listingChange.findFirst({
+      where: { listingId: lost.id, kind: "DELETED" },
+      select: { id: true },
+    });
+    if (deletion) changeIds.push(deletion.id);
+
+    expect(lostEvents.map(({ kind }) => kind)).toContain("DELETED");
+    expect(foundEvents.some(({ kind }) => kind === "DELETED")).toBe(false);
+    expect(foundEvents.map(({ kind }) => kind)).toContain("CREATED");
+    expect(found.id).toBeTruthy();
+  });
+
+  it("materializes an expired active notice once", async () => {
+    const cursor = cursorFromNow();
+    const listing = await createFixture();
+    await prisma.listing.update({
+      where: { id: listing.id },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+      select: { id: true },
+    });
+
+    const firstPoll = await runListingChangesSince(cursor, "LOST");
+    const secondPoll = await runListingChangesSince(cursor, "LOST");
+    const expired = await prisma.listingChange.findMany({
+      where: { listingId: listing.id, kind: "EXPIRED" },
+      select: { id: true, dedupeKey: true },
+    });
+    changeIds.push(...expired.map(({ id }) => id));
+
+    expect(firstPoll.map(({ kind }) => kind)).toContain("EXPIRED");
+    expect(secondPoll.filter(({ kind }) => kind === "EXPIRED")).toHaveLength(1);
+    expect(expired).toHaveLength(1);
+    expect(expired[0].dedupeKey).toBe(`EXPIRED:${listing.id}`);
+  });
+});

@@ -114,6 +114,15 @@ export async function createListing(
       select: { id: true, title: true },
     });
 
+    await tx.listingChange.create({
+      data: {
+        listingId: created.id,
+        listingType: input.type,
+        kind: "CREATED",
+      },
+      select: { id: true },
+    });
+
     if (input.locationKind === "AREA" && input.radiusM !== undefined) {
       await tx.$executeRaw`
         UPDATE listings

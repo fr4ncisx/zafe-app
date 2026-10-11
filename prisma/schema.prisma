@@ -46,6 +46,16 @@ enum ListingResolveReason {
   @@map("listing_resolve_reason")
 }
 
+enum ListingChangeKind {
+  CREATED
+  RESOLVED
+  DELETED
+  EXPIRED
+  RESET
+
+  @@map("listing_change_kind")
+}
+
 enum LocationKind {
   /// Single pin dropped by the user.
   POINT
@@ -129,6 +139,7 @@ model Listing {
   /// When an active notice stops being visible. Nullable so existing rows
   /// are not affected; the query filters ACTIVE with expiresAt > now().
   expiresAt DateTime? @map("expires_at")
+  expiryNotifiedAt DateTime? @map("expiry_notified_at") @db.Timestamptz(3)
 
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -167,4 +178,18 @@ model Category {
   listings  Listing[]
 
   @@map("categories")
+}
+
+/// Durable, private-free lifecycle signal consumed by the SSE stream.
+model ListingChange {
+  id          String            @id @default(uuid()) @db.Uuid
+  listingId   String?           @map("listing_id") @db.Uuid
+  listingType ListingType       @map("listing_type")
+  kind        ListingChangeKind
+  occurredAt  DateTime          @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  dedupeKey   String?           @unique @map("dedupe_key") @db.VarChar(100)
+
+  @@index([occurredAt, id])
+  @@index([listingType, occurredAt, id])
+  @@map("listing_changes")
 }

@@ -4,16 +4,19 @@ import { prisma, Prisma } from "@/lib/prisma";
 import {
   STREAM_BATCH,
   type NewNoticeRow,
+  type ListingChangeRow,
   type NoticeCursor,
 } from "@/services/notice-cursor";
 
 export {
   describeBatch,
+  describeListingChangeBatch,
   encodeCursor,
   parseCursor,
   cursorFromNow,
   STREAM_BATCH,
   type NewNoticeRow,
+  type ListingChangeRow,
   type NoticeCursor,
 } from "@/services/notice-cursor";
 
@@ -56,4 +59,56 @@ export async function runNewNoticesSince(
   `;
 
   return rows;
+}
+
+/**
+ * Reads the newest durable lifecycle change for one tab. Changes only signal
+ * that the rendered view may be stale, so one cursor can coalesce a backlog.
+ * Expiry has no worker or status transition in this project, so the first poll
+ * that notices an expired active row materializes its event with a unique key.
+ * Concurrent streams are safe.
+ */
+export async function runListingChangesSince(
+  cursor: NoticeCursor | null,
+  type?: "LOST" | "FOUND",
+): Promise<ListingChangeRow[]> {
+  if (!cursor) {
+    return [];
+  }
+
+  await prisma.$executeRaw`
+    WITH expired AS (
+      UPDATE "listings"
+      SET "expiry_notified_at" = NOW()
+      WHERE "status" = 'ACTIVE'
+        AND "expires_at" IS NOT NULL
+        AND "expires_at" <= NOW()
+        AND "expiry_notified_at" IS NULL
+      RETURNING "id", "type"
+    )
+    INSERT INTO "listing_changes" ("listing_id", "listing_type", "kind", "dedupe_key")
+    SELECT expired."id", expired."type", 'EXPIRED'::"listing_change_kind",
+           'EXPIRED:' || expired."id"::text
+    FROM expired
+    ON CONFLICT ("dedupe_key") DO NOTHING
+  `;
+
+  await prisma.$executeRaw`
+    DELETE FROM "listing_changes"
+    WHERE "occurred_at" < NOW() - INTERVAL '24 hours'
+  `;
+
+  const at = cursor.createdAt.toISOString();
+  return prisma.$queryRaw<ListingChangeRow[]>`
+    SELECT "id", "occurred_at" AS "occurredAt", "kind"
+    FROM "listing_changes"
+    WHERE "occurred_at" >= NOW() - INTERVAL '24 hours'
+      ${type ? Prisma.sql`AND "listing_type" = ${type}::"ListingType"` : Prisma.empty}
+      AND (
+        "occurred_at" > ${at}::timestamptz
+        OR ("occurred_at" = ${at}::timestamptz AND "id" > ${cursor.id}::uuid)
+      )
+    ORDER BY "occurred_at" DESC, "id" DESC
+    LIMIT 1
+  `;
 }

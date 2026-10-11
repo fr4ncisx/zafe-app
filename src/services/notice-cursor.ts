@@ -102,6 +102,14 @@ export type NewNoticeRow = {
   createdAt: Date;
 };
 
+export type ListingChangeKind = "CREATED" | "RESOLVED" | "DELETED" | "EXPIRED" | "RESET";
+
+export type ListingChangeRow = {
+  id: string;
+  occurredAt: Date;
+  kind: ListingChangeKind;
+};
+
 /**
  * What one poll found.
  *
@@ -123,6 +131,21 @@ export function describeBatch(rows: NewNoticeRow[]): NoticeBatch | null {
   return {
     count: rows.length,
     cursor: encodeCursor({ createdAt: last.createdAt, id: last.id }),
+  };
+}
+
+export function describeListingChangeBatch(
+  rows: ListingChangeRow[],
+): NoticeBatch | null {
+  const last = rows.at(-1);
+
+  if (!last) {
+    return null;
+  }
+
+  return {
+    count: rows.length,
+    cursor: encodeCursor({ createdAt: last.occurredAt, id: last.id }),
   };
 }
 

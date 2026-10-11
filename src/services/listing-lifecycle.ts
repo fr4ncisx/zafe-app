@@ -70,10 +70,27 @@ export async function resolveListing(
     return authorized;
   }
 
-  await prisma.listing.update({
-    where: { id },
-    data: { status: "RESOLVED", resolvedAt: new Date(), resolvedReason: reason },
-    select: { id: true },
+  await prisma.$transaction(async (tx) => {
+    const listing = await tx.listing.findUnique({
+      where: { id },
+      select: { id: true, type: true },
+    });
+
+    if (!listing) {
+      return;
+    }
+
+    const updated = await tx.listing.updateMany({
+      where: { id, status: "ACTIVE" },
+      data: { status: "RESOLVED", resolvedAt: new Date(), resolvedReason: reason },
+    });
+
+    if (updated.count > 0) {
+      await tx.listingChange.create({
+        data: { listingId: id, listingType: listing.type, kind: "RESOLVED" },
+        select: { id: true },
+      });
+    }
   });
 
   invalidate();
@@ -92,12 +109,20 @@ export async function deleteListing(
     return authorized;
   }
 
-  const listing = await prisma.listing.findUniqueOrThrow({
-    where: { id },
-    select: { photoKey: true },
-  });
+  const listing = await prisma.$transaction(async (tx) => {
+    const current = await tx.listing.findUniqueOrThrow({
+      where: { id },
+      select: { photoKey: true, type: true },
+    });
 
-  await prisma.listing.delete({ where: { id } });
+    await tx.listingChange.create({
+      data: { listingId: id, listingType: current.type, kind: "DELETED" },
+      select: { id: true },
+    });
+    await tx.listing.delete({ where: { id } });
+
+    return current;
+  });
 
   try {
     // A notice published without a picture has no object to delete, which is the
