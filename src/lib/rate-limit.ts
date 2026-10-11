@@ -5,13 +5,44 @@ import { Redis } from "@upstash/redis";
 
 import { env } from "@/lib/env";
 
-const redis = new Redis({
-  url: env.UPSTASH_REDIS_REST_URL,
-  token: env.UPSTASH_REDIS_REST_TOKEN,
-  retry: {
-    retries: 0,
-  },
-});
+const redis =
+  env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN
+    ? new Redis({
+        url: env.UPSTASH_REDIS_REST_URL,
+        token: env.UPSTASH_REDIS_REST_TOKEN,
+        retry: {
+          retries: 0,
+        },
+      })
+    : null;
+const redisHost = env.UPSTASH_REDIS_REST_URL
+  ? new URL(env.UPSTASH_REDIS_REST_URL).hostname
+  : "";
+const usesLocalRedisRest =
+  env.NODE_ENV !== "production" &&
+  (env.LOCAL_REDIS_REST === "1" ||
+    ["127.0.0.1", "localhost", "[::1]"].includes(redisHost));
+
+const localSlidingWindowScript = `
+local now = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", now - window)
+local count = redis.call("ZCARD", KEYS[1])
+local allowed = 0
+if count < limit then
+  count = count + 1
+  redis.call("ZADD", KEYS[1], now, tostring(now) .. ":" .. tostring(count))
+  redis.call("PEXPIRE", KEYS[1], window)
+  allowed = 1
+end
+local oldest = redis.call("ZRANGE", KEYS[1], 0, 0, "WITHSCORES")
+local reset = now + window
+if oldest[2] then
+  reset = tonumber(oldest[2]) + window
+end
+return {allowed, count, reset}
+`;
 
 type Duration = `${number} ${"ms" | "s" | "m" | "h" | "d"}`;
 
@@ -83,6 +114,10 @@ function effectiveLimit(name: RateLimiterName): number {
 }
 
 function build(name: RateLimiterName) {
+  if (!redis || usesLocalRedisRest) {
+    return null;
+  }
+
   const spec = SPECS[name];
 
   return new Ratelimit({
@@ -204,15 +239,47 @@ export async function enforce(
   name: RateLimiterName,
   identifier: string,
 ): Promise<RateLimitResult> {
+  if (!redis) {
+    return enforceLocal(name, identifier);
+  }
+
   const now = Date.now();
   if (now < redisOutageUntil) {
     return enforceLocal(name, identifier);
   }
 
+  if (usesLocalRedisRest) {
+    const spec = SPECS[name];
+    try {
+      const [allowed, count, reset] = await redis.eval<
+        [string, string, string],
+        [number, number, number]
+      >(
+        localSlidingWindowScript,
+        [`zafe:${name}:${identifier}`],
+        [String(now), String(spec.windowMs), String(effectiveLimit(name))],
+      );
+
+      return {
+        ok: allowed === 1,
+        limit: effectiveLimit(name),
+        remaining: Math.max(0, effectiveLimit(name) - count),
+        reset,
+        degraded: false,
+      };
+    } catch {
+      redisOutageUntil = Date.now() + 30_000;
+      return enforceLocal(name, identifier);
+    }
+  }
+
+  const limiter = rateLimiters[name];
+  if (!limiter) {
+    return enforceLocal(name, identifier);
+  }
+
   try {
-    const { success, limit, remaining, reset } = await rateLimiters[name].limit(
-      identifier,
-    );
+    const { success, limit, remaining, reset } = await limiter.limit(identifier);
 
     return { ok: success, limit, remaining, reset, degraded: false };
   } catch {

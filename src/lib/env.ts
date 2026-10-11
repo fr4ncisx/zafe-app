@@ -64,12 +64,38 @@ const serverEnvSchema = z.object({
   OBJECT_STORAGE_BUCKET: z.string().min(1, "Required"),
   OBJECT_STORAGE_PUBLIC_BASE_URL: z.url("Must be a valid URL"),
 
-  UPSTASH_REDIS_REST_URL: z.url("Must be a valid URL"),
-  UPSTASH_REDIS_REST_TOKEN: z.string().min(1, "Required"),
+  UPSTASH_REDIS_REST_URL: z.union([z.literal(""), z.url()]).default(""),
+  UPSTASH_REDIS_REST_TOKEN: z.string().default(""),
+  LOCAL_REDIS_REST: z.enum(["", "1"]).default(""),
+  SUPABASE_INTERNAL_URL: z.url().optional(),
 
   GEOCODER_ALLOWED_HOSTS: z
     .string()
     .min(1, "Required. Comma separated host list, for example nominatim.openstreetmap.org"),
+}).superRefine((values, context) => {
+  const hasUrl = values.UPSTASH_REDIS_REST_URL.length > 0;
+  const hasToken = values.UPSTASH_REDIS_REST_TOKEN.length > 0;
+
+  if (hasUrl !== hasToken) {
+    context.addIssue({
+      code: "custom",
+      message: "Set both Upstash Redis values or leave both empty",
+      path: [hasUrl ? "UPSTASH_REDIS_REST_TOKEN" : "UPSTASH_REDIS_REST_URL"],
+    });
+  }
+
+  if (values.NODE_ENV === "production" && !hasUrl) {
+    context.addIssue({
+      code: "custom",
+      message: "Required in production",
+      path: ["UPSTASH_REDIS_REST_URL"],
+    });
+    context.addIssue({
+      code: "custom",
+      message: "Required in production",
+      path: ["UPSTASH_REDIS_REST_TOKEN"],
+    });
+  }
 });
 
 const parsed = serverEnvSchema.safeParse(process.env);
@@ -84,7 +110,7 @@ if (!parsed.success) {
     .join("\n");
 
   throw new Error(
-    `Invalid environment variables:\n${details}\n\nCopy .env.example to .env.local and fill every value.`,
+    `Invalid environment variables:\n${details}\n\nCopy .env.example to .env and fill every required value.`,
   );
 }
 
