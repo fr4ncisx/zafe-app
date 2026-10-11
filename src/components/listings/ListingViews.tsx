@@ -356,62 +356,10 @@ export function SearchFilters({
   );
 }
 
-type PaginationProps = {
-  basePath: string;
-  query: Record<string, string | number | undefined>;
-  page: ListingPage;
-};
-
-export function Pagination({ basePath, query, page }: PaginationProps) {
-  if (page.totalPages <= 1) {
-    return null;
-  }
-
-  const previous = page.page - 1;
-  const next = page.page + 1;
-
-  return (
-    <nav
-      aria-label="Paginación de avisos"
-      className="flex items-center justify-between gap-4"
-    >
-      {previous >= 1 ? (
-        <Link
-          href={buildPageHref(basePath, query, { page: previous })}
-          className="rounded-full border border-borde bg-white px-5 py-2 text-sm font-medium text-texto hover:bg-durazno/10"
-          rel="prev"
-        >
-          Anteriores
-        </Link>
-      ) : (
-        <span className="px-5 py-2 text-sm text-texto/40">Anteriores</span>
-      )}
-
-      <p className="text-sm text-texto/70">
-        Página {page.page} de {page.totalPages}
-      </p>
-
-      {next <= page.totalPages ? (
-        <Link
-          href={buildPageHref(basePath, query, { page: next })}
-          className="rounded-full border border-borde bg-white px-5 py-2 text-sm font-medium text-texto hover:bg-durazno/10"
-          rel="next"
-        >
-          Siguientes
-        </Link>
-      ) : (
-        <span className="px-5 py-2 text-sm text-texto/40">Siguientes</span>
-      )}
-    </nav>
-  );
-}
-
 export function ListingGrid({
-  basePath = "/",
   page,
   query,
 }: {
-  basePath?: string;
   page: ListingPage;
   query: Record<string, string | number | undefined>;
 }) {
@@ -438,7 +386,6 @@ export function ListingGrid({
         initialPage={page}
         query={query}
       />
-      <Pagination basePath={basePath} query={query} page={page} />
     </>
   );
 }

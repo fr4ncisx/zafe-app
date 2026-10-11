@@ -38,15 +38,15 @@ export function relativeTime(
 
 export function ListingCard({
   listing,
-  priority = false,
+  eager = false,
 }: {
   listing: PublicListing;
-  priority?: boolean;
+  eager?: boolean;
 }) {
   const resolved = listing.status === "RESOLVED";
 
   return (
-    <article className="group relative aspect-[239/319] w-full overflow-hidden rounded-lg sm:rounded-card bg-texto transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-card">
+    <article className="group relative aspect-[239/319] min-h-36 w-full overflow-hidden rounded-lg bg-texto transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-card sm:rounded-card">
       <Link
         href={listingPath(listing.id, listing.title)}
         className="absolute inset-0 block focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-white"
@@ -58,7 +58,7 @@ export function ListingCard({
             fill
             sizes="(max-width: 640px) 33vw, 224px"
             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-            priority={priority}
+            loading={eager ? "eager" : "lazy"}
           />
         ) : (
           <ListingPlaceholder category={listing.category?.label} type={listing.type} />

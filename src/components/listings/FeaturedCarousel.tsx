@@ -213,7 +213,7 @@ export function FeaturedCarousel({ items }: FeaturedCarouselProps) {
 
           return (
             <div
-              className="absolute aspect-4/3 w-3/4 max-w-xs cursor-pointer select-none overflow-hidden rounded-2xl shadow-2xl transition-all duration-500 ease-out sm:w-2/3 sm:max-w-sm"
+              className="absolute aspect-4/3 min-h-48 w-3/4 max-w-xs cursor-pointer select-none overflow-hidden rounded-2xl shadow-2xl transition-all duration-500 ease-out sm:min-h-56 sm:w-2/3 sm:max-w-sm md:min-h-64"
               key={item.id}
               onClick={() => {
                 if (!isCurrent) {
@@ -241,7 +241,7 @@ export function FeaturedCarousel({ items }: FeaturedCarouselProps) {
                   alt={item.title}
                   className="object-cover"
                   fill
-                  priority={isCurrent}
+                  loading="eager"
                   sizes="(max-width: 640px) 75vw, 384px"
                   src={item.photoUrl}
                 />
