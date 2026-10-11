@@ -123,6 +123,10 @@ describe("suggestCategory", () => {
 
     expect(suggestCategory(notice("Aviso", long))).toBeNull();
   });
+
+  it("does not infer a category from the description when the title is generic", () => {
+    expect(suggestCategory(notice("Aviso", "Perdí una bicicleta azul."))).toBeNull();
+  });
 });
 
 describe("suggestTags", () => {
@@ -143,6 +147,18 @@ describe("suggestTags", () => {
 
   it("returns nothing when the notice says nothing", () => {
     expect(suggestTags(notice("Aviso", "Sin detalles."))).toEqual([]);
+  });
+
+  it("keeps location words out of categories and tags while retaining item details", () => {
+    expect(
+      readListing(
+        notice(
+          "Mochila azul en Parque Federal",
+          "La vi por Bulevar Gálvez y tenía un termo.",
+          "Parque Federal • Bulevar Gálvez",
+        ),
+      ),
+    ).toEqual({ category: "mochila", tags: ["azul", "termo"] });
   });
 });
 

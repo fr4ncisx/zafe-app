@@ -6,10 +6,9 @@ import { foldForSearch } from "@/lib/search";
  *
  * Two rules shape this file, both from the owner:
  *
- * 1. No vocabulary is written down here. There is no list of things people lose
- *    and no keyword table. The only words listed are the Spanish function words
- *    that carry no information about the object, which is grammar rather than
- *    content, and the vocabulary of categories is discovered at runtime.
+ * 1. There is no list of things people lose. Exclusion lists cover grammar,
+ *    generic descriptions, and common location words; categories are discovered
+ *    from each title at runtime.
  * 2. Nothing is invented. A notice gets the category its text supports, and no
  *    category at all when the text does not make one stand out.
  *
@@ -76,11 +75,13 @@ const NON_OBJECT_TERMS = new Set([
   "naranja", "nuevo", "nueva", "pequeno", "pequena", "rojo", "roja",
   "verde", "viejo", "vieja", "terminal", "plaza", "parque", "vereda",
   "barrio", "centro", "esquina", "estacion", "colectivo", "ruta", "santa",
+  "bulevar", "boulevard", "costanera", "peatonal", "paseo", "puente",
 ]);
 
 const LOCATION_TERMS = new Set([
   "terminal", "plaza", "parque", "vereda", "barrio", "centro", "esquina",
-  "estacion", "colectivo", "ruta", "santa",
+  "estacion", "colectivo", "ruta", "santa", "bulevar", "boulevard",
+  "costanera", "peatonal", "paseo", "puente",
 ]);
 
 /** A term shorter than this is an initial or a number, not a thing. */
@@ -94,7 +95,6 @@ const MAX_TAGS = 5;
 
 /** How much a mention is worth, by where it appears. */
 const TITLE_WEIGHT = 3;
-const LOCATION_WEIGHT = 2;
 const DESCRIPTION_WEIGHT = 1;
 
 /**
@@ -109,6 +109,20 @@ export type TaggerInput = {
   description: string;
   locationLabel: string;
 };
+
+function locationTerms(locationLabel: string): Set<string> {
+  return new Set(
+    foldForSearch(locationLabel)
+      .split(/[^a-z0-9]+/)
+      .filter(
+        (term) =>
+          term.length >= MIN_TERM_LENGTH &&
+          term.length <= MAX_TERM_LENGTH &&
+          !/^\d+$/.test(term),
+      )
+      .map(normalizeTerm),
+  );
+}
 
 /**
  * Detects keyboard-mashing or random non-words.
@@ -193,14 +207,15 @@ export function tokenize(text: string): string[] {
     .filter((term) => term.length >= MIN_TERM_LENGTH && !isGibberishTerm(term));
 }
 
-/** Weighted frequency of every term in the notice, best first. */
+/** Weighted frequency of title and description terms, best first. */
 export function scoreTerms(input: TaggerInput): { term: string; score: number }[] {
   const scores = new Map<string, number>();
   /** Where the term first shows up in the title, which decides a tie. */
   const firstSeen = new Map<string, number>();
+  const excludedLocationTerms = locationTerms(input.locationLabel);
 
   const add = (text: string, weight: number, trackPosition: boolean) => {
-    const terms = tokenize(text);
+    const terms = tokenize(text).filter((term) => !excludedLocationTerms.has(term));
 
     terms.forEach((term, index) => {
       scores.set(term, (scores.get(term) ?? 0) + weight);
@@ -212,7 +227,6 @@ export function scoreTerms(input: TaggerInput): { term: string; score: number }[
   };
 
   add(input.title, TITLE_WEIGHT, true);
-  add(input.locationLabel, LOCATION_WEIGHT, false);
   add(input.description, DESCRIPTION_WEIGHT, false);
 
   return [...scores.entries()]
@@ -223,10 +237,8 @@ export function scoreTerms(input: TaggerInput): { term: string; score: number }[
         return b.score - a.score;
       }
 
-      // Then word order in the title, because in Spanish the thing comes before
-      // the place: "perdí las llaves en el parque" is about the keys, not about
-      // the park. Breaking the tie alphabetically or by length would hand the
-      // category to whichever noun happened to be longer.
+      // Then word order in the title. Breaking a tie alphabetically or by
+      // length would hand the category to whichever noun happened to be longer.
       const positionA = firstSeen.get(a.term) ?? Number.MAX_SAFE_INTEGER;
       const positionB = firstSeen.get(b.term) ?? Number.MAX_SAFE_INTEGER;
 
@@ -245,8 +257,9 @@ export function scoreTerms(input: TaggerInput): { term: string; score: number }[
  * anyone ever loses would be worse than showing no category.
  */
 export function suggestCategory(input: TaggerInput): string | null {
-  const [best] = scoreTerms(input).filter(
-    (entry) => !NON_OBJECT_TERMS.has(entry.term),
+  const [best] = scoreTerms({ ...input, description: "" }).filter(
+    (entry) =>
+      !NON_OBJECT_TERMS.has(entry.term) && !LOCATION_TERMS.has(entry.term),
   );
 
   if (!best || best.score < MIN_CATEGORY_SCORE) {
