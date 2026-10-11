@@ -1,8 +1,10 @@
 /** Shared shapes between the publish form and the map picker. */
 
-export const LOCATION_KINDS = ["POINT", "AREA", "ROUTE"] as const;
+import { LOCATION_KINDS } from "@/types/listing-location";
+import type { LocationKind as SharedLocationKind } from "@/types/listing-location";
 
-export type LocationKind = (typeof LOCATION_KINDS)[number];
+export { LOCATION_KINDS };
+export type LocationKind = SharedLocationKind;
 
 export type LocationValue = {
   kind: LocationKind;

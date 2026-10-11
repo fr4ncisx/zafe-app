@@ -7,6 +7,7 @@ import { InfiniteListingGrid } from "@/components/listings/InfiniteListingGrid";
 import { CloverLogo } from "@/components/brand/CloverLogo";
 import { buildPageHref } from "@/lib/link-query";
 import type { ListingPage } from "@/services/listing-queries";
+import { LOCATION_KIND_OPTIONS } from "@/types/listing-location";
 
 /** A tag the tagger produced, with how many notices carry it. */
 export type TagChip = {
@@ -180,12 +181,6 @@ export function SearchFilters({
     { value: "oldest", label: "Más antiguos" },
   ] as const;
 
-  const kinds = [
-    { value: "POINT", label: "Punto exacto" },
-    { value: "AREA", label: "Zona aproximada" },
-    { value: "ROUTE", label: "Recorrido" },
-  ] as const;
-
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
@@ -277,11 +272,11 @@ export function SearchFilters({
             })}
           </nav>
 
-          <nav aria-label="Lugar del aviso" className="flex flex-wrap items-center gap-2">
+          <nav aria-label="Tipo de ubicación" className="flex flex-wrap items-center gap-2">
             <span aria-hidden="true" className="text-sm text-texto/60">
-              Lugar
+              Tipo de ubicación
             </span>
-            {kinds.map(({ value, label }) => (
+            {LOCATION_KIND_OPTIONS.map(({ value, label }) => (
               <Link
                 key={value}
                 href={buildPageHref(basePath, query, {
