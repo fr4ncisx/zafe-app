@@ -186,84 +186,118 @@ export function ApiDocsClient() {
   }
 
   return (
-    <div className="min-h-screen bg-fondo text-texto pb-16">
-      <header className="sticky top-0 z-20 border-b border-borde bg-white/95 backdrop-blur-md px-4 py-3 sm:px-6">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-white font-black text-base shadow-xs">
-              Z
-            </span>
+    <div className="relative left-1/2 min-h-screen w-screen -translate-x-1/2 bg-fondo pb-16 text-texto">
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+        <section className="grid gap-6 rounded-3xl border border-borde bg-white p-5 shadow-card sm:p-8 lg:grid-cols-3 lg:items-center">
+          <div className="flex flex-col gap-4 lg:col-span-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-encontrado-soft px-3 py-1 text-xs font-bold uppercase tracking-wide text-encontrado">
+                API REST
+              </span>
+              <span className="rounded-full border border-borde px-3 py-1 text-xs font-semibold text-texto/80">
+                OpenAPI {openApiSpec.openapi}
+              </span>
+            </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-texto">
-                  {openApiSpec.info.title}
-                </h1>
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                  v{openApiSpec.info.version}
-                </span>
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                  OpenAPI 3.1
-                </span>
-              </div>
-              <p className="text-xs text-texto/60 hidden sm:block">
-                Documentación interactiva de la API REST para Santa Fe y área metropolitana
+              <h1 className="text-3xl font-bold tracking-tight text-texto sm:text-4xl">
+                Explorador de la API
+              </h1>
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-texto/80 sm:text-base">
+                {openApiSpec.info.description}
               </p>
             </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded-xl bg-fondo px-3 py-2 text-sm font-semibold text-texto">
+                Versión {openApiSpec.info.version}
+              </span>
+              <a
+                href="/api/openapi"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <ArrowDownToLine className="size-4" aria-hidden="true" />
+                <span>Abrir OpenAPI JSON</span>
+              </a>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <a
-              href="/api/openapi"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-borde bg-white px-3 text-xs font-semibold text-texto hover:bg-neutral-50 shadow-2xs transition"
-            >
-              <ArrowDownToLine className="size-3.5" />
-              <span>JSON OpenAPI</span>
-            </a>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+            <div className="rounded-2xl border border-borde bg-fondo p-4">
+              <p className="text-2xl font-bold tracking-tight text-texto">{endpoints.length}</p>
+              <p className="mt-1 text-sm font-medium text-texto/80">Endpoints disponibles</p>
+            </div>
+            <div className="rounded-2xl border border-borde bg-fondo p-4">
+              <p className="text-2xl font-bold tracking-tight text-texto">{tags.length}</p>
+              <p className="mt-1 text-sm font-medium text-texto/80">Categorías</p>
+            </div>
           </div>
-        </div>
-      </header>
+        </section>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 flex flex-col gap-6">
-        <section className="rounded-2xl border border-borde bg-white p-4 sm:p-5 shadow-xs flex flex-col gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-texto/40" />
+        <section className="rounded-3xl border border-borde bg-white p-4 shadow-card sm:p-5">
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+              <div>
+                <h2 className="text-lg font-bold tracking-tight text-texto">Explorar endpoints</h2>
+                <p className="mt-1 text-sm text-texto/80">
+                  Buscá por ruta, método o filtrá por categoría.
+                </p>
+              </div>
+              <span className="self-start rounded-full bg-fondo px-3 py-1 text-xs font-semibold text-texto/80 sm:self-auto">
+                {filteredEndpoints.length} de {endpoints.length}
+              </span>
+            </div>
+
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-texto/60" aria-hidden="true" />
+              <label className="sr-only" htmlFor="docs-search">
+                Buscar endpoints por ruta, método o descripción
+              </label>
               <input
-                type="text"
+                id="docs-search"
+                type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filtrar por ruta, método o descripción (ej: /posts, geocode)..."
-                className="w-full rounded-xl border border-borde bg-fondo/50 pl-9 pr-3.5 py-2 text-xs sm:text-sm text-texto transition focus:border-primary focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-primary/20"
+                placeholder="Ejemplo: /posts, geocode, GET"
+                className="min-h-11 w-full rounded-xl border border-borde bg-fondo/50 pl-10 pr-3.5 text-sm text-texto transition focus:border-primary focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-primary/20"
               />
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-              <button
-                type="button"
-                onClick={() => setSelectedTag("ALL")}
-                className={`min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-semibold transition shrink-0 ${
-                  selectedTag === "ALL"
-                    ? "bg-primary text-white"
-                    : "border border-borde bg-white text-texto/70 hover:bg-neutral-50"
-                }`}
+
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-texto/80">Categorías</p>
+              <div
+                className="flex items-center gap-2 overflow-x-auto pb-1"
+                role="group"
+                aria-label="Filtrar por categoría"
               >
-                Todos ({endpoints.length})
-              </button>
-              {tags.map((tag) => (
                 <button
-                  key={tag}
                   type="button"
-                  onClick={() => setSelectedTag(tag)}
-                  className={`min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-semibold transition shrink-0 ${
-                    selectedTag === tag
+                  aria-pressed={selectedTag === "ALL"}
+                  onClick={() => setSelectedTag("ALL")}
+                  className={`min-h-10 shrink-0 rounded-full px-4 text-xs font-semibold transition ${
+                    selectedTag === "ALL"
                       ? "bg-primary text-white"
-                      : "border border-borde bg-white text-texto/70 hover:bg-neutral-50"
+                      : "border border-borde bg-white text-texto/80 hover:bg-fondo"
                   }`}
                 >
-                  {tag}
+                  Todas ({endpoints.length})
                 </button>
-              ))}
+                {tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={selectedTag === tag}
+                    onClick={() => setSelectedTag(tag)}
+                    className={`min-h-10 shrink-0 rounded-full px-4 text-xs font-semibold transition ${
+                      selectedTag === tag
+                        ? "bg-primary text-white"
+                        : "border border-borde bg-white text-texto/80 hover:bg-fondo"
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </section>
@@ -497,7 +531,7 @@ export function ApiDocsClient() {
             })
           )}
         </section>
-      </main>
+      </div>
     </div>
   );
 }

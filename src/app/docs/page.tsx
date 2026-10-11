@@ -4,8 +4,8 @@ import { ApiDocsClient } from "@/components/docs/ApiDocsClient";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "API Docs | Zafe",
-  description: "Documentación interactiva de la API REST de Zafe para desarrolladores.",
+  title: "Documentación de la API",
+  description: "Documentación interactiva de la API REST de Zafé para desarrolladores.",
   robots: {
     index: false,
     follow: false,
