@@ -1,54 +1,54 @@
-# --- Stage 1: Base & Dependencies ---
-FROM oven/bun:1.4-alpine AS deps
+ARG BUN_IMAGE=oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373
+
+FROM ${BUN_IMAGE} AS base
 WORKDIR /app
+RUN addgroup --system --gid 1001 app && \
+    adduser --system --uid 1001 --ingroup app app && \
+    mkdir -p /home/app && \
+    chown -R app:app /app /home/app
+ENV HOME=/home/app
 
-# Install native dependencies required for build & compilation if needed
+FROM base AS deps
+USER root
 RUN apk add --no-cache libc6-compat
-
-# Copy dependency manifests
-COPY package.json bun.lock ./
-
-# Install all dependencies strictly via Bun
+USER app
+COPY --chown=app:app package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
-# --- Stage 2: Builder ---
-FROM oven/bun:1.4-alpine AS builder
-WORKDIR /app
-
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-
-# Generate Prisma Client
+FROM deps AS development
+COPY --chown=app:app . .
 RUN bunx prisma generate
+ENV NODE_ENV=development
+ENV NEXT_TELEMETRY_DISABLED=1
+EXPOSE 3000 4568
+CMD ["bun", "run", "dev", "--hostname", "0.0.0.0"]
 
-# Build Next.js in production mode
+FROM base AS production-deps
+COPY --chown=app:app package.json bun.lock ./
+RUN bun install --production --frozen-lockfile
+
+FROM base AS builder
+USER root
+RUN apk add --no-cache libc6-compat
+USER app
+COPY --from=deps --chown=app:app /app/node_modules ./node_modules
+COPY --chown=app:app . .
+RUN bunx prisma generate
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run build
 
-# --- Stage 3: Production Runner ---
-FROM oven/bun:1.4-alpine AS runner
-WORKDIR /app
-
+FROM base AS runner
 ENV NODE_ENV=production
 ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
+ENV HOSTNAME=0.0.0.0
 ENV NEXT_TELEMETRY_DISABLED=1
-
-# Add non-root system user for security
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nextjs
-
-# Copy runtime assets and standalone build output
+COPY --from=production-deps --chown=app:app /app/node_modules ./node_modules
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
+COPY --from=builder --chown=app:app /app/.next ./.next
 COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/src/generated ./src/generated
-
-USER nextjs
-
+COPY --from=builder --chown=app:app /app/src/generated ./src/generated
+USER app
 EXPOSE 3000
-
 CMD ["bun", "run", "start"]

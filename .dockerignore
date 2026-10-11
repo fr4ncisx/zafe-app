@@ -15,7 +15,16 @@ test-results
 .env.*
 !.env.example
 *.pem
+*.key
 **/.env.local
+.aws
+**/.aws
+.ssh
+**/.ssh
+.npmrc
+**/.npmrc
+.git-credentials
+**/.git-credentials
 
 # Version control
 .git
