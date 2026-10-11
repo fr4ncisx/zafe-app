@@ -3,6 +3,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
+import { env } from "@/lib/env";
 import { supabasePublicEnv } from "@/lib/supabase-env";
 import { formatDisplayName, type UserSummary } from "@/lib/user";
 
@@ -28,7 +29,7 @@ export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
 
   return createServerClient(
-    supabasePublicEnv.NEXT_PUBLIC_SUPABASE_URL,
+    env.SUPABASE_INTERNAL_URL ?? supabasePublicEnv.NEXT_PUBLIC_SUPABASE_URL,
     supabasePublicEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
       cookies: {

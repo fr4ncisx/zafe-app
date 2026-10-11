@@ -6,6 +6,7 @@ export async function ensureLocalStorage(): Promise<void> {
   }
 
   const endpoint = process.env.OBJECT_STORAGE_ENDPOINT ?? "";
+  const address = process.env.S3RVER_ADDRESS ?? "127.0.0.1";
   if (!endpoint.includes("4568")) {
     return;
   }
@@ -42,7 +43,7 @@ export async function ensureLocalStorage(): Promise<void> {
     mkdirSync(DIRECTORY, { recursive: true });
 
     const server = new S3rver({
-      address: "127.0.0.1",
+      address,
       port: 4568,
       silent: true,
       directory: DIRECTORY,

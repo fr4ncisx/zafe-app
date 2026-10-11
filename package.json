@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:stack": "bun run scripts/dev-stack.ts",
+    "dev:stack:stop": "bun run scripts/dev-stack-stop.ts",
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
