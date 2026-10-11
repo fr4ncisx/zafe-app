@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -33,6 +34,8 @@ import {
 import { isPointInWaterBody } from "@/lib/geo-zones";
 import { MAX_PHOTO_BYTES, isAllowedImageType } from "@/lib/image";
 import { ProhibitedContentModal } from "@/components/ui/ProhibitedContentModal";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { LOCATION_KIND_OPTIONS } from "@/types/listing-location";
 import {
   ResumeDraftModal,
   type StoredDraftData,
@@ -41,8 +44,14 @@ import {
 const MapPicker = dynamic(() => import("@/components/map/MapPicker"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-56 sm:h-72 items-center justify-center rounded-xl border border-borde text-xs text-texto/60">
-      Cargando el mapa…
+    <div
+      aria-busy="true"
+      aria-label="Cargando el mapa"
+      className="relative flex h-56 items-center justify-center overflow-hidden rounded-xl border border-borde sm:h-72"
+      role="status"
+    >
+      <Skeleton className="absolute inset-0 rounded-xl" />
+      <span className="relative text-xs text-texto/80">Cargando el mapa…</span>
     </div>
   ),
 });
@@ -1158,57 +1167,46 @@ export function PublishForm({
 
             <div className="flex flex-col gap-2 shrink-0">
               <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLocation((current) => withLocationKind(current, "POINT"));
-                    if (!locationLabel.trim() || location.kind === "ROUTE") {
-                      handleMapPick(location.lat, location.lng);
-                    }
-                  }}
-                  aria-pressed={location.kind === "POINT"}
-                  className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-all ${
-                    location.kind === "POINT"
-                      ? "border-primary bg-primary text-white shadow-xs font-bold"
-                      : "border-borde bg-white text-texto/80 hover:bg-neutral-50"
-                  }`}
-                >
-                  Punto exacto
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLocation((current) => withLocationKind(current, "AREA"));
-                    if (!locationLabel.trim() || location.kind === "ROUTE") {
-                      handleMapPick(location.lat, location.lng);
-                    }
-                  }}
-                  aria-pressed={location.kind === "AREA"}
-                  className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-all ${
-                    location.kind === "AREA"
-                      ? "border-primary bg-primary text-white shadow-xs font-bold"
-                      : "border-borde bg-white text-texto/80 hover:bg-neutral-50"
-                  }`}
-                >
-                  Rango aproximado
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (location.kind !== "ROUTE") {
-                      handleSelectBusRoute(location.routeId ?? "linea-1");
-                    }
-                  }}
-                  aria-pressed={location.kind === "ROUTE"}
-                  className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-all flex items-center justify-center gap-1 ${
-                    location.kind === "ROUTE"
-                      ? "border-primary bg-primary text-white shadow-xs font-bold"
-                      : "border-borde bg-white text-texto/80 hover:bg-neutral-50"
-                  }`}
-                >
-                  <Bus className="size-3.5 shrink-0" />
-                  <span>En colectivo</span>
-                </button>
+                {LOCATION_KIND_OPTIONS.map(({ value, label }) => {
+                  const active = location.kind === value;
+
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        if (value === "ROUTE") {
+                          if (location.kind !== "ROUTE") {
+                            handleSelectBusRoute(location.routeId ?? "linea-1");
+                          }
+                          return;
+                        }
+
+                        setLocation((current) => withLocationKind(current, value));
+                        if (!locationLabel.trim() || location.kind === "ROUTE") {
+                          handleMapPick(location.lat, location.lng);
+                        }
+                      }}
+                      aria-pressed={active}
+                      className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-all ${
+                        value === "ROUTE" ? "flex items-center justify-center gap-1" : ""
+                      } ${
+                        active
+                          ? "border-primary bg-primary text-white shadow-xs font-bold"
+                          : "border-borde bg-white text-texto/80 hover:bg-neutral-50"
+                      }`}
+                    >
+                      {value === "ROUTE" ? (
+                        <>
+                          <Bus className="size-3.5 shrink-0" />
+                          <span>{label}</span>
+                        </>
+                      ) : (
+                        label
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               {location.kind === "AREA" ? (
@@ -1564,6 +1562,24 @@ export function PublishForm({
                 </div>
               ) : null}
             </div>
+
+            <p className="text-sm leading-relaxed text-texto/80">
+              Antes de publicar, revisá las{" "}
+              <Link
+                href="/terms#reglas-para-publicar"
+                className="font-medium text-primary-dark underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                reglas para publicar
+              </Link>{" "}
+              y cómo tratamos tus datos en la{" "}
+              <Link
+                href="/privacy"
+                className="font-medium text-primary-dark underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                página de privacidad
+              </Link>
+              .
+            </p>
 
             <div className="flex shrink-0 items-center justify-between gap-3 pt-3 sm:pt-4 border-t border-borde/70 mt-auto">
               <button
