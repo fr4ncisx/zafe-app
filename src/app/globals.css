@@ -201,6 +201,31 @@
   Motion preferences. Respects the user's system setting.
   All transitions and animations stop when reduce-motion is on.
 */
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: var(--color-borde);
+}
+
+.skeleton-shimmer.absolute {
+  position: absolute;
+}
+
+.skeleton-shimmer::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgb(255 255 255 / 0.68) 50%,
+    transparent 80%
+  );
+  content: "";
+  transform: translateX(-100%);
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -244,6 +269,12 @@
 
 main {
   animation: page-enter 260ms ease-out;
+}
+
+@keyframes skeleton-shimmer {
+  to {
+    transform: translateX(100%);
+  }
 }
 
 main:has([data-story]) {

@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { ListingGeometry } from "@/services/listing-queries";
 
 /**
@@ -12,7 +13,14 @@ import type { ListingGeometry } from "@/services/listing-queries";
 const ReadOnlyMap = dynamic(() => import("@/components/map/ReadOnlyMap"), {
   ssr: false,
   loading: () => (
-    <div className="h-64 w-full animate-pulse rounded-card border border-borde bg-borde/40" />
+    <div
+      aria-busy="true"
+      aria-label="Cargando mapa del aviso"
+      className="relative h-64 w-full overflow-hidden rounded-card border border-borde"
+      role="status"
+    >
+      <Skeleton className="absolute inset-0 rounded-card" />
+    </div>
   ),
 });
 
