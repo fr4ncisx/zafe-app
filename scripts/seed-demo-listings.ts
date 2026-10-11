@@ -6,20 +6,42 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 import { listingSearchText } from "@/lib/search";
 import { readListing } from "@/lib/tagger";
+import { createListingSchema, type CreateListingInput } from "@/validations/listing";
+import {
+  invalidateLocalListingCache,
+  publishLocalListingReset,
+} from "./local-listing-cache";
 
 const databaseUrl = process.env.DATABASE_URL ?? "";
 const contactKey = Buffer.from(process.env.CONTACT_ENCRYPTION_KEY ?? "", "base64");
 const tokenSecret = Buffer.from(process.env.TOKEN_SECRET ?? "", "base64");
 
+function assertLocalDatabase(): void {
+  try {
+    const url = new URL(databaseUrl);
+
+    if (
+      !["127.0.0.1", "localhost"].includes(url.hostname) ||
+      url.port !== "54322" ||
+      url.pathname !== "/postgres"
+    ) {
+      throw new Error();
+    }
+  } catch {
+    throw new Error(
+      "Demo listing seeding is restricted to the local Supabase postgres database on port 54322.",
+    );
+  }
+}
+
+if (contactKey.byteLength !== 32 || tokenSecret.byteLength !== 32) {
+  throw new Error("CONTACT_ENCRYPTION_KEY and TOKEN_SECRET must each decode to 32 bytes.");
+}
+
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: databaseUrl }),
 });
-
-if (!/127\.0\.0\.1:54322|localhost:54322/.test(databaseUrl)) {
-  throw new Error(
-    "Demo listing seeding is restricted to the local Supabase database on port 54322.",
-  );
-}
+let databaseMutated = false;
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -41,7 +63,7 @@ function demoTokenHash(): string {
   return createHmac("sha256", tokenSecret).update(randomBytes(32)).digest("hex");
 }
 
-type DemoListing = {
+type DemoTemplate = {
   type: "LOST" | "FOUND";
   title: string;
   description: string;
@@ -52,7 +74,7 @@ type DemoListing = {
   ageMs: number;
 };
 
-const listings: DemoListing[] = [
+const templates: DemoTemplate[] = [
   {
     type: "LOST",
     title: "Perro labrador mestizo dorado",
@@ -255,11 +277,104 @@ const listings: DemoListing[] = [
   },
 ];
 
+type SeededListing = {
+  input: CreateListingInput;
+  photoUrl: string;
+  ageMs: number;
+  resolved: boolean;
+  resolvedReason: "RECOVERED" | "GAVE_UP" | null;
+};
+
+const LOST_COUNT = 150;
+const FOUND_COUNT = 50;
+const RESOLVED_COUNT = 30;
+
+const places = [
+  { label: "Barrio Constituyentes • Plaza Constituyentes (Urquiza y Junín)", shortName: "Plaza Constituyentes", lat: -31.6375, lng: -60.7106 },
+  { label: "Barrio Centro • Peatonal San Martín y Mendoza", shortName: "Peatonal San Martín", lat: -31.6491, lng: -60.7074 },
+  { label: "Barrio Centro • Terminal de Ómnibus General Manuel Belgrano", shortName: "Terminal de Ómnibus", lat: -31.6432, lng: -60.7003 },
+  { label: "Barrio Candioti Norte • Bulevar Gálvez y Güemes", shortName: "Bulevar Gálvez", lat: -31.638, lng: -60.6946 },
+  { label: "Barrio Sargento Cabral • Parque Federal", shortName: "Parque Federal", lat: -31.6222, lng: -60.6957 },
+  { label: "Barrio Centro • Plaza España (Rivadavia e Hipólito Yrigoyen)", shortName: "Plaza España", lat: -31.6423, lng: -60.7024 },
+  { label: "Barrio San Martín • Paseo Escalante (Facundo Zuviría)", shortName: "Paseo Escalante", lat: -31.6196, lng: -60.7044 },
+  { label: "Barrio Roma • Parque Juan de Garay", shortName: "Parque Juan de Garay", lat: -31.6365, lng: -60.7199 },
+] as const;
+
+function makeListing(type: "LOST" | "FOUND", index: number): SeededListing {
+  const typeTemplates = templates.filter((template) => template.type === type);
+  const template = typeTemplates[index % typeTemplates.length];
+  const place = places[(index * 7 + Math.floor(index / typeTemplates.length)) % places.length];
+  const sequence = String(index + 1).padStart(3, "0");
+  const title = `${template.title} en ${place.shortName} ${sequence}`;
+  const description = `${template.description} Referencia de muestra ${sequence}.`;
+  const input = createListingSchema.parse({
+    type,
+    title,
+    description,
+    locationLabel: place.label,
+    locationKind: "POINT",
+    lat: place.lat,
+    lng: place.lng,
+    contact: "+54 342 555 0101",
+    contactKind: "WHATSAPP",
+  });
+  const resolved = type === "LOST" && index < RESOLVED_COUNT;
+
+  return {
+    input,
+    photoUrl: template.photoUrl,
+    ageMs: (resolved ? 3 + (index % 27) : 1 + ((index * 7) % 28)) * DAY,
+    resolved,
+    resolvedReason: resolved ? (index % 2 === 0 ? "RECOVERED" : "GAVE_UP") : null,
+  };
+}
+
+const listings: SeededListing[] = [
+  ...Array.from({ length: LOST_COUNT }, (_, index) => makeListing("LOST", index)),
+  ...Array.from({ length: FOUND_COUNT }, (_, index) => makeListing("FOUND", index)),
+];
+
+async function verifyImages(): Promise<void> {
+  const photoUrls = [...new Set(listings.map(({ photoUrl }) => photoUrl))];
+  const unavailable: string[] = [];
+
+  for (let index = 0; index < photoUrls.length; index += 5) {
+    const batch = photoUrls.slice(index, index + 5);
+    const results = await Promise.all(
+      batch.map(async (url) => {
+        try {
+          const response = await fetch(url, {
+            method: "HEAD",
+            signal: AbortSignal.timeout(10_000),
+          });
+          const contentType = response.headers.get("content-type") ?? "";
+
+          return response.ok && contentType.toLowerCase().startsWith("image/") ? null : url;
+        } catch {
+          return url;
+        }
+      }),
+    );
+
+    unavailable.push(...results.filter((url): url is string => url !== null));
+  }
+
+  if (unavailable.length > 0) {
+    throw new Error(
+      `${unavailable.length} demo image URLs could not be verified; the local database was not modified.`,
+    );
+  }
+}
+
 async function main() {
+  assertLocalDatabase();
+  await verifyImages();
   await prisma.listing.deleteMany({});
+  databaseMutated = true;
   await prisma.category.deleteMany({});
 
-  for (const input of listings) {
+  for (const demo of listings) {
+    const { input } = demo;
     const read = readListing(input);
     const category = read.category
       ? await prisma.category.upsert({
@@ -270,11 +385,13 @@ async function main() {
         })
       : null;
 
-    const createdAt = new Date(Date.now() - input.ageMs);
+    const createdAt = new Date(Date.now() - demo.ageMs);
+    const resolvedAt = demo.resolved ? new Date(createdAt.getTime() + 12 * HOUR) : null;
 
     const created = await prisma.listing.create({
       data: {
         type: input.type,
+        status: demo.resolved ? "RESOLVED" : "ACTIVE",
         title: input.title,
         description: input.description,
         locationLabel: input.locationLabel,
@@ -287,10 +404,13 @@ async function main() {
         contactCiphertext: encryptDemoContact("+54 342 555 0101"),
         contactKind: "WHATSAPP",
         photoKey: null,
-        photoUrl: input.photoUrl,
+        photoUrl: demo.photoUrl,
         deletionTokenHash: demoTokenHash(),
+        expiresAt: new Date(createdAt.getTime() + 60 * DAY),
+        resolvedAt,
+        resolvedReason: demo.resolvedReason,
         createdAt,
-        updatedAt: createdAt,
+        updatedAt: resolvedAt ?? createdAt,
       },
       select: { id: true },
     });
@@ -302,11 +422,20 @@ async function main() {
     `;
   }
 
-  console.log(`Seeded ${listings.length} local demo listings with photos.`);
+  console.log(
+    `Seeded ${LOST_COUNT} lost listings (${RESOLVED_COUNT} resolved) and ${FOUND_COUNT} found listings. Every notice has a verified image.`,
+  );
 }
 
 try {
   await main();
 } finally {
-  await prisma.$disconnect();
+  try {
+    if (databaseMutated) {
+      await publishLocalListingReset(prisma);
+      await invalidateLocalListingCache(tokenSecret);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
 }
