@@ -3,7 +3,7 @@
 import L from "leaflet";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MapContainer,
   Marker,
@@ -12,7 +12,7 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
-import { Bus, Eye, MapPin, MessageCircle, Package, Search } from "lucide-react";
+import { Bus, Eye, MapPin, MessageCircle, Package, Search, X } from "lucide-react";
 
 import "leaflet/dist/leaflet.css";
 
@@ -23,11 +23,12 @@ import {
   type ClusterGroup,
   type ClusterableItem,
 } from "@/lib/map-clustering";
-import type { PublicListing } from "@/services/listing-queries";
+import type { ListingPage, PublicListing } from "@/services/listing-queries";
 
 const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 const SANTA_FE_CENTER: [number, number] = [-31.6333, -60.7];
+const MAX_CLUSTER_EXPANSION_ZOOM = 19;
 
 function escapeHtml(text: string): string {
   return text
@@ -81,57 +82,94 @@ function MapZoomTracker({ onZoomChange }: { onZoomChange: (zoom: number) => void
 }
 
 type NoticesMapProps = {
-  initialListings?: PublicListing[];
+  initialPage: ListingPage;
 };
 
-export function NoticesMap({ initialListings }: NoticesMapProps) {
+function toClusterableItem(listing: PublicListing): ClusterableItem {
+  return {
+    id: listing.id,
+    lat: listing.lat,
+    lng: listing.lng,
+    title: listing.title,
+    type: listing.type,
+    locationLabel: listing.locationLabel,
+    photoUrl: listing.photoUrl,
+    routeName: listing.locationKind === "ROUTE" ? listing.locationLabel : undefined,
+  };
+}
+
+export function NoticesMap({ initialPage }: NoticesMapProps) {
   const [activeZoom, setActiveZoom] = useState<number>(12);
-  const [dbListings, setDbListings] = useState<ClusterableItem[]>(() => {
-    if (initialListings && initialListings.length > 0) {
-      return initialListings.map((listing) => ({
-        id: listing.id,
-        lat: listing.lat,
-        lng: listing.lng,
-        title: listing.title,
-        type: listing.type,
-        locationLabel: listing.locationLabel,
-        photoUrl: listing.photoUrl,
-        routeName: listing.locationKind === "ROUTE" ? listing.locationLabel : undefined,
-      }));
-    }
-    return [];
-  });
+  const [selectedCluster, setSelectedCluster] = useState<ClusterGroup | null>(null);
+  const [dbListings, setDbListings] = useState<ClusterableItem[]>(() =>
+    initialPage.items.map(toClusterableItem),
+  );
   const [usePublicFallback, setUsePublicFallback] = useState(false);
-  const [loading, setLoading] = useState(!initialListings || initialListings.length === 0);
+  const [loading, setLoading] = useState(initialPage.page < initialPage.totalPages);
+  const [loadError, setLoadError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const nextPageRef = useRef(initialPage.page + 1);
+  const totalPagesRef = useRef(initialPage.totalPages);
 
   useEffect(() => {
-    if (initialListings && initialListings.length > 0) {
+    if (nextPageRef.current > totalPagesRef.current) {
+      setLoading(false);
       return;
     }
 
-    fetch("/api/posts?limit=50&includeResolved=false")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { items?: PublicListing[] } | null) => {
-        if (data?.items) {
-          const mapped: ClusterableItem[] = data.items.map((listing) => ({
-            id: listing.id,
-            lat: listing.lat,
-            lng: listing.lng,
-            title: listing.title,
-            type: listing.type,
-            locationLabel: listing.locationLabel,
-            photoUrl: listing.photoUrl,
-            routeName: listing.locationKind === "ROUTE" ? listing.locationLabel : undefined,
-          }));
+    let isActive = true;
 
-          setDbListings(mapped);
+    async function loadRemainingListings() {
+      setLoading(true);
+      setLoadError(false);
+
+      try {
+        while (isActive && nextPageRef.current <= totalPagesRef.current) {
+          const requestedPage = nextPageRef.current;
+          const response = await fetch(
+            `/api/posts?page=${requestedPage}&limit=${initialPage.limit}&order=recent&includeResolved=false`,
+            { headers: { Accept: "application/json" } },
+          );
+          if (!isActive) return;
+
+          if (!response.ok) {
+            throw new Error(`Could not load map page ${requestedPage}: ${response.status}`);
+          }
+
+          const page = (await response.json()) as ListingPage;
+          if (!isActive) return;
+
+          if (page.page !== requestedPage) {
+            throw new Error(`Unexpected map page ${page.page}; expected ${requestedPage}`);
+          }
+
+          const newItems = page.items.map(toClusterableItem);
+
+          setDbListings((current) => {
+            const currentIds = new Set(current.map((listing) => listing.id));
+            return [...current, ...newItems.filter((listing) => !currentIds.has(listing.id))];
+          });
+
+          nextPageRef.current = page.page + 1;
+          totalPagesRef.current = page.totalPages;
         }
-      })
-      .catch(() => {})
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [initialListings]);
+
+        if (isActive) setLoading(false);
+      } catch (error: unknown) {
+        if (isActive) {
+          console.error("Could not load all map notices.", error);
+          setLoadError(true);
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadRemainingListings();
+
+    return () => {
+      isActive = false;
+    };
+  }, [initialPage.limit, retryCount]);
 
   const allItems = dbListings;
 
@@ -140,13 +178,30 @@ export function NoticesMap({ initialListings }: NoticesMapProps) {
     [allItems, activeZoom],
   );
 
+  const handleZoomChange = useCallback((zoom: number) => {
+    setActiveZoom(zoom);
+    if (zoom < MAX_CLUSTER_EXPANSION_ZOOM) setSelectedCluster(null);
+  }, []);
+
   const handleClusterClick = useCallback(
     (map: L.Map, cluster: ClusterGroup) => {
+      if (map.getZoom() >= MAX_CLUSTER_EXPANSION_ZOOM) {
+        setSelectedCluster(cluster);
+        return;
+      }
+
+      setSelectedCluster(null);
       const bounds = L.latLngBounds(
         cluster.items.map((item) => [item.lat, item.lng] as [number, number]),
       );
 
-      map.fitBounds(bounds.pad(0.35), { maxZoom: 16, animate: true });
+      const paddedBounds = bounds.pad(0.35);
+      const targetZoom = Math.min(
+        Math.max(map.getZoom() + 1, map.getBoundsZoom(paddedBounds)),
+        MAX_CLUSTER_EXPANSION_ZOOM,
+      );
+
+      map.setView(paddedBounds.getCenter(), targetZoom, { animate: true });
     },
     [],
   );
@@ -155,6 +210,7 @@ export function NoticesMap({ initialListings }: NoticesMapProps) {
     <div className="relative h-full w-full overflow-hidden rounded-card border border-borde bg-white shadow-card">
       <MapContainer
         center={SANTA_FE_CENTER}
+        maxZoom={MAX_CLUSTER_EXPANSION_ZOOM}
         zoom={12}
         scrollWheelZoom
         className="h-full w-full"
@@ -162,7 +218,7 @@ export function NoticesMap({ initialListings }: NoticesMapProps) {
         <TileLayer
           url={cartoTileUrl(usePublicFallback)}
           attribution={ATTRIBUTION}
-          maxZoom={19}
+          maxZoom={MAX_CLUSTER_EXPANSION_ZOOM}
           eventHandlers={{
             tileerror: () => {
               if (hasCartoApiKey) {
@@ -171,7 +227,7 @@ export function NoticesMap({ initialListings }: NoticesMapProps) {
             },
           }}
         />
-        <MapZoomTracker onZoomChange={setActiveZoom} />
+        <MapZoomTracker onZoomChange={handleZoomChange} />
 
         {clusters.map((cluster) => {
           if (cluster.isCluster) {
@@ -273,9 +329,87 @@ export function NoticesMap({ initialListings }: NoticesMapProps) {
         })}
       </MapContainer>
 
+      {selectedCluster ? (
+        <section
+          aria-label={`${selectedCluster.count} avisos en esta zona`}
+          className="zafe-map-cluster-panel absolute bottom-3 left-3 right-3 flex max-h-96 flex-col overflow-hidden rounded-2xl border border-borde bg-white shadow-float sm:bottom-4 sm:left-auto sm:right-4 sm:top-4 sm:w-96"
+        >
+          <header className="flex items-center justify-between gap-3 border-b border-borde px-4 py-3">
+            <div>
+              <p className="text-xs font-semibold text-texto/70">Avisos en esta zona</p>
+              <h2 className="text-base font-bold text-texto">
+                {selectedCluster.count} avisos
+              </h2>
+            </div>
+            <button
+              aria-label="Cerrar avisos de esta zona"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-fondo text-texto transition-colors hover:bg-borde focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              onClick={() => setSelectedCluster(null)}
+              type="button"
+            >
+              <X aria-hidden="true" size={18} />
+            </button>
+          </header>
+          <ul className="flex flex-col gap-1 overflow-y-auto p-2">
+            {selectedCluster.items.map((item) => (
+              <li key={item.id}>
+                <Link
+                  className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-fondo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  href={listingPath(item.id, item.title)}
+                >
+                  <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-borde/50 text-primary">
+                    {item.photoUrl ? (
+                      <Image
+                        alt=""
+                        className="h-full w-full object-cover"
+                        height={56}
+                        src={item.photoUrl}
+                        width={56}
+                      />
+                    ) : (
+                      <MapPin aria-hidden="true" size={20} />
+                    )}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span
+                      className={`w-fit rounded-full px-2 py-0.5 text-xs font-semibold text-white ${
+                        item.type === "LOST" ? "bg-perdido" : "bg-encontrado"
+                      }`}
+                    >
+                      {item.type === "LOST" ? "Perdido" : "Encontrado"}
+                    </span>
+                    <span className="line-clamp-2 text-sm font-semibold leading-snug text-texto">
+                      {item.title}
+                    </span>
+                    <span className="line-clamp-1 text-xs text-texto/75">
+                      {item.locationLabel}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {loading ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-fondo/60 text-sm font-medium text-texto">
           Cargando mapa de avisos…
+        </div>
+      ) : null}
+      {loadError ? (
+        <div
+          className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-xl border border-borde bg-white p-3 text-sm text-texto shadow-card"
+          role="alert"
+        >
+          <span>No pudimos cargar todos los avisos del mapa.</span>
+          <button
+            className="shrink-0 rounded-full bg-primary px-3 py-2 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            onClick={() => setRetryCount((count) => count + 1)}
+            type="button"
+          >
+            Reintentar
+          </button>
         </div>
       ) : null}
     </div>
@@ -299,6 +433,6 @@ function ClusterMarker({
       eventHandlers={{
         click: () => onExpand(map, cluster),
       }}
-    />
+      />
   );
 }

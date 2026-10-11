@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { ArrowLeft } from "lucide-react";
 
 import { LazyNoticesMap } from "@/components/map/LazyNoticesMap";
+import { ListingChangeListener } from "@/components/listings/ListingChangeListener";
 import { listListings } from "@/services/listing-queries";
 import { parseListingQuery } from "@/validations/listing-query";
 
@@ -47,7 +48,8 @@ export default async function MapPage() {
       </div>
 
       <div className="min-h-0 flex-1 w-full">
-        <LazyNoticesMap initialListings={listings.items} />
+        <ListingChangeListener />
+        <LazyNoticesMap initialPage={listings} />
       </div>
     </section>
   );

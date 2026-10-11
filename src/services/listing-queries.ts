@@ -333,9 +333,14 @@ export async function runActiveCounts(): Promise<{
   found: number;
   total: number;
 }> {
+  const now = new Date();
+  const activeAndNotExpired = {
+    status: "ACTIVE" as const,
+    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+  };
   const [lost, found] = await Promise.all([
-    prisma.listing.count({ where: { status: "ACTIVE", type: "LOST" } }),
-    prisma.listing.count({ where: { status: "ACTIVE", type: "FOUND" } }),
+    prisma.listing.count({ where: { ...activeAndNotExpired, type: "LOST" } }),
+    prisma.listing.count({ where: { ...activeAndNotExpired, type: "FOUND" } }),
   ]);
 
   return { lost, found, total: lost + found };

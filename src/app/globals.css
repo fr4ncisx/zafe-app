@@ -184,6 +184,10 @@
   filter: brightness(0.85);
 }
 
+.zafe-map-cluster-panel {
+  z-index: 1000;
+}
+
 .zafe-map-popup .leaflet-popup-content {
   margin: 12px;
 }
