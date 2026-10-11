@@ -59,6 +59,14 @@ export function SiteFooter() {
                 Privacidad
               </Link>
             </li>
+            <li>
+              <Link
+                href="/terms"
+                className="text-texto/80 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Términos y condiciones
+              </Link>
+            </li>
           </ul>
         </nav>
 

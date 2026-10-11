@@ -19,6 +19,8 @@ const STATIC_ROUTES: StaticRoute[] = [
   { path: "/", priority: 1, changeFrequency: "daily" },
   { path: "/?type=FOUND", priority: 0.9, changeFrequency: "daily" },
   { path: "/publish", priority: 0.6, changeFrequency: "monthly" },
+  { path: "/privacy", priority: 0.3, changeFrequency: "monthly" },
+  { path: "/terms", priority: 0.3, changeFrequency: "monthly" },
 ];
 
 /**

@@ -1,133 +1,225 @@
 import type { Metadata } from "next";
-
-import { InstagramIcon } from "@/components/brand/icons";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Privacidad",
   description:
-    "Qué guardamos cuando publicás un aviso, por qué tu contacto no se muestra, cómo se borra un aviso y qué pasa con tus fotos.",
+    "Qué datos usamos, cómo tratamos las fotos y cuánto tiempo conservamos los avisos.",
   alternates: { canonical: "/privacy" },
   robots: { index: true, follow: true },
 };
 
+const externalLinkClass =
+  "font-medium text-primary-dark underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+
 export default function PrivacyPage() {
   return (
-    <article className="flex flex-col gap-8 text-texto/90">
+    <article className="flex flex-col gap-8 text-texto">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Privacidad</h1>
-        <p className="text-sm text-texto/60">Última actualización: octubre de 2026</p>
+        <p className="text-sm text-texto/80">
+          Última actualización: 11 de octubre de 2026
+        </p>
       </header>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Qué guardamos</h2>
+        <h2 className="text-lg font-semibold">Qué información usamos</h2>
         <p>
-          Cuando publicás un aviso guardamos lo que escribiste: el título, la
-          descripción, dónde lo perdiste o dónde lo encontraste y una forma de
-          contactarte.
+          Al publicar guardamos el título, la descripción, el tipo de aviso, la
+          ubicación que marcaste, el dato de contacto y, si agregás una, la foto.
+          {" "}
+          <strong>
+            El título, la descripción, la ubicación y la foto se muestran en el
+            aviso público.
+          </strong>{" "}
+          El contacto no aparece en las búsquedas; se muestra solo si alguien
+          elige verlo.
         </p>
         <p>
-          Tu forma de contacto es lo único que va cifrado. Se transforma antes de
-          guardarse, así que ni siquiera nosotros lo podemos leer sin volver a
-          descifrarlo, y nunca aparece en una lista ni en una búsqueda.
+          Para entrar podés pedir un enlace de un solo uso por correo o continuar
+          con Google. El servicio de inicio de sesión procesa los datos
+          necesarios para verificar tu cuenta. Si usás Google, puede compartir
+          con ese servicio tu correo y datos básicos de perfil, como tu nombre,
+          según tu configuración. El sitio recibe un identificador de cuenta y,
+          cuando está disponible, tu correo y nombre. Usamos el identificador
+          para asociar los avisos que publicás con tu cuenta y mostrarlos en
+          «Mis avisos».
         </p>
         <p>
-          Cuando entrás con tu cuenta guardamos tu correo electrónico. Nada más:
-          ni tu nombre, ni tu ubicación, ni tu teléfono.
-        </p>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Qué no guardamos</h2>
-        <ul className="list-disc space-y-2 pl-5">
-          <li>
-            No mandamos correos ni mensajes sobre tus avisos. El correo de ingreso
-            solo se usa cuando pedís un enlace para entrar.
-          </li>
-          <li>No usamos cookies para seguirte ni analítica de terceros.</li>
-          <li>No guardamos tu dirección IP ni la asociamos a tu aviso.</li>
-          <li>
-            No mostramos tu contacto a nadie hasta que alguien pide verlo y lo
-            acepta.
-          </li>
-          <li>
-            De tu foto sacamos la información de dónde la sacaste: la quitamos
-            antes de guardarla.
-          </li>
-        </ul>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Tu contacto</h2>
-        <p>
-          El contacto de cada aviso está escondido. Quien encuentra algo que te
-          perdiste tiene que pedirlo, y recién ahí lo ve. La cuenta no verifica que
-          quien publica sea dueño del objeto: por eso cada aviso tiene un enlace
-          privado que solo vos conocés.
+          Si entrás por correo, se usa esa dirección para enviarte el enlace de
+          acceso. No mandamos mensajes sobre tus avisos.
         </p>
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Tus fotos</h2>
+        <h2 className="text-lg font-semibold">
+          Tu contacto y cómo frenamos abusos
+        </h2>
         <p>
-          La foto es obligatoria: sin foto no se publica el aviso. Tiene que ser
-          JPG, PNG, WebP o AVIF y pesar hasta 5 MB. La guardamos en un tamaño más
-          chico y sin ningún dato de dónde la sacaste, porque esa información se
-          borra antes de guardarla.
+          <strong>Ciframos el dato de contacto antes de guardarlo.</strong> Para
+          verlo, <strong>cualquier persona con una cuenta</strong> puede tocar
+          «Ver contacto». Quien publicó el aviso no tiene que aprobar esa
+          consulta, y tener una cuenta no confirma la identidad de quien la usa.
         </p>
         <p>
-          Si algo falla, el aviso no se publica y podés volver a intentarlo: no
-          queda nada a medias.
+          Para frenar pedidos repetidos usamos tu{" "}
+          <strong>dirección IP</strong>, el número que identifica tu conexión a
+          internet. En producción, un servicio externo de control de solicitudes
+          recibe esa IP en una clave temporal. La clave para mostrar contactos
+          vence al cabo de una hora. También guardamos en registros técnicos el
+          código del aviso y una versión abreviada de la IP. Ese registro no
+          incluye el dato de contacto.
+        </p>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">
+          Fotos y su tratamiento
+        </h2>
+        <p>
+          Si agregás una foto, puede ser JPG, PNG, WebP o AVIF y pesar{" "}
+          <strong>hasta 5 MB</strong>. Antes de publicarla la convertimos a WebP,
+          reducimos su tamaño y quitamos información técnica que podría revelar
+          dónde se tomó.
         </p>
         <p>
-          Las fotos son públicas. Cualquiera que abra el aviso las ve, así que no
-          subas nada que no quieras mostrar.
+          Un filtro automático revisa si las fotos cumplen las reglas de
+          publicación. Puede equivocarse y no detectar todos los casos. Podés
+          consultar las{" "}
+          <Link
+            href="/terms#reglas-para-publicar"
+            className={externalLinkClass}
+          >
+            reglas para publicar
+          </Link>
+          .
+        </p>
+        <p>
+          <strong>Las fotos son públicas:</strong> cualquiera que abra el aviso
+          puede verlas. Subí solo imágenes que quieras mostrar y que no revelen
+          información privada.
+        </p>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Ubicación y servicios externos</h2>
+        <p>
+          Cuando abrís el mapa, el proveedor de mapas recibe tu IP y las zonas
+          que consultás. Para buscar una dirección, el servidor puede enviar el
+          texto o las coordenadas ingresadas a un servicio externo de búsqueda
+          de direcciones.
+        </p>
+        <p>
+          Los avisos y la relación con tu cuenta se guardan en la base de datos
+          del sitio. Las fotos se guardan en un servicio de archivos. Si está
+          habilitada una herramienta externa de diagnóstico, recibe errores
+          técnicos y una muestra de las mediciones de rendimiento. La
+          configuración actual excluye tu perfil, las cookies, el contenido de
+          formularios, los encabezados técnicos, los parámetros de la dirección
+          web y las consultas a la base de datos.
         </p>
       </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Cookies</h2>
         <p>
-          Usamos cookies porque el sitio no funciona sin ellas, y no hay ninguna
-          para seguirte. Son tres cosas: acordarnos de qué aviso acabás de
-          publicar para mostrarte su enlace privado, y dos para que tu cuenta
-          quede abierta si la usás. Las dos últimas solo existen si entrás con tu
-          cuenta.
-        </p>
-        <p>
-          Ninguna se comparte con otros sitios y ninguna se usa para publicidad.
-          Podés borrar todas desde el navegador cuando quieras, y si lo hacés
-          tenés que entrar de nuevo.
+          Usamos cookies necesarias para mantener tu sesión. Al publicar, una
+          cookie temporal permite mostrarte el enlace privado en la pantalla de
+          confirmación: dura <strong>10 minutos</strong> y no se envía al resto
+          del sitio. Las cookies de acceso las administra el servicio de inicio
+          de sesión. No usamos cookies publicitarias ni para seguirte entre
+          sitios. Si borrás las cookies de sesión, vas a tener que ingresar de
+          nuevo.
         </p>
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Borrar un aviso</h2>
+        <h2 className="text-lg font-semibold">
+          Cuánto tiempo guardamos los avisos
+        </h2>
         <p>
-          Cuando publicás, Zafé te da un enlace privado. Ese enlace te permite
-          borrar o marcar como resuelto tu aviso, y conviene guardarlo.
+          Un aviso activo se muestra durante <strong>60 días</strong>. Cuando
+          vence o lo marcás como resuelto, deja de aparecer entre los avisos
+          activos, pero no se borra automáticamente de la base de datos ni del
+          almacenamiento de fotos.
         </p>
         <p>
-          Borrar es inmediato y no se puede deshacer. Si perdiste el enlace,
-          escribinos por Instagram y lo resolvemos.
+          Para marcarlo como resuelto o borrarlo, usá y guardá el{" "}
+          <strong>enlace privado</strong> que se muestra después de publicar. La
+          pantalla «Mis avisos» te permite volver a encontrar lo que publicaste
+          con tu cuenta, pero hoy no ofrece controles para cambiar el estado ni
+          borrar el aviso. Cualquiera que tenga el enlace privado puede usarlo.
+          Al borrar el aviso quitamos su registro y pedimos borrar la foto; si
+          alguien ya la abrió, el navegador o el servicio de imágenes puede
+          conservar una copia en caché hasta un año.
+        </p>
+        <p>
+          Los registros técnicos pueden conservarse durante plazos distintos
+          según el servicio que los genera. <strong>El sitio no ofrece por ahora
+          una opción para eliminar una cuenta desde la interfaz.</strong>
         </p>
       </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Tus derechos</h2>
         <p>
-          Podés pedir que borremos tus datos, que te digamos qué tenemos de vos, o
-          que corrijamos algo. Respondemos dentro de los plazos que fija la Ley
-          25.326 de Protección de Datos Personales de la provincia de Santa Fe.
+          La{" "}
+          <a
+            href="https://www.argentina.gob.ar/normativa/nacional/64790/actualizacion"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={externalLinkClass}
+          >
+            Ley 25.326 de Protección de los Datos Personales
+          </a>{" "}
+          reconoce los derechos de <strong>acceso, rectificación, actualización
+          y supresión</strong> de tus datos. Este sitio todavía no publica un
+          canal propio para recibir esos pedidos. Para conocer el procedimiento
+          y las vías de reclamo, consultá la{" "}
+          <a
+            href="https://www.argentina.gob.ar/aaip/datospersonales/derechos"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={externalLinkClass}
+          >
+            guía de la Agencia de Acceso a la Información Pública (AAIP)
+          </a>
+          .
         </p>
-        <a
-          href="https://www.instagram.com/humanosdesantafe"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex w-fit items-center gap-2 rounded-md font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <InstagramIcon size={18} />
-          humanosdesantafe
-        </a>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Inspiración</h2>
+        <p>
+          La idea de este proyecto se inspira en la página{" "}
+          <a
+            href="https://ojete.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={externalLinkClass}
+          >
+            ojete.app
+          </a>
+          , de{" "}
+          <a
+            href="https://www.instagram.com/humanosdesantafe"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={externalLinkClass}
+          >
+            Humanos de Santa Fe
+          </a>
+          . Este sitio es independiente: <strong>no pertenece</strong> a{" "}
+          <a
+            href="https://www.instagram.com/humanosdesantafe"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={externalLinkClass}
+          >
+            Humanos de Santa Fe
+          </a>{" "}
+          ni <strong>tiene relación</strong> con esa organización.
+        </p>
       </section>
     </article>
   );
