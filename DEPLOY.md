@@ -13,7 +13,7 @@ Read `AGENTS.md` for the operating rules. This file is only the order of the ope
 | # | Service | What to create | What to write down |
 |---|---|---|---|
 | 1 | GitHub | The repository, if it does not exist yet | The clone url |
-| 2 | Supabase | One project per environment, `staging` and `production` | `DATABASE_URL` (pooler, port 6543) and `DIRECT_URL` (direct, port 5432) |
+| 2 | Supabase | One project per environment, `staging` and `production`; configure Google under **Authentication → Providers** when offering Google sign-in | `DATABASE_URL` (pooler, port 6543) and `DIRECT_URL` (direct, port 5432) |
 | 3 | MinIO, or any S3 compatible host | One bucket per environment | Bucket name, an access key that can write, read and delete, and the public base url of the bucket |
 | 4 | Upstash Redis | One database per environment | REST url and REST token |
 | 5 | Vercel | One project, connected to the repository | Project id, and the production domain |
@@ -106,8 +106,8 @@ openssl rand -base64 32   # TOKEN_SECRET
 
 ## 4. Environment variables
 
-Same names in both environments. `.env.example` is the list, and `src/lib/env.ts` refuses to boot
-without them.
+The server and Supabase authentication clients validate their settings in `src/lib/env.ts` and
+`src/lib/supabase-env.ts`. Set the required values in both environments.
 
 | Variable | Where it comes from |
 |---|---|
@@ -115,21 +115,29 @@ without them.
 | `DIRECT_URL` | Supabase direct connection |
 | `CONTACT_ENCRYPTION_KEY` | `openssl rand -base64 32`, unique per environment |
 | `TOKEN_SECRET` | `openssl rand -base64 32`, unique per environment |
-| `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY`, `OBJECT_STORAGE_BUCKET` | The object storage server |
-| `OBJECT_STORAGE_PUBLIC_BASE_URL` | Public base of the bucket, which is what the optimizer reads |
-| `OBJECT_STORAGE_ENDPOINT` | **Empty in production.** It exists only to point at the local storage server |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash |
-| `GEOCODER_ALLOWED_HOSTS` | `photon.komoot.io`, comma separated |
+| `OBJECT_STORAGE_ENDPOINT` | S3-compatible server endpoint. Required in production and local development |
+| `OBJECT_STORAGE_REGION` | S3 signing region. Use `us-east-1` when the server ignores regions |
+| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY`, `OBJECT_STORAGE_BUCKET` | Credentials and bucket on the object storage server |
+| `OBJECT_STORAGE_PUBLIC_BASE_URL` | Public base of the bucket or CDN, which is what the optimizer reads |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash credentials in production. `compose.yaml` provides local Redis and an Upstash-compatible REST bridge; the container app uses the internal bridge address. |
+| `GEOCODER_ALLOWED_HOSTS` | `nominatim.openstreetmap.org`, comma-separated allowlist for the Nominatim proxy |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase project URL and anon key for authentication |
 | `NEXT_PUBLIC_SITE_URL` | The public origin, `https://your-domain` with no trailing slash |
-| `NEXT_PUBLIC_SENTRY_DSN` | Sentry |
-| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Sentry, only for the build that uploads source maps |
+| `NEXT_PUBLIC_CARTO_API_KEY` | Public map tile key. Optional; restrict it to the deployed origins |
+| `NEXT_PUBLIC_SENTRY_DSN` | Sentry DSN. Optional when monitoring is not configured |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Sentry source-map upload values for builds that upload source maps |
+| `ENABLE_API_DOCS` | `false` by default. Set to `true` only when production API docs should be public |
 
-Two variables exist for local work and must stay unset in production:
+Two application variables are local-only and must stay unset in production:
 
 | Variable | Why it must not be set |
 |---|---|
 | `ALLOW_PRIVATE_PHOTO_HOST` | The image optimizer refuses private hosts to avoid being an SSRF proxy. Only the local storage server on `127.0.0.1` needs it |
 | `RATE_LIMIT_RELAXED` | Disables rate limiting entirely and warns on every boot |
+
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are read by the local Supabase stack only. For hosted
+projects, configure the Google provider in the Supabase dashboard instead of adding these values
+to the application environment.
 
 ---
 
@@ -160,10 +168,24 @@ A multi-stage `Dockerfile` is provided for running Zafé in containerized enviro
 2. Run the container with validated environment variables:
 
    ```bash
-   docker run -d --name zafe -p 3000:3000 --env-file .env zafe
+   docker run -d --name zafe \
+     --read-only \
+     --tmpfs /tmp:rw,noexec,nosuid,size=64m,uid=1001,gid=1001 \
+     --tmpfs /app/.next/cache:rw,noexec,nosuid,size=256m,uid=1001,gid=1001 \
+     --cap-drop=ALL \
+     --security-opt=no-new-privileges:true \
+     -p 3000:3000 --env-file .env zafe
    ```
 
-The container runs as non-root user `nextjs` (UID 1001) listening on port 3000.
+The image pins Bun 1.4.3 by its multi-platform digest. Build dependencies and production dependencies
+are installed in separate stages; the final image contains only production dependencies and runs as
+the non-root `app` user (UID 1001). The read-only root filesystem keeps writable temporary data in
+`/tmp` and Next.js's image cache in bounded tmpfs mounts. The container drops Linux capabilities and
+prevents privilege escalation.
+
+The image has no `HEALTHCHECK` because the application has no dedicated health endpoint. Compose
+continues to healthcheck the local Redis services. Add an app healthcheck after defining a lightweight
+endpoint that does not depend on listing data or external services.
 
 ---
 

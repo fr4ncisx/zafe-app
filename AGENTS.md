@@ -2,6 +2,8 @@
 
 Operating rules, architecture specifications, design patterns, and engineering standards for any agent or contributor working in this repository.
 
+These standards define the target for new and modified work. They do not certify that every existing file already complies. Treat existing deviations as legacy gaps, not permission to introduce more.
+
 ---
 
 ## 1. Hard Engineering Rules
@@ -12,18 +14,29 @@ Operating rules, architecture specifications, design patterns, and engineering s
 4. **Immediate security remediation.** Security advisories take immediate priority over milestones and feature delivery; patches land the same day they are published.
 5. **Zero audit vulnerability policy.** `bun run audit` must pass cleanly without high or critical findings (excepting documented development-only advisories tracked with formal justification).
 6. **Bun is the sole toolchain.** Bun installs dependencies, runs scripts, and executes binaries (`bun install`, `bun run`, `bun test`, `bunx`). Never invoke npm, yarn, pnpm, or npx. Typechecking always runs through `tsc --noEmit`.
-7. **Strict Git governance.** Never initialize a repository, create commits, push, or configure remotes unless explicitly instructed by the user. Prepare code, verify, report, and wait.
+7. **Git and release authorization.** Do not require or create a new task branch by default. Never initialize a repository, configure remotes, commit, push, or publish a release unless explicitly authorized. Never commit directly to `main`. If a release is authorized, use `package.json` as the version source and apply Semantic Versioning: compatible fixes use PATCH, compatible features use MINOR, and breaking changes use MAJOR from `1.0.0` onward. Before `1.0.0`, use MINOR for breaking changes and PATCH for compatible fixes. Documentation-only work does not require a version bump. Do not create a changelog or release commit unless the established project workflow requires it and the user authorizes it.
 8. **Document persistence.** Never allow code generators or scaffolding scripts to overwrite core project documents (`AGENTS.md`, `README.md`).
 9. **Conclusion first.** Open every response with the direct outcome in one or two lines. Technical context and diff details are provided only when requested.
-10. **Zero comments in source code.** Code must be expressive, strongly typed, and self-documenting. Never include trivial comments, line-by-line descriptions, redundant overviews, or `// TODO` markers.
+10. **Purposeful comments.** Keep code expressive and self-documenting. Add comments only for non-obvious rationale, architectural constraints, external limitations, or security invariants. Do not restate the code, add line-by-line descriptions, or leave `// TODO` markers.
 11. **Zero agentic residue in repository.** All scratch scripts (Python, shell, Node), intermediate test fixtures, and visual review captures must be stored in the operating system temp directory (`%TEMP%`, `C:\Users\fr4ncisx\AppData\Local\Temp`). Never write agent artifacts, scratch files, or temp folders inside the project repository.
 12. **On-demand E2E testing.** Never execute Playwright or full end-to-end test suites automatically on routine verification. Run unit and integration tests only when needed to verify the specific touched changes. E2E tests are executed solely when explicitly requested by the user.
 
 ---
 
-## 2. Enterprise Clean Architecture & Layer Boundaries
+## 2. Task Workflow and Documentation
 
-The codebase enforces strict separation of concerns following Clean Architecture and unidirectional downward dependency flow:
+1. **Select relevant skills.** Before planning or editing, inspect available skill descriptions. Read directly relevant skill instructions and state which skills apply and why. If none applies, say so. Higher-priority instructions take precedence over skill guidance.
+2. **Define the task.** Identify the outcome, constraints, and observable acceptance criteria before editing. State a specific technical role for the task. For substantial work, outline the approach and verification. Ask only when missing information materially affects correctness or safety.
+3. **Keep scope controlled.** Preserve unrelated tracked and untracked work. Avoid speculative features, unrelated refactors, and dependency changes. Do not overwrite existing work without authorization.
+4. **Discover repository truth.** Before implementation, inspect Git status, relevant source, tests, scripts, non-secret configuration, and Markdown. Identify existing source-of-truth documents and established utilities before adding new ones.
+5. **Search efficiently.** Use `rg` and `rg --files` as the default tools for searching repository text and filenames. Keep command output focused and bounded; narrow searches by path or pattern, and inspect additional context only when needed. If output is truncated, rerun a narrower search so relevant findings are not missed. When applying the `grep-fast` skill, follow its required availability check before searching.
+6. **Keep project references synchronized.** When behavior, configuration, or requirements change, review and update affected Markdown documents, API references, `.env.example` and other non-secret configuration templates. Keep documented variables, defaults, commands, examples, and operational steps aligned with the project. Reuse canonical documents instead of creating duplicate specifications. Never read or update actual `.env` files. Label proposed work as planned, and explain when no documentation update is needed.
+
+---
+
+## 3. Enterprise Clean Architecture & Layer Boundaries
+
+New and modified code must follow strict separation of concerns and unidirectional downward dependency flow:
 
 ```
 src/components/       Presentation: Reusable UI components, Server Components by default.
@@ -47,7 +60,7 @@ prisma/               Data Persistence: Prisma schema, SQL migrations, database 
 
 ---
 
-## 3. Software Design Patterns
+## 4. Software Design Patterns
 
 1. **Adapter Pattern:** External third-party integrations (e.g., Object Storage, Geocoding providers, Authentication systems) are wrapped in adapter modules under `src/lib/`. The domain interacts with unified internal interfaces, allowing underlying providers to be swapped without domain refactoring.
 2. **Facade Pattern:** Complex multi-step operations (e.g., entity creation involving geocoding, text tokenization, and asset upload authorization) are encapsulated behind cohesive service facades in `src/services/`.
@@ -57,7 +70,7 @@ prisma/               Data Persistence: Prisma schema, SQL migrations, database 
 
 ---
 
-## 4. Server and Client Boundaries (Next.js App Router)
+## 5. Server and Client Boundaries (Next.js App Router)
 
 The boundary between server execution and the client bundle is strictly enforced to prevent data and credential leaks:
 
@@ -66,11 +79,13 @@ The boundary between server execution and the client bundle is strictly enforced
 3. **Selective database projections:** Database queries must specify an explicit `select` clause. Never query or leak sensitive columns to public endpoints.
 4. **Whitelisted View Models (DTOs):** Never pass raw database entities to Client Components. Transform records into whitelisted Data Transfer Objects (DTOs) first.
 5. **Untrusted client input:** All client-provided data (route parameters, headers, payloads, query strings) is untrusted. Validate immediately using Zod schemas and enforce rate limits.
-6. **Zero PII in logs:** Sensitive credentials, contact data, authentication tokens, and decrypted values must never be logged. Sentry operates with `sendDefaultPii: false`.
+6. **Protect telemetry.** Never log credentials, contact data, authentication tokens, or decrypted values. Configure Sentry's current data-collection options to exclude user data, cookies, request and response headers, request bodies, URL query parameters, and database query data.
 
 ---
 
-## 5. Universal Security & OWASP Top 10 Standards
+## 6. Security and Local Infrastructure
+
+Use the OWASP Top 10 as a threat-review baseline. Do not claim OWASP or other security compliance without verification and evidence.
 
 1. **Cryptographic standards:**
    - Sensitive personal information is stored exclusively as AES-256-GCM ciphertext with a versioned key prefix. Plaintext sensitive data must never persist in the database.
@@ -81,14 +96,21 @@ The boundary between server execution and the client bundle is strictly enforced
 3. **Strict file upload pipeline:**
    - Uploads use presigned URLs with strict content-type enforcement and file size caps.
    - Server-side validation inspects binary magic bytes, strips EXIF and geolocation metadata, and converts media to standardized secure formats (e.g. WebP).
-4. **Network hardening:**
-   - Outbound HTTP from server functions is blocked by default, with exceptions strictly limited to allowlisted hosts.
+4. **Outbound requests:**
+   - Validate and allowlist destinations for server-side requests that use untrusted input. Keep existing integrations explicit; do not claim that all outbound traffic is blocked unless the project enforces it.
 5. **Strict TypeScript:**
    - `strict: true` across the entire codebase. The `any` type is strictly forbidden. Utilize generics, utility types, and type guards.
+6. **Service scope:**
+   - Add third-party or local services only when a project requirement or existing integration needs them. Do not provision infrastructure preemptively.
+   - When local infrastructure is required, use the established Docker Compose conventions, health checks, documented start and stop commands, and safe sample configuration. Never use production credentials for local work or automated checks.
+7. **Secret files and ignore rules:**
+   - Never read, print, search, parse, summarize, or expose actual `.env` files or other secret-bearing configuration. Non-secret templates such as `.env.example` may be inspected.
+   - Never put secrets in source, fixtures, examples, logs, or analytics. Use placeholders in documentation and test data.
+   - Keep `.gitignore` aligned with local secrets, credentials, generated files, and build artifacts while preserving required source, lockfiles, assets, and fixtures. When changing ignore rules or handling a possible secret leak, validate paths by filename only with `git check-ignore`; do not open a tracked secret to investigate it.
 
 ---
 
-## 6. Premium UI/UX Engineering & Design Systems
+## 7. Premium UI/UX Engineering & Design Systems
 
 1. **Mobile-first responsive architecture:** All layouts, interactions, and grids are engineered primarily for mobile viewports, scaling up fluidly to containerized desktop screens (`max-w-md` content container).
 2. **Strict design tokenization (Zero arbitrary values):**
@@ -119,50 +141,58 @@ The boundary between server execution and the client bundle is strictly enforced
 
 ---
 
-## 7. Quality Gates & Definition of Done
+## 8. Quality Gates & Definition of Done
 
-A task is complete only when all quality gates pass:
+A task is complete when its applicable quality gates pass. Select checks based on the touched behavior and report any requested or applicable checks that could not be run.
 
-- [ ] Input boundary enforced via runtime Zod schema validation
-- [ ] TypeScript strict check passes cleanly (`bun run typecheck`)
-- [ ] ESLint passes cleanly with zero warnings or errors (`bun run lint`)
-- [ ] Unit tests pass for touched scope when applicable (`bun run test`)
-- [ ] Integration tests pass for touched scope when applicable (`bun run test:integration`)
-- [ ] E2E tests executed strictly on-demand when explicitly requested by the user (`bun run test:e2e`)
-- [ ] Production build succeeds without errors (`bun run build`)
-- [ ] Security audit passes with zero high/critical vulnerabilities (`bun run audit`)
-- [ ] Zero secrets in client bundles and zero PII in logs
-- [ ] WCAG accessibility verified (keyboard path, focus rings, contrast)
-- [ ] Visual verification conducted on mobile profile with artifacts saved to `%TEMP%`
+- [ ] For behavior changes, use a focused failing test first when tests are authorized and applicable; add deterministic regression coverage for bug fixes.
+- [ ] Name tests after observable behavior and cover relevant edge cases, failure paths, and authorization boundaries.
+- [ ] Use only repository-defined commands. Never invent scripts.
+- [ ] Before an authorized commit, run applicable checks and inspect the intended diff without exposing secrets.
+- [ ] For API and data changes, verify relevant contracts, migrations, and access controls.
+- [ ] For UI changes, verify relevant responsive behavior, keyboard access, semantics, and loading, empty, and error states.
+
+- [ ] Validate untrusted API input with the shared Zod contracts where applicable.
+- [ ] TypeScript check passes with `bun run typecheck` when relevant.
+- [ ] ESLint passes with `bun run lint` when relevant.
+- [ ] Applicable unit and integration tests pass with `bun run test` and `bun run test:integration`.
+- [ ] Run E2E tests only when explicitly requested with `bun run test:e2e`.
+- [ ] Production build passes with `bun run build` when relevant.
+- [ ] Run `bun run audit` when dependency or security changes make it relevant; document accepted development-only advisories.
+- [ ] Verify secrets, sensitive telemetry, and accessibility concerns within the change's scope.
+- [ ] Store any requested visual-review captures in `%TEMP%`, never in the repository.
+- [ ] Report changed behavior, files, checks and results, checks not run, limitations, assumptions, and required manual steps. Never claim an action or check that did not happen.
 
 ---
 
-## 8. Toolchain Commands
+## 9. Toolchain Commands
 
 | Task | Command |
 |---|---|
 | Install dependencies | `bun install` |
 | Dev server | `bun run dev` |
+| Full local stack | `bun run dev:stack` |
+| Stop full local stack | `bun run dev:stack:stop` |
 | Production build | `bun run build` |
 | Lint | `bun run lint` |
 | Typecheck | `bun run typecheck` |
 | Unit tests | `bun run test` |
 | Integration tests | `bun run test:integration` |
 | E2E tests | `bun run test:e2e` |
-| Database migration (local) | `bunx prisma migrate dev` |
+| Database migration (local Supabase) | `bunx prisma migrate deploy` |
 | Database migration (production) | `bunx prisma migrate deploy` |
 | Database studio | `bunx prisma studio` |
 | Security dependency audit | `bun run audit` |
 | Local database service start | `bun run db:start` |
 | Local database service stop | `bun run db:stop` |
 | Docker build (multi-stage) | `docker build -t zafe .` |
-| Docker run (production container) | `docker run -p 3000:3000 --env-file .env zafe` |
+| Docker run (production container) | See the hardened command in `DEPLOY.md` |
 
 ---
 
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
