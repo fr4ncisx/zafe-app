@@ -8,6 +8,7 @@ import {
   TypeTabs,
 } from "@/components/listings/ListingViews";
 import { RevealCarousel } from "@/components/listings/RevealCarousel";
+import { ListingChangeListener } from "@/components/listings/ListingChangeListener";
 import { Sparkle } from "@/components/brand/Sparkle";
 import { AnimatedCounter } from "@/components/listings/AnimatedCounter";
 import { ListingSkeleton } from "@/components/listings/ListingSkeleton";
@@ -105,6 +106,7 @@ async function HomeContent({ searchParams }: PageProps) {
       </div>
 
       <TypeTabs current={type} counts={counts} />
+      <ListingChangeListener type={type} />
 
       <SearchFilters
         basePath="/"

@@ -1,14 +1,17 @@
+import { revalidateTag } from "next/cache";
+
 import { enforce, getClientIp, rateLimitKey } from "@/lib/rate-limit";
 import { problemResponse } from "@/lib/problem";
 import { sseComment, sseEvent, SSE_HEADERS } from "@/lib/sse";
 import {
   cursorFromNow,
-  describeBatch,
+  describeListingChangeBatch,
   parseCursor,
-  runNewNoticesSince,
+  runListingChangesSince,
   type NoticeCursor,
 } from "@/services/notice-stream";
 import { parseStreamQuery } from "@/validations/stream";
+import { LISTINGS_TAG } from "@/services/listing-queries";
 
 /** Nothing here may be cached, and it must run per request. */
 export const dynamic = "force-dynamic";
@@ -49,23 +52,13 @@ const MAX_LIFETIME_MS = 25_000;
 /** What the client is told to wait before reconnecting, in milliseconds. */
 const RECONNECT_MS = 5_000;
 
-const NOTICES_EVENT = "notice";
+const LISTING_CHANGE_EVENT = "listing-change";
+const CURSOR_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 const encoder = new TextEncoder();
 
 /**
- * Watches for new avisos and tells the browser how many there are.
- *
- * The payload is a count and nothing else. The client uses it to load the new
- * cards into a separate section, rather than inserting them at the top of the
- * list a visitor is reading and moving the thing they are looking at.
- *
- * What the count does not consider is the text search or the tag filters. A
- * visitor searching for something who sees "3 avisos nuevos" and finds none of
- * them is a worse experience than no pill, so the wording stays on what is
- * certain: avisos in this tab. Making it exact means the query grows the same
- * filters as the page, and then the endpoint is a second implementation of the
- * listing query that can disagree with it.
+ * Streams one private-free signal whenever the visible listing data may change.
  */
 export async function GET(request: Request): Promise<Response> {
   const ip = getClientIp(request.headers);
@@ -87,30 +80,54 @@ export async function GET(request: Request): Promise<Response> {
 
   // Where to start. Absent means "from now": a first connection must not replay
   // the whole table to a visitor who just arrived.
-  const start = parseCursor(request.headers.get("last-event-id")) ?? cursorFromNow();
+  const lastEventId = request.headers.get("last-event-id");
+  const parsedStart = parseCursor(lastEventId);
+  const staleCursor = Boolean(
+    parsedStart && Date.now() - parsedStart.createdAt.getTime() > CURSOR_RETENTION_MS,
+  );
+  const start = staleCursor ? cursorFromNow() : parsedStart ?? cursorFromNow();
 
   let cursor: NoticeCursor = start;
   const openedAt = Date.now();
 
+  let cancelled = false;
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const send = (chunk: string) => controller.enqueue(encoder.encode(chunk));
+      const send = (chunk: string) => {
+        if (!cancelled) controller.enqueue(encoder.encode(chunk));
+      };
 
       send(sseEvent({ retry: RECONNECT_MS, data: "ready" }));
 
+      if (staleCursor) {
+        const cursorId = `${start.createdAt.getTime()}.${start.id}`;
+        send(
+          sseEvent({
+            event: LISTING_CHANGE_EVENT,
+            id: cursorId,
+            data: "{}",
+          }),
+        );
+      }
+
       let lastBeat = Date.now();
 
-      while (Date.now() - openedAt < MAX_LIFETIME_MS) {
-        const rows = await runNewNoticesSince(cursor, type);
-        const batch = describeBatch(rows);
+      while (!cancelled && Date.now() - openedAt < MAX_LIFETIME_MS) {
+        const rows = await runListingChangesSince(cursor, type);
+        if (cancelled) return;
+        const batch = describeListingChangeBatch(rows);
 
         if (batch) {
+          if (rows.some((row) => row.kind === "EXPIRED")) {
+            revalidateTag(LISTINGS_TAG, { expire: 0 });
+          }
           cursor = parseCursor(batch.cursor) ?? cursor;
           send(
             sseEvent({
-              event: NOTICES_EVENT,
+              event: LISTING_CHANGE_EVENT,
               id: batch.cursor,
-              data: JSON.stringify({ count: batch.count }),
+              data: "{}",
             }),
           );
         }
@@ -123,8 +140,12 @@ export async function GET(request: Request): Promise<Response> {
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
 
+      if (cancelled) return;
       send(sseComment("bye"));
       controller.close();
+    },
+    cancel() {
+      cancelled = true;
     },
   });
 
