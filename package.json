@@ -23,6 +23,8 @@
     "db:start": "bun run scripts/db-start.ts",
     "db:stop": "bun run scripts/db-stop.ts",
     "db:seed:demo": "bun run scripts/seed-demo-listings.ts",
+    "db:retag:listings": "bun run scripts/retag-local-listings.ts",
+    "db:clear:listings": "bun run scripts/clear-local-listings.ts",
     "storage:local": "bun run scripts/local-storage.ts",
     "photo:sample": "bun run scripts/make-sample-photo.ts",
     "photo:inspect": "bun run scripts/inspect-photo.ts",
