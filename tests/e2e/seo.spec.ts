@@ -8,7 +8,7 @@ import { seedListing, uniqueTitle } from "./helpers/listing";
  * crawler and a messaging app actually read.
  */
 test.describe("sharing and indexing", () => {
-  test("the home page describes itself for a link preview", async ({ page }) => {
+  test("the home page describes itself for a link preview", async ({ page, request }) => {
     await page.goto("/");
 
     // The canonical url of the home page is the origin, with no trailing slash.
@@ -34,14 +34,14 @@ test.describe("sharing and indexing", () => {
     );
 
     // The generated image is a real png.
-    const image = await page.request.get("/opengraph-image");
+    const image = await request.get("/opengraph-image");
 
     expect(image.status()).toBe(200);
     expect(image.headers()["content-type"]).toContain("image/png");
     expect((await image.body()).byteLength).toBeGreaterThan(5_000);
   });
 
-  test("a notice has its own title, description and image", async ({ page }) => {
+  test("a notice has its own title, description and image", async ({ page, request }) => {
     const listing = await seedListing(page, {
       title: uniqueTitle("Parlante azul"),
       description: "Parlante Bluetooth con una mueca en el costado.",
@@ -70,7 +70,7 @@ test.describe("sharing and indexing", () => {
 
       expect(ogImage).toMatch(/opengraph-image/);
 
-      const image = await page.request.get(new URL(ogImage ?? "", page.url()).pathname);
+      const image = await request.get(new URL(ogImage ?? "", page.url()).pathname);
 
       expect(image.status()).toBe(200);
       expect(image.headers()["content-type"]).toContain("image/png");
@@ -107,7 +107,7 @@ test.describe("sharing and indexing", () => {
       const body = await response.text();
 
       expect(body).toContain("<loc>");
-      expect(body).toMatch(/\/posts\/found<\/loc>/);
+      expect(body).toMatch(/\?type=FOUND<\/loc>/);
       expect(body).toMatch(/\/publish<\/loc>/);
       expect(body).toContain(listing.id);
 

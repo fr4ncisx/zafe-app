@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -9,7 +10,13 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "node:crypto";
 
 import { env } from "@/lib/env";
-import { extensionForType, type AllowedImageType } from "@/lib/image";
+import {
+  extensionForType,
+  MAX_PHOTO_BYTES,
+  sniffImageMime,
+  type AllowedImageType,
+} from "@/lib/image";
+import { publicPhotoKeyFromUrl } from "@/lib/public-photo-url";
 
 const PRESIGN_TTL_SECONDS = 120;
 
@@ -63,6 +70,45 @@ export function buildPhotoKey(contentType: AllowedImageType): string {
 /** Public CDN URL for a stored object. */
 export function publicPhotoUrl(key: string): string {
   return `${env.OBJECT_STORAGE_PUBLIC_BASE_URL.replace(/\/$/, "")}/${key}`;
+}
+
+/** Read an app-owned photo without making the image renderer fetch a URL. */
+export async function readPublicPhoto(
+  photoUrl: string | null,
+): Promise<{ bytes: Uint8Array; contentType: AllowedImageType } | null> {
+  const key = publicPhotoKeyFromUrl(
+    photoUrl,
+    env.OBJECT_STORAGE_PUBLIC_BASE_URL,
+  );
+
+  if (!key) {
+    return null;
+  }
+
+  try {
+    const response = await storageClient.send(
+      new GetObjectCommand({ Bucket: env.OBJECT_STORAGE_BUCKET, Key: key }),
+    );
+
+    if (
+      !response.Body ||
+      response.ContentLength === undefined ||
+      response.ContentLength > MAX_PHOTO_BYTES
+    ) {
+      return null;
+    }
+
+    const bytes = await response.Body.transformToByteArray();
+    const contentType = sniffImageMime(bytes);
+
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_PHOTO_BYTES || !contentType) {
+      return null;
+    }
+
+    return { bytes, contentType };
+  } catch {
+    return null;
+  }
 }
 
 /**

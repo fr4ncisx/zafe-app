@@ -4,7 +4,7 @@ import { absoluteUrl } from "@/lib/site";
 import { listingPath } from "@/lib/slug";
 import { getSitemapListings } from "@/services/listing-queries";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 type StaticRoute = {
   path: string;

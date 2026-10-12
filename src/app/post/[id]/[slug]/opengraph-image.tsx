@@ -1,7 +1,10 @@
+import { Buffer } from "node:buffer";
+
 import { ImageResponse } from "next/og";
 
 import { cloverDataUri } from "@/components/brand/clover-og";
 import { siteName } from "@/lib/site";
+import { readPublicPhoto } from "@/lib/storage";
 import { getPublicListing } from "@/services/listing-queries";
 import { listingIdSchema } from "@/validations/listing";
 import { listingPath } from "@/lib/slug";
@@ -55,6 +58,11 @@ export default async function OpengraphImage({
     );
   }
 
+  const photo = await readPublicPhoto(listing.photoUrl);
+  const photoSource = photo
+    ? `data:${photo.contentType};base64,${Buffer.from(photo.bytes).toString("base64")}`
+    : null;
+
   return new ImageResponse(
     (
       <div
@@ -77,14 +85,31 @@ export default async function OpengraphImage({
             backgroundColor: "#e1eae2",
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={listing.photoUrl ?? ""}
-            alt=""
-            width={520}
-            height={630}
-            style={{ objectFit: "cover" }}
-          />
+          {photoSource ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={photoSource}
+              alt=""
+              width={520}
+              height={630}
+              style={{ objectFit: "cover" }}
+            />
+          ) : (
+            <div
+              style={{
+                width: "100%",
+                height: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "#15803d",
+                fontSize: 36,
+                fontWeight: 600,
+              }}
+            >
+              Foto no disponible
+            </div>
+          )}
         </div>
 
         <div
