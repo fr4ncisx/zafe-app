@@ -1,8 +1,10 @@
+import packageJson from "../../package.json";
+
 export const openApiSpec = {
   openapi: "3.1.0",
   info: {
     title: "Zafe API",
-    version: "0.8.0",
+    version: packageJson.version,
     description:
       "API REST oficial de Zafe para la búsqueda, publicación y gestión de objetos perdidos y encontrados en Santa Fe Capital y área metropolitana (Santo Tomé, Sauce Viejo, La Costa, Recreo, Monte Vera).",
     contact: {
@@ -261,6 +263,7 @@ export const openApiSpec = {
           required: false,
           content: {
             "application/json": {
+              example: { reason: "UNKNOWN" },
               schema: {
                 type: "object",
                 properties: {
@@ -502,6 +505,10 @@ export const openApiSpec = {
           required: true,
           content: {
             "application/json": {
+              example: {
+                contentType: "image/jpeg",
+                sizeBytes: 102400,
+              },
               schema: {
                 type: "object",
                 required: ["contentType"],
@@ -554,6 +561,7 @@ export const openApiSpec = {
           required: true,
           content: {
             "application/json": {
+              example: { email: "test@ejemplo.com" },
               schema: {
                 type: "object",
                 required: ["email"],
