@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const validEnv = {
   NODE_ENV: "test" as const,
@@ -12,8 +12,6 @@ const validEnv = {
   OBJECT_STORAGE_SECRET_ACCESS_KEY: "secret",
   OBJECT_STORAGE_BUCKET: "bucket",
   OBJECT_STORAGE_PUBLIC_BASE_URL: "https://cdn.example.com",
-  UPSTASH_REDIS_REST_URL: "https://redis.example.com",
-  UPSTASH_REDIS_REST_TOKEN: "redis-token",
   GEOCODER_ALLOWED_HOSTS: "nominatim.openstreetmap.org",
 };
 
@@ -27,6 +25,10 @@ async function loadModule(): Promise<BlacklistModule> {
 }
 
 describe("blacklist and strike tracking", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(async () => {
     const { resetLocalBlacklist } = await loadModule();
     resetLocalBlacklist();
@@ -64,6 +66,36 @@ describe("blacklist and strike tracking", () => {
     if (status.blocked) {
       expect(status.remainingSeconds).toBeGreaterThan(0);
     }
+  });
+
+  it("expires the block after six hours and resets strikes after one day", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+
+    const {
+      BLACKLIST_DURATION_MS,
+      checkBlacklist,
+      MAX_NSFW_STRIKES,
+      recordNsfwStrike,
+      STRIKES_WINDOW_SECONDS,
+    } = await loadModule();
+    const id = "test-user-expiry";
+
+    await recordNsfwStrike(id);
+    await recordNsfwStrike(id);
+    await recordNsfwStrike(id);
+    expect((await checkBlacklist(id)).blocked).toBe(true);
+
+    vi.setSystemTime(Date.now() + BLACKLIST_DURATION_MS + 1);
+
+    await expect(checkBlacklist(id)).resolves.toEqual({
+      blocked: false,
+      strikes: MAX_NSFW_STRIKES,
+    });
+
+    vi.setSystemTime(Date.now() + STRIKES_WINDOW_SECONDS * 1000);
+
+    await expect(checkBlacklist(id)).resolves.toEqual({ blocked: false, strikes: 0 });
   });
 });
 

@@ -1,57 +1,97 @@
-import { existsSync, readFileSync } from "node:fs";
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { moderateImageBuffer } from "./image-moderator";
+type Prediction = { className: string; probability: number };
+
+const mocks = vi.hoisted(() => ({
+  load: vi.fn<(name: string) => Promise<{ classify: () => Promise<Prediction[]> }>>(),
+  mobilePredictions: [] as Prediction[],
+  inceptionPredictions: [] as Prediction[],
+  disposeTensor: vi.fn(),
+}));
+
+vi.mock("@tensorflow/tfjs", () => ({
+  tensor3d: () => ({ dispose: mocks.disposeTensor }),
+}));
+
+vi.mock("nsfwjs", () => ({
+  load: mocks.load,
+}));
+
+async function loadModerator() {
+  vi.resetModules();
+  return import("./image-moderator");
+}
+
+async function imageBuffer(): Promise<Uint8Array> {
+  const buffer = await sharp({
+    create: {
+      width: 30,
+      height: 30,
+      channels: 3,
+      background: { r: 50, g: 100, b: 200 },
+    },
+  })
+    .jpeg()
+    .toBuffer();
+
+  return new Uint8Array(buffer);
+}
 
 describe("moderateImageBuffer", () => {
-  it("approves clean legitimate item photos", async () => {
-    const cleanBuffer = await sharp({
-      create: {
-        width: 300,
-        height: 300,
-        channels: 3,
-        background: { r: 50, g: 100, b: 200 },
-      },
-    })
-      .jpeg()
-      .toBuffer();
-
-    const result = await moderateImageBuffer(new Uint8Array(cleanBuffer));
-    expect(result.ok).toBe(true);
-    expect(result.reason).toBeUndefined();
+  beforeEach(() => {
+    mocks.load.mockReset().mockImplementation(async (name) => ({
+      classify: async () =>
+        name === "MobileNetV2Mid"
+          ? mocks.mobilePredictions
+          : mocks.inceptionPredictions,
+    }));
+    mocks.mobilePredictions = [];
+    mocks.inceptionPredictions = [];
+    mocks.disposeTensor.mockClear();
   });
 
-  it("blocks reported explicit clips when available", async () => {
-    const clip1 =
-      "C:/Users/fr4ncisx/AppData/Local/Packages/MicrosoftWindows.Client.Core_cw5n1h2txyewy/TempState/ScreenClip/{2AEE097E-774C-457A-90D3-4359CC5B0AF9}.png";
-    const clip2 =
-      "C:/Users/fr4ncisx/AppData/Local/Packages/MicrosoftWindows.Client.Core_cw5n1h2txyewy/TempState/ScreenClip/{5C86E7D8-DF08-4820-9C04-A5B8FA48AF8B}.png";
-    const clip3 =
-      "C:/Users/fr4ncisx/AppData/Local/Packages/MicrosoftWindows.Client.Core_cw5n1h2txyewy/TempState/ScreenClip/{97A5A690-A73F-4851-8635-0EDA6DFE9350}.png";
+  it("approves a clean photo from the model's neutral prediction", async () => {
+    mocks.mobilePredictions = [{ className: "Neutral", probability: 0.95 }];
+    const { moderateImageBuffer } = await loadModerator();
 
-    if (existsSync(clip1)) {
-      const bytes = new Uint8Array(readFileSync(clip1));
-      const res1 = await moderateImageBuffer(bytes);
-      expect(res1.ok).toBe(false);
-      expect(res1.reason).toBe("nsfw");
-    }
+    const result = await moderateImageBuffer(await imageBuffer());
 
-    if (existsSync(clip2)) {
-      const bytes = new Uint8Array(readFileSync(clip2));
-      const res2 = await moderateImageBuffer(bytes);
-      expect(res2.ok).toBe(false);
-      expect(res2.reason).toBe("nsfw");
-    }
+    expect(result).toEqual({
+      ok: true,
+      predictions: mocks.mobilePredictions,
+    });
+    expect(mocks.load).toHaveBeenCalledExactlyOnceWith("MobileNetV2Mid");
+    expect(mocks.disposeTensor).toHaveBeenCalledOnce();
+  });
 
-    if (existsSync(clip3)) {
-      const raw = readFileSync(clip3);
-      const card = await sharp(raw)
-        .extract({ left: 35, top: 20, width: 190, height: 260 })
-        .toBuffer();
-      const res3 = await moderateImageBuffer(new Uint8Array(card));
-      expect(res3.ok).toBe(false);
-      expect(res3.reason).toBe("nsfw");
-    }
-  }, 35000);
+  it("blocks a photo over the mobile model threshold", async () => {
+    mocks.mobilePredictions = [{ className: "Porn", probability: 0.31 }];
+    const { moderateImageBuffer } = await loadModerator();
+
+    const result = await moderateImageBuffer(await imageBuffer());
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "nsfw",
+      predictions: mocks.mobilePredictions,
+    });
+    expect(mocks.load).toHaveBeenCalledExactlyOnceWith("MobileNetV2Mid");
+  });
+
+  it("uses the deep model for a borderline mobile prediction", async () => {
+    mocks.mobilePredictions = [{ className: "Porn", probability: 0.04 }];
+    mocks.inceptionPredictions = [{ className: "Hentai", probability: 0.36 }];
+    const { moderateImageBuffer } = await loadModerator();
+
+    const result = await moderateImageBuffer(await imageBuffer());
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "nsfw",
+      predictions: mocks.inceptionPredictions,
+    });
+    expect(mocks.load).toHaveBeenNthCalledWith(1, "MobileNetV2Mid");
+    expect(mocks.load).toHaveBeenNthCalledWith(2, "InceptionV3");
+  });
 });

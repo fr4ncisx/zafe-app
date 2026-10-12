@@ -78,11 +78,27 @@ describe("geocoder", () => {
 
   it("serves subsequent identical queries directly from bounded memory cache", async () => {
     const { searchAddresses } = await loadModule();
-    const first = await searchAddresses("Urquiza");
-    const second = await searchAddresses("Urquiza");
+    fetchMock.mockImplementation(
+      () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                lat: "-31.6333",
+                lon: "-60.7000",
+                address: { road: "Calle Desconocida", city: "Santa Fe" },
+              },
+            ]),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        ),
+    );
+
+    const first = await searchAddresses("Calle Desconocida Para Cache");
+    const second = await searchAddresses("Calle Desconocida Para Cache");
 
     expect(first).toEqual(second);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to Nominatim when not present in local street index", async () => {

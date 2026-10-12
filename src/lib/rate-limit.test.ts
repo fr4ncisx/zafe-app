@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const slidingWindow = vi.fn((limit: number, window: string) => ({
   limit,
@@ -53,6 +53,10 @@ async function loadModule(): Promise<RateLimitModule> {
 }
 
 describe("rate-limit", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     slidingWindow.mockClear();
     limit.mockReset();
@@ -177,7 +181,10 @@ describe("rate-limit", () => {
     });
 
     it("resets the local window after it expires", async () => {
-      const { enforce, resetLocalBuckets } = await loadModule();
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+
+      const { enforce } = await loadModule();
       limit.mockRejectedValue(new Error("redis down"));
 
       for (let index = 0; index < 5; index += 1) {
@@ -186,7 +193,7 @@ describe("rate-limit", () => {
 
       expect((await enforce("createPost", "create:6.6.6.6")).ok).toBe(false);
 
-      resetLocalBuckets();
+      vi.setSystemTime(Date.now() + 10 * 60_000 + 1);
 
       expect((await enforce("createPost", "create:6.6.6.6")).ok).toBe(true);
     });
