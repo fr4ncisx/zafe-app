@@ -32,8 +32,13 @@ updates:
       day: monday
       time: "09:00"
       timezone: America/Argentina/Buenos_Aires
+    open-pull-requests-limit: 1
     commit-message:
       prefix: "chore(ci)"
+    # Batch action version bumps so they run the full CI workflow together.
+    groups:
+      actions:
+        patterns: ["*"]
 
   - package-ecosystem: docker
     directory: /
