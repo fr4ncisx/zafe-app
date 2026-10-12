@@ -1,5 +1,3 @@
-import "dotenv/config";
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { encryptContact, createTokenPair } from "@/lib/crypto";
@@ -7,8 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { listingSearchText } from "@/lib/search";
 
 /**
- * Runs against a real PostGIS database. Start one with the command in the
- * README, then run `bun run test:integration`.
+ * Runs against the dedicated local PostGIS database `zafetest`; see the README
+ * for setup and the required opt-in before `bun run test:integration`.
  */
 
 // Santa Fe city center, plus a point roughly 2 km away.
@@ -89,8 +87,8 @@ describe("listings with PostGIS", () => {
   });
 
   afterAll(async () => {
-    for (const id of createdIds) {
-      await prisma.listing.deleteMany({ where: { id } });
+    if (createdIds.length > 0) {
+      await prisma.listing.deleteMany({ where: { id: { in: createdIds } } });
     }
 
     await prisma.$disconnect();
@@ -147,11 +145,11 @@ describe("listings with PostGIS", () => {
   });
 
   it("ignores rows without geometry in geo queries", async () => {
-    await createListing({ lat: SANTA_FE.lat, lng: SANTA_FE.lng });
+    const listing = await createListing({ lat: SANTA_FE.lat, lng: SANTA_FE.lng });
 
     const ids = await idsWithin(100, SANTA_FE);
 
-    expect(ids).not.toContain(undefined);
+    expect(ids).not.toContain(listing.id);
   });
 
   it("has a spatial index on the geometry column", async () => {
