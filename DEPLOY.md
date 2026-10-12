@@ -162,8 +162,20 @@ A multi-stage `Dockerfile` is provided for running Zafé in containerized enviro
 1. Build the production image:
 
    ```bash
-   docker build -t zafe .
+   docker build -t zafe \
+     --build-arg NEXT_PUBLIC_SITE_URL=https://your-domain.example \
+     --build-arg NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co \
+     --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=your-public-anon-key \
+     --build-arg OBJECT_STORAGE_PUBLIC_BASE_URL=https://photos.example.com/zafe .
    ```
+
+   The site url, Supabase public values, and photo base url are build arguments because Next.js
+   embeds public configuration in the browser bundle and uses the photo host to configure its image
+   optimizer. Rebuild the image when any of them changes. These values are public; do not pass server
+   credentials as build arguments. The builder supplies temporary server-only placeholders for route
+   analysis; the final image receives server credentials only when it starts through `--env-file`.
+   If configured, also pass `NEXT_PUBLIC_CARTO_API_KEY` and `NEXT_PUBLIC_SENTRY_DSN` as build
+   arguments; Next.js embeds those public values at build time too.
 
 2. Run the container with validated environment variables:
 
@@ -181,7 +193,9 @@ The image pins Bun 1.4.3 by its multi-platform digest. Build dependencies and pr
 are installed in separate stages; the final image contains only production dependencies and runs as
 the non-root `app` user (UID 1001). The read-only root filesystem keeps writable temporary data in
 `/tmp` and Next.js's image cache in bounded tmpfs mounts. The container drops Linux capabilities and
-prevents privilege escalation.
+prevents privilege escalation. Public browser configuration is fixed into the image at build time;
+server credentials are read at container startup. The sitemap is generated at request time from the
+database, so building the image does not require a database connection.
 
 The image has no `HEALTHCHECK` because the application has no dedicated health endpoint. Compose
 continues to healthcheck the local Redis services. Add an app healthcheck after defining a lightweight

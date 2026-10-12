@@ -34,9 +34,33 @@ USER app
 COPY --from=deps --chown=app:app /app/node_modules ./node_modules
 COPY --chown=app:app . .
 RUN bunx prisma generate
+ARG NEXT_PUBLIC_SITE_URL
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
+ARG OBJECT_STORAGE_PUBLIC_BASE_URL
+ARG NEXT_PUBLIC_CARTO_API_KEY=""
+ARG NEXT_PUBLIC_SENTRY_DSN=""
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN bun run build
+# Next.js evaluates server routes during compilation. Use disposable server-only values here;
+# the runner stage is separate and receives real configuration only when the container starts.
+RUN test -n "$NEXT_PUBLIC_SITE_URL" && \
+    test -n "$NEXT_PUBLIC_SUPABASE_URL" && \
+    test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY" && \
+    test -n "$OBJECT_STORAGE_PUBLIC_BASE_URL" && \
+    DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" \
+    DIRECT_URL="postgresql://build:build@127.0.0.1:5432/build" \
+    CONTACT_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64 | tr -d '\n')" \
+    TOKEN_SECRET="$(head -c 32 /dev/urandom | base64 | tr -d '\n')" \
+    OBJECT_STORAGE_ENDPOINT="http://127.0.0.1:4568" \
+    OBJECT_STORAGE_REGION="us-east-1" \
+    OBJECT_STORAGE_ACCESS_KEY_ID="build-only" \
+    OBJECT_STORAGE_SECRET_ACCESS_KEY="build-only" \
+    OBJECT_STORAGE_BUCKET="build-only" \
+    GEOCODER_ALLOWED_HOSTS="nominatim.openstreetmap.org" \
+    UPSTASH_REDIS_REST_URL="https://build-only.invalid" \
+    UPSTASH_REDIS_REST_TOKEN="build-only" \
+    bun run build
 
 FROM base AS runner
 ENV NODE_ENV=production
