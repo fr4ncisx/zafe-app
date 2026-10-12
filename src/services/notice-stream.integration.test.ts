@@ -1,6 +1,4 @@
-import "dotenv/config";
-
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 
 import { createTokenPair, encryptContact } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
@@ -58,11 +56,6 @@ async function publish(input: { title: string; type?: "LOST" | "FOUND"; createdA
 
   return listing;
 }
-
-beforeAll(async () => {
-  // Nothing to prepare: the rows are created per test and removed after all of
-  // them, so one failing test cannot leave the next one reading stale rows.
-});
 
 afterAll(async () => {
   if (created.length > 0) {

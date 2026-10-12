@@ -1,11 +1,13 @@
-import "dotenv/config";
-
 import { afterAll, describe, expect, it } from "vitest";
 
 import { prisma } from "@/lib/prisma";
 import { createListing } from "@/services/listings";
 import { deleteListing, resolveListing } from "@/services/listing-lifecycle";
-import { runListingChangesSince } from "@/services/notice-stream";
+import {
+  describeListingChangeBatch,
+  parseCursor,
+  runListingChangesSince,
+} from "@/services/notice-stream";
 import { createListingSchema } from "@/validations/listing";
 import { cursorFromNow } from "@/services/notice-cursor";
 
@@ -53,15 +55,38 @@ describe("listing lifecycle outbox", () => {
       const events = await runListingChangesSince(cursor, "LOST");
       const rows = await prisma.listingChange.findMany({
         where: { listingId: listing.id },
-        select: { id: true, kind: true, listingType: true, dedupeKey: true },
+        select: {
+          id: true,
+          kind: true,
+          listingType: true,
+          dedupeKey: true,
+          occurredAt: true,
+        },
       });
       changeIds.push(...rows.map(({ id }) => id));
+      const stored = await prisma.listing.findUniqueOrThrow({
+        where: { id: listing.id },
+        select: { status: true, resolvedReason: true },
+      });
+      const latestStoredChange = await prisma.listingChange.findFirst({
+        where: { listingType: "LOST", occurredAt: { gte: cursor.createdAt } },
+        orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+        select: { id: true, kind: true, occurredAt: true },
+      });
+      const batch = describeListingChangeBatch(events);
 
       expect(rows.map(({ kind }) => kind)).toEqual(
         expect.arrayContaining(["CREATED", "RESOLVED"]),
       );
       expect(rows).toHaveLength(2);
-      expect(events.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["CREATED", "RESOLVED"]));
+      expect(stored).toEqual({ status: "RESOLVED", resolvedReason: reason });
+      expect(events).toHaveLength(1);
+      expect(events).toEqual(latestStoredChange ? [latestStoredChange] : []);
+      expect(batch?.count).toBe(1);
+      expect(parseCursor(batch?.cursor)).toEqual({
+        createdAt: events[0].occurredAt,
+        id: events[0].id,
+      });
       expect(rows.every(({ listingType }) => listingType === "LOST")).toBe(true);
       expect(events.every((row) => Object.keys(row).sort().join(",") === "id,kind,occurredAt")).toBe(true);
     }
@@ -79,12 +104,17 @@ describe("listing lifecycle outbox", () => {
       where: { listingId: lost.id, kind: "DELETED" },
       select: { id: true },
     });
+    const deletedListing = await prisma.listing.findUnique({
+      where: { id: lost.id },
+      select: { id: true },
+    });
     if (deletion) changeIds.push(deletion.id);
 
     expect(lostEvents.map(({ kind }) => kind)).toContain("DELETED");
     expect(foundEvents.some(({ kind }) => kind === "DELETED")).toBe(false);
     expect(foundEvents.map(({ kind }) => kind)).toContain("CREATED");
-    expect(found.id).toBeTruthy();
+    expect(deletedListing).toBeNull();
+    expect(found.id).not.toBe(lost.id);
   });
 
   it("materializes an expired active notice once", async () => {
@@ -104,9 +134,17 @@ describe("listing lifecycle outbox", () => {
     });
     changeIds.push(...expired.map(({ id }) => id));
 
-    expect(firstPoll.map(({ kind }) => kind)).toContain("EXPIRED");
-    expect(secondPoll.filter(({ kind }) => kind === "EXPIRED")).toHaveLength(1);
     expect(expired).toHaveLength(1);
     expect(expired[0].dedupeKey).toBe(`EXPIRED:${listing.id}`);
+    expect(firstPoll).toEqual(secondPoll);
+
+    const batch = describeListingChangeBatch(firstPoll);
+    const nextPoll = await runListingChangesSince(
+      parseCursor(batch?.cursor),
+      "LOST",
+    );
+
+    expect(batch?.count).toBe(1);
+    expect(nextPoll).toEqual([]);
   });
 });
