@@ -18,6 +18,20 @@ describe("listingQuerySchema", () => {
     expect(parsed.includeResolved).toBe(false);
   });
 
+  it.each([
+    ["true", true],
+    ["false", false],
+    ["", false],
+  ])("parses includeResolved=%s from a URL query", (value, expected) => {
+    expect(listingQuerySchema.parse({ includeResolved: value }).includeResolved).toBe(
+      expected,
+    );
+  });
+
+  it("rejects an unsupported includeResolved value", () => {
+    expect(() => listingQuerySchema.parse({ includeResolved: "yes" })).toThrow();
+  });
+
   it("coerces strings from the query string", () => {
     const parsed = listingQuerySchema.parse({ page: "3", limit: "12" });
 

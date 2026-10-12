@@ -42,6 +42,16 @@ function emptyMeansAbsent<T extends z.ZodType>(schema: T) {
   );
 }
 
+const queryBooleanSchema = z.preprocess(
+  (value) => {
+    if (value === "true") return true;
+    if (value === "false") return false;
+    if (value === "") return undefined;
+    return value;
+  },
+  z.boolean().default(false),
+);
+
 /**
  * A category slug or a tag, as they appear in a url.
  *
@@ -115,7 +125,7 @@ export const listingQuerySchema = z
      * Resolved listings stay reachable by direct link, so the detail view needs
      * to read them. Public listings never expose this parameter.
      */
-    includeResolved: z.coerce.boolean().default(false),
+    includeResolved: queryBooleanSchema,
   })
   .refine(
     (value) =>
