@@ -17,6 +17,7 @@ export default async function PublishPage() {
 
   return (
     <section className="flex h-[calc(100dvh-52px-2rem)] sm:h-[calc(100dvh-52px-3rem)] w-full flex-col overflow-hidden">
+      <h1 className="sr-only">Publicar un aviso</h1>
       <PublishForm initialSignedIn={signedIn} />
     </section>
   );

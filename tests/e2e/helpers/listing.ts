@@ -41,6 +41,33 @@ export function uniqueTitle(prefix: string): string {
   return `${prefix} ${randomUUID().slice(0, 8)}`;
 }
 
+/** A tokenizer-friendly unique word for tests that aggregate tags globally. */
+export function uniqueTag(): string {
+  const vowels = "aeiou";
+  const consonants = "bcdfghjklmnpqrtvwxyz";
+
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const seed = randomUUID().replaceAll("-", "");
+    const candidate = [...seed.slice(0, 9)]
+      .map((character, index) => {
+        const value = Number.parseInt(character, 16);
+        return index % 2 === 0
+          ? vowels[value % vowels.length]
+          : consonants[value % consonants.length];
+      })
+      .join("");
+
+    if (
+      !/(.{2,3})\1+/u.test(candidate) &&
+      !/^(?:as|sa|da|ad|sd|ds){2,}[a-z]?$/iu.test(candidate)
+    ) {
+      return candidate;
+    }
+  }
+
+  throw new Error("Could not generate a unique tag for the browser test.");
+}
+
 export type PublishedListing = {
   id: string;
   /** Canonical path, `/post/{id}/{slug}`. */
@@ -97,6 +124,8 @@ export type PublishOptions = {
   description?: string;
   type?: "LOST" | "FOUND";
   locationKind?: "POINT" | "AREA" | "ROUTE";
+  /** Required when the location is a predefined bus route. */
+  routeId?: string;
   /** Required by the api whenever the kind is an area, and easy to forget. */
   radiusM?: number;
   locationLabel?: string;
@@ -106,6 +135,41 @@ export type PublishOptions = {
   /** `null` skips the upload, which is how the missing photo case is tested. */
   photo?: string | null;
 };
+
+export async function advanceToLocationStep(page: Page): Promise<void> {
+  const title = page.getByLabel("Título del aviso");
+  const description = page.getByLabel("Descripción y detalles");
+
+  if (!(await title.inputValue())) {
+    await title.fill(uniqueTitle("Aviso de prueba"));
+  }
+
+  if (!(await description.inputValue())) {
+    await description.fill("Un aviso de prueba para continuar con el formulario.");
+  }
+
+  await page.getByRole("button", { name: /Continuar a Ubicación/ }).click();
+  await expect(page.getByLabel("Ubicación (texto)")).toBeVisible();
+}
+
+export async function advanceToContactStep(page: Page): Promise<void> {
+  const route = page.getByLabel("Línea de colectivo");
+
+  if (await route.count()) {
+    if (!(await route.inputValue())) {
+      await route.selectOption("linea-1");
+    }
+  } else {
+    const location = page.getByLabel("Ubicación (texto)");
+
+    if (!(await location.inputValue())) {
+      await location.fill("Centro, Santa Fe");
+    }
+  }
+
+  await page.getByRole("button", { name: /Continuar a Contacto/ }).click();
+  await expect(page.getByRole("button", { name: "WhatsApp", exact: true })).toBeVisible();
+}
 
 /**
  * Fills and submits the publish form exactly like a visitor would, then returns
@@ -137,39 +201,44 @@ export async function fillPublishForm(
   await page.goto("/publish");
   await blockMapTiles(page);
 
-  await page
-    .getByRole("radio", { name: options.type === "FOUND" ? "Lo encontré" : "Lo perdí" })
-    .check();
-
-  await page.getByLabel("Título").fill(title);
-  await page.getByLabel("Descripción").fill(description);
-
-  const nextToLocation = page.getByRole("button", { name: "Continuar a Ubicación" });
-  if (await nextToLocation.isVisible()) {
-    await nextToLocation.click();
+  if (options.type === "FOUND") {
+    await page.getByText("Lo encontré", { exact: true }).click();
   }
+
+  await page.getByLabel("Título del aviso").fill(title);
+  await page.getByLabel("Descripción y detalles").fill(description);
+
+  await advanceToLocationStep(page);
 
   await page.getByLabel("Ubicación (texto)").fill(locationLabel);
 
   if (options.locationKind === "AREA") {
     await page
-      .getByRole("button", { name: "Un círculo alrededor del lugar (radio en metros)" })
+      .getByRole("button", { name: "Rango aproximado", exact: true })
       .click();
   }
 
   if (options.locationKind === "ROUTE") {
+    await page.getByRole("button", { name: "En colectivo", exact: true }).click();
     await page
-      .getByRole("button", { name: "Una línea de colectivo o ruta dibujada" })
-      .click();
-    await drawRoute(page);
+      .getByLabel("Línea de colectivo")
+      .selectOption(options.routeId ?? "linea-1");
   }
 
-  const nextToContact = page.getByRole("button", { name: "Continuar a Contacto" });
-  if (await nextToContact.isVisible()) {
-    await nextToContact.click();
+  await advanceToContactStep(page);
+
+  const contactKind = options.contactKind ?? "WHATSAPP";
+  const contactLabel = {
+    WHATSAPP: "WhatsApp",
+    INSTAGRAM: "Instagram",
+    EMAIL: "Correo",
+  }[contactKind];
+
+  if (contactKind !== "WHATSAPP") {
+    await page.getByRole("button", { name: contactLabel, exact: true }).click();
   }
 
-  await page.getByLabel("WhatsApp").fill(contact);
+  await page.getByLabel(contactLabel).fill(contact);
 
   if (photo) {
     await uploadPhoto(page, photo);
@@ -204,21 +273,42 @@ export async function publishListing(
   const body = (await response.json()) as {
     id: string;
     path: string;
-    photoUrl: string;
+    photoUrl: string | null;
   };
 
-  await page.waitForURL("**/published**");
+  let token = privateTokenFromSetCookie((await response.allHeaders())["set-cookie"]);
 
-  const token = await readPrivateToken(page);
+  try {
+    await page.waitForURL("**/published**");
 
-  return {
-    id: body.id,
-    path: body.path,
-    token,
-    title,
-    contact,
-    photoUrl: body.photoUrl,
-  };
+    const screenToken = await readPrivateToken(page);
+
+    expect(token, "the create response should include the private delete token").toBeTruthy();
+    expect(screenToken).toBe(token);
+
+    return {
+      id: body.id,
+      path: body.path,
+      token,
+      title,
+      contact,
+      photoUrl: body.photoUrl,
+    };
+  } catch (error: unknown) {
+    if (!token) {
+      try {
+        token = await readPrivateToken(page);
+      } catch {
+        // The success view may be the part that failed to render.
+      }
+    }
+
+    if (token) {
+      await deleteListing(page.request, { id: body.id, token });
+    }
+
+    throw error;
+  }
 }
 
 /** Reads the private token out of the success screen, where a visitor sees it. */
@@ -231,17 +321,21 @@ export async function readPrivateToken(page: Page): Promise<string> {
   return token!;
 }
 
+/** Extracts the one-use token the API exposes through the browser response cookie. */
+export function privateTokenFromSetCookie(setCookie: string | undefined): string {
+  const cookie = decodeURIComponent(setCookie ?? "");
+  const value = /zafe_pending_token=([^;]+)/.exec(cookie)?.[1] ?? "";
+
+  return value.slice(value.indexOf(":") + 1);
+}
+
 /** Uploads through the real presign flow and waits for the server to answer. */
 export async function uploadPhoto(page: Page, file: string): Promise<void> {
   const input = page.getByLabel("Foto");
 
   await input.setInputFiles(file);
 
-  // The form repeats the status in a live region for screen readers, so the
-  // visible hint is addressed through the id the input points at.
-  const hintId = await input.getAttribute("aria-describedby");
-
-  await expect(page.locator(`[id="${hintId}"]`)).toHaveText("Foto lista.", {
+  await expect(page.getByText("Foto lista para publicar", { exact: true })).toBeVisible({
     timeout: 30_000,
   });
 }
@@ -306,7 +400,24 @@ export async function deleteListing(
     headers: { "x-delete-token": listing.token },
   });
 
-  expect([200, 204, 401, 404]).toContain(response.status());
+  const publicNotice = await request.get(
+    `/post/${listing.id}/e2e-cleanup-verification`,
+    { maxRedirects: 0 },
+  );
+
+  if (response.status() === 404) {
+    expect(
+      publicNotice.status(),
+      "a 404 cleanup response is valid only when the public notice is also gone",
+    ).toBe(404);
+    return;
+  }
+
+  expect([200, 204]).toContain(response.status());
+  expect(
+    publicNotice.status(),
+    "a successful cleanup response must leave the public notice unavailable",
+  ).toBe(404);
 }
 
 /** Deterministic geocoder answers, so the suite never depends on a third party. */
@@ -320,7 +431,9 @@ export async function stubGeocoder(
   let calls = 0;
 
   await page.route("**/api/geocode*", async (route) => {
-    calls += 1;
+    if (new URL(route.request().url()).searchParams.has("q")) {
+      calls += 1;
+    }
 
     await route.fulfill({
       status: 200,
@@ -396,7 +509,7 @@ export async function seedListing(
   const created = await request.post("/api/posts", {
     data: {
       type: overrides.type ?? "LOST",
-      title: overrides.title ?? uniqueTitle("Aviso sembrado"),
+      title,
       description:
         overrides.description ??
         "Creado por la suite para probar el listado y la paginación.",
@@ -415,9 +528,9 @@ export async function seedListing(
   expect(created.status(), await created.text()).toBe(201);
 
   const body = (await created.json()) as { id: string; path: string; photoUrl: string | null };
-  const cookie = created.headers()["set-cookie"] ?? "";
-  const value = /zafe_pending_token=([^;]+)/.exec(decodeURIComponent(cookie))?.[1] ?? "";
-  const token = value.slice(value.indexOf(":") + 1);
+  const token = privateTokenFromSetCookie(created.headers()["set-cookie"]);
+
+  expect(token, "the create response should include the private delete token").toBeTruthy();
 
   return {
     id: body.id,
@@ -433,21 +546,47 @@ export async function seedListing(
 export async function seedListings(
   page: Page,
   count: number,
+  options: { titlePrefix?: string } = {},
 ): Promise<PublishedListing[]> {
   const created: PublishedListing[] = [];
+  const titlePrefix = options.titlePrefix ?? "Aviso sembrado";
 
-  // A few at a time. Each notice is re-encoded with sharp on the way in, so
-  // doing twenty one in a row takes minutes and doing them together takes
-  // seconds.
+  // Pagination fixtures do not assert image behavior, so do not pay the upload
+  // and image conversion cost for every row.
   const batchSize = 5;
 
   for (let start = 0; start < count; start += batchSize) {
     const batch = Array.from(
       { length: Math.min(batchSize, count - start) },
-      (_, index) => seedListing(page, { title: `Aviso sembrado ${start + index + 1}` }),
+      (_, index) =>
+        seedListing(page, {
+          title: `${titlePrefix} ${start + index + 1}`,
+          photo: null,
+        }),
     );
 
-    created.push(...(await Promise.all(batch)));
+    const results = await Promise.allSettled(batch);
+
+    for (const result of results) {
+      if (result.status === "fulfilled") {
+        created.push(result.value);
+      }
+    }
+
+    const failed = results.find((result) => result.status === "rejected");
+
+    if (failed?.status === "rejected") {
+      try {
+        await deleteAll(page.request, created);
+      } catch (cleanupError: unknown) {
+        throw new AggregateError(
+          [failed.reason, cleanupError],
+          "Seeding notices failed and the completed fixtures could not all be cleaned up.",
+        );
+      }
+
+      throw failed.reason;
+    }
   }
 
   return created;

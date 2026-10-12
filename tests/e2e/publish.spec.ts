@@ -2,19 +2,21 @@ import { expect, test } from "@playwright/test";
 
 import {
   FAKE_PHOTO_FIXTURE,
-  PHOTO_FIXTURE,
   TEXT_FIXTURE,
+  advanceToContactStep,
+  advanceToLocationStep,
   blockMapTiles,
   clickMap,
   deleteListing,
-  drawRoute,
   formAlert,
+  fillPublishForm,
   mapContainer,
+  privateTokenFromSetCookie,
   publishListing,
   stubGeocoder,
   uniqueTitle,
-  uploadPhoto,
   watchRequests,
+  type PublishedListing,
 } from "./helpers/listing";
 
 /**
@@ -31,55 +33,40 @@ test.describe("publish form", () => {
     // Type. There is no "qué es" control any more: the category and the tags
     // are read out of the text when the notice is saved.
     await expect(page.getByRole("radio", { name: "Lo perdí" })).toBeChecked();
-    await page.getByRole("radio", { name: "Lo encontré" }).check();
+    await page.getByText("Lo encontré", { exact: true }).click();
     await expect(page.getByRole("radio", { name: "Lo encontré" })).toBeChecked();
     await expect(page.getByText("¿Qué es?")).toHaveCount(0);
 
     // Text fields.
-    await page.getByLabel("Título").fill("Cartera de cuero marrón");
-    await page.getByLabel("Descripción").fill("La perdi el jueves en la plaza San Martín.");
-    await page.getByLabel("Ubicación (texto)").fill("Plaza San Martín, centro");
-    await page.getByLabel("WhatsApp").fill("3415551111");
-
-    await expect(page.getByLabel("Título")).toHaveValue("Cartera de cuero marrón");
-    await expect(page.getByLabel("WhatsApp")).toHaveValue("3415551111");
+    await page.getByLabel("Título del aviso").fill("Cartera de cuero marrón");
+    await page.getByLabel("Descripción y detalles").fill("La perdi el jueves en la plaza San Martín.");
+    await expect(page.getByLabel("Título del aviso")).toHaveValue("Cartera de cuero marrón");
+    await advanceToLocationStep(page);
 
     // Location kinds behave like a segmented control.
-    const point = page.getByRole("button", { name: "Un pin exacto en el mapa" });
+    const point = page.getByRole("button", { name: "Punto exacto", exact: true });
     const area = page.getByRole("button", {
-      name: "Un círculo alrededor del lugar (radio en metros)",
+      name: "Rango aproximado",
     });
     const route = page.getByRole("button", {
-      name: "Una línea de colectivo o ruta dibujada",
+      name: "En colectivo",
     });
 
     await expect(point).toHaveAttribute("aria-pressed", "true");
     await expect(area).toHaveAttribute("aria-pressed", "false");
 
-    await area.click();
-    await expect(area).toHaveAttribute("aria-pressed", "true");
-    await expect(point).toHaveAttribute("aria-pressed", "false");
-    await expect(page.getByLabel(/Radio de la zona/)).toBeVisible();
-
-    await route.click();
-    await expect(route).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByLabel("Líneas conocidas")).toBeVisible();
-    await expect(page.getByLabel(/Radio de la zona/)).toHaveCount(0);
-
     // The address search needs three characters before it enables.
-    const addressSearch = page.getByRole("button", { name: "Buscar" });
-    await expect(addressSearch).toBeDisabled();
-    await page.getByLabel("Buscar una dirección o referencia").fill("Sa");
-    await expect(addressSearch).toBeDisabled();
-    await page.getByLabel("Buscar una dirección o referencia").fill("San Martin");
-    await expect(addressSearch).toBeEnabled();
+    const address = page.getByLabel("Ubicación (texto)");
+    await address.fill("Sa");
+    await address.fill("San Martin");
 
-    await addressSearch.click();
-    await expect(page.getByRole("button", { name: "San Martin 1450, Santa Fe" })).toBeVisible();
+    const suggestion = page.getByRole("button", { name: "San Martin 1450, Santa Fe" });
+
+    await expect(suggestion).toBeVisible();
     expect(geocodeCalls()).toBe(1);
 
-    await page.getByRole("button", { name: "San Martin 1450, Santa Fe" }).click();
-    await expect(page.getByLabel("Ubicación (texto)")).toHaveValue("San Martin 1450, Santa Fe");
+    await suggestion.click();
+    await expect(address).toHaveValue("San Martin 1450, Santa Fe");
 
     /*
       There are no latitude and longitude fields, and this used to assert that they
@@ -94,93 +81,92 @@ test.describe("publish form", () => {
     await expect(page.getByLabel("Latitud")).toHaveCount(0);
     await expect(page.getByLabel("Longitud")).toHaveCount(0);
 
-    // The map answers a click, and the address search above resolved without
-    // anybody reading a number.
+    // The map answers a click without asking anyone to read coordinates.
     await mapContainer(page).waitFor();
     await clickMap(page, { x: 0.4, y: 0.6 });
-
-    // And the help text explains the current mode, without offering coordinates.
-    await expect(
-      page.getByText("Hacé clic en el mapa para ir sumando puntos de la línea"),
-    ).toBeVisible();
     await expect(page.getByText("escribir las coordenadas")).toHaveCount(0);
+
+    await area.click();
+    await expect(area).toHaveAttribute("aria-pressed", "true");
+    await expect(point).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByText("Rango de búsqueda")).toBeVisible();
+    await expect(page.getByRole("button", { name: "300 m 3 cuadras" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await route.click();
+    const busRoute = page.getByLabel("Línea de colectivo");
+
+    await expect(route).toHaveAttribute("aria-pressed", "true");
+    await expect(busRoute).toHaveValue("");
+    await expect(page.getByLabel("Ubicación (texto)")).toHaveCount(0);
+    await page.getByRole("button", { name: /Continuar a Contacto/ }).click();
+    await expect(page.getByText("Elegí la línea de colectivo donde ocurrió.")).toBeVisible();
+    await busRoute.selectOption("linea-1");
+    await expect(busRoute).toHaveValue("linea-1");
+
+    await advanceToContactStep(page);
+    await page.getByLabel("WhatsApp").fill("3415551111");
+    await expect(page.getByLabel("WhatsApp")).toHaveValue("3415551111");
   });
 
-  test("the radius slider moves the zone and says how big it is", async ({ page }) => {
+  test("the radius presets update the selected search zone", async ({ page }) => {
     await page.goto("/publish");
     await blockMapTiles(page);
+    await advanceToLocationStep(page);
 
     await page
-      .getByRole("button", { name: "Un círculo alrededor del lugar (radio en metros)" })
+      .getByRole("button", { name: "Rango aproximado", exact: true })
       .click();
 
-    const slider = page.getByLabel(/Radio de la zona/);
+    const threeBlocks = page.getByRole("button", { name: "300 m 3 cuadras" });
+    const fiveBlocks = page.getByRole("button", { name: "500 m 5 cuadras" });
 
-    await expect(slider).toHaveValue("300");
-    await expect(page.getByText("Radio de la zona: 300 m")).toBeVisible();
-
-    await slider.focus();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-
-    await expect(page.getByText("Radio de la zona: 400 m")).toBeVisible();
-    await expect(slider).toHaveValue("400");
+    await expect(threeBlocks).toHaveAttribute("aria-pressed", "true");
+    await fiveBlocks.click();
+    await expect(fiveBlocks).toHaveAttribute("aria-pressed", "true");
+    await expect(threeBlocks).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("drawing a line adds, undoes and clears points", async ({ page }) => {
+  test("the bus route mode requires a chosen line", async ({ page }) => {
     await page.goto("/publish");
     await blockMapTiles(page);
+    await advanceToLocationStep(page);
 
-    await page
-      .getByRole("button", { name: "Una línea de colectivo o ruta dibujada" })
-      .click();
+    await page.getByRole("button", { name: "En colectivo", exact: true }).click();
 
-    const undo = page.getByRole("button", { name: "Deshacer punto" });
-    const clear = page.getByRole("button", { name: "Limpiar línea" });
+    const route = page.getByRole("button", { name: "En colectivo", exact: true });
+    const busLine = page.getByLabel("Línea de colectivo");
 
-    await expect(undo).toBeDisabled();
-    await expect(clear).toBeDisabled();
+    await route.click();
+    await expect(busLine).toHaveValue("");
+    await page.getByRole("button", { name: /Continuar a Contacto/ }).click();
+    const routeError = page.getByText("Elegí la línea de colectivo donde ocurrió.");
+    await expect(routeError).toBeVisible();
 
-    await drawRoute(page);
-    await expect(page.locator(".zafe-pin--vertex")).toHaveCount(3);
-    await expect(undo).toBeEnabled();
-    await expect(clear).toBeEnabled();
-
-    await undo.click();
-    await expect(page.locator(".zafe-pin--vertex")).toHaveCount(2);
-
-    await clear.click();
-    await expect(page.locator(".zafe-pin--vertex")).toHaveCount(0);
-    await expect(undo).toBeDisabled();
-    await expect(clear).toBeDisabled();
+    await busLine.selectOption("linea-1");
+    await expect(routeError).toHaveCount(0);
+    await page.getByRole("button", { name: /Continuar a Contacto/ }).click();
+    await expect(page.getByRole("button", { name: "WhatsApp", exact: true })).toBeVisible();
   });
 
   test("a known bus line fills the route by itself", async ({ page }) => {
     await page.goto("/publish");
     await blockMapTiles(page);
+    await advanceToLocationStep(page);
 
-    await page
-      .getByRole("button", { name: "Una línea de colectivo o ruta dibujada" })
-      .click();
-    await page.getByLabel("Líneas conocidas").selectOption({ index: 1 });
+    await page.getByRole("button", { name: "En colectivo", exact: true }).click();
+    await page.getByLabel("Línea de colectivo").selectOption({ index: 1 });
 
-    await expect(page.locator(".zafe-pin--vertex")).not.toHaveCount(1);
-    await expect(page.getByLabel("Líneas conocidas")).not.toHaveValue("");
-    await expect(page.getByLabel("Ubicación (texto)")).not.toHaveValue("");
-
-    const option = await page
-      .getByLabel("Líneas conocidas")
-      .evaluate((element) => {
-        const select = element as HTMLSelectElement;
-
-        return select.options[select.selectedIndex]?.text ?? "";
-      });
-
-    await expect(page.getByLabel("Ubicación (texto)")).toHaveValue(option.replace(" (aproximada)", ""));
+    await expect(page.getByLabel("Línea de colectivo")).not.toHaveValue("");
+    await expect(page.getByLabel("Ubicación (texto)")).toHaveCount(0);
+    await expect(page.locator(".zafe-pin")).toHaveCount(1);
   });
 
   test("publishing without a photo works, because a notice is not only a picture", async ({
     page,
+    request,
   }) => {
     /*
       This test used to assert the opposite: that a notice without a photograph
@@ -193,72 +179,79 @@ test.describe("publish form", () => {
       bought nothing and cost the most common lost and found case in the country,
       which is the one the site exists for.
     */
-    await page.goto("/publish");
+    const listing = await publishListing(page, {
+      title: uniqueTitle("Patente AB 123 CD"),
+      description:
+        "Me la robaron en la calle. Es de Santa Fe, dominio AB, y tiene una abolladura atrás.",
+      locationLabel: "Centro, Santa Fe",
+      contact: "3415552222",
+      photo: null,
+    });
 
-    await page.getByLabel("Título").fill("Patente AB 123 CD");
-    await page.getByLabel("Descripción").fill(
-      "Me la robaron en la calle. Es de Santa Fe, dominio AB, y tiene eloyo con una abolladura atrás.",
-    );
-    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
-    await page.getByLabel("WhatsApp").fill("3415552222");
+    try {
+      expect(listing.photoUrl).toBeNull();
+      await expect(page).toHaveURL(/published/);
 
-    const created = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/posts" &&
-        response.request().method() === "POST",
-    );
-
-    await page.getByRole("button", { name: "Publicar aviso" }).click();
-
-    const response = await created;
-
-    expect(response.status(), await response.text()).toBe(201);
-
-    await expect(page).toHaveURL(/published/);
+      await page.goto(listing.path);
+      await expect(page.getByText("Sin foto")).toBeVisible();
+    } finally {
+      await deleteListing(request, listing);
+    }
   });
 
-  test("a line with a single point is refused with a clear message", async ({ page }) => {
-    await page.goto("/publish");
-    await blockMapTiles(page);
+  test("the api rejects a bus listing without a selected line", async ({ page }) => {
+    await page.goto("/");
 
-    await page.getByLabel("Título").fill("Perdí una mochila");
-    await page.getByLabel("Descripción").fill("Mochila azul con un parche rojo.");
-    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
-    await page.getByLabel("WhatsApp").fill("3415553333");
+    const response = await page.request.post("/api/posts", {
+      data: {
+        type: "LOST",
+        title: "Perdí una mochila",
+        description: "Mochila azul con un parche rojo.",
+        locationLabel: "Línea de colectivo",
+        locationKind: "ROUTE",
+        lat: -31.6333,
+        lng: -60.7,
+        contact: "3415551234",
+        contactKind: "WHATSAPP",
+      },
+    });
 
-    await page
-      .getByRole("button", { name: "Una línea de colectivo o ruta dibujada" })
-      .click();
-    await clickMap(page);
-    await uploadPhoto(page, PHOTO_FIXTURE);
-
-    await page.getByRole("button", { name: "Publicar aviso" }).click();
-
-    await expect(page.getByText("Trazá la línea con al menos dos puntos")).toBeVisible();
-    await expect(page).toHaveURL(/\/publish$/);
+    expect(response.status()).toBe(400);
+    const problem = (await response.json()) as { errors?: Record<string, string[]> };
+    expect(problem.errors?.routeId?.[0]).toMatch(/Elegí la línea de colectivo/i);
   });
 
   test("the server rejects short fields with a message per input", async ({ page }) => {
-    await page.goto("/publish");
+    await page.goto("/");
 
-    await page.getByLabel("Título").fill("a");
-    await page.getByLabel("Descripción").fill("corto");
-    await page.getByLabel("Ubicación (texto)").fill("x");
-    await page.getByLabel("WhatsApp").fill("w");
-    await uploadPhoto(page, PHOTO_FIXTURE);
+    const response = await page.request.post("/api/posts", {
+      data: {
+        type: "LOST",
+        title: "a",
+        description: "abc",
+        locationLabel: "x",
+        locationKind: "POINT",
+        lat: -31.6333,
+        lng: -60.7,
+        contact: "w",
+        contactKind: "WHATSAPP",
+      },
+    });
 
-    await page.getByRole("button", { name: "Publicar aviso" }).click();
+    expect(response.status()).toBe(400);
 
-    await expect(formAlert(page)).toHaveText("Revisá los datos del aviso.");
-    await expect(page.getByText("El título es muy corto")).toBeVisible();
-    await expect(page.getByText("La descripción es muy corto")).toBeVisible();
-    await expect(page.getByText("La ubicación es muy corto")).toBeVisible();
-    await expect(page.getByText("El contacto es muy corto")).toBeVisible();
-    await expect(page).toHaveURL(/\/publish$/);
+    const problem = (await response.json()) as { errors?: Record<string, string[]> };
+
+    expect(problem.errors?.title?.[0]).toMatch(/muy corto/i);
+    expect(problem.errors?.description?.[0]).toMatch(/muy corto/i);
+    expect(problem.errors?.locationLabel?.[0]).toMatch(/muy corto/i);
+    expect(problem.errors?.contact?.[0]).toMatch(/WhatsApp|n.mero/i);
   });
 
   test("a file that is not a photo never leaves the browser", async ({ page }) => {
     await page.goto("/publish");
+    await advanceToLocationStep(page);
+    await advanceToContactStep(page);
 
     const watcher = watchRequests(page, (url) => url.includes("/api/uploads/presign"));
 
@@ -270,8 +263,7 @@ test.describe("publish form", () => {
       "La foto tiene que ser JPG, PNG, WebP o AVIF.",
     );
 
-    const hintId = await page.getByLabel("Foto").getAttribute("aria-describedby");
-    await expect(page.locator(`[id="${hintId}"]`)).not.toHaveText("Foto lista.");
+    await expect(page.getByText("Foto lista para publicar", { exact: true })).toHaveCount(0);
 
     // No presign was requested: the browser stopped it on its own.
     watcher.stop();
@@ -281,16 +273,19 @@ test.describe("publish form", () => {
 
   test("a file that lies about being a photo is caught by the server", async ({ page }) => {
     // Text bytes with a jpg name: the browser accepts it, the magic bytes do not.
-    await page.goto("/publish");
-    await page.getByLabel("Título").fill("Foto que miente");
-    await page.getByLabel("Descripción").fill("El archivo dice ser una foto pero es texto.");
-    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
-    await page.getByLabel("WhatsApp").fill("3415554444");
-    await uploadPhoto(page, FAKE_PHOTO_FIXTURE);
+    await fillPublishForm(page, {
+      title: "Foto que miente",
+      description: "El archivo dice ser una foto pero es texto.",
+      locationLabel: "Centro, Santa Fe",
+      contact: "3415554444",
+      photo: FAKE_PHOTO_FIXTURE,
+    });
 
     await page.getByRole("button", { name: "Publicar aviso" }).click();
 
-    await expect(formAlert(page)).toHaveText("Ese archivo no es una imagen válida.");
+    const rejectedPhoto = page.getByRole("alertdialog");
+    await expect(rejectedPhoto).toBeVisible();
+    await expect(rejectedPhoto).toContainText("Ese archivo no es una imagen válida.");
     await expect(page).toHaveURL(/\/publish$/);
   });
 
@@ -300,34 +295,38 @@ test.describe("publish form", () => {
       type: "LOST",
     });
 
-    // The success screen is honest about the consequence.
-    await expect(page.getByRole("heading", { name: "Guardá este enlace privado" })).toBeVisible();
-    await expect(
-      page.getByText(
-        "Con tu cuenta podés borrar o marcar como resuelto el aviso. Si perdés el enlace privado, entrá con tu cuenta desde cualquier navegador y sigue gestionándolo.",
-      ),
-    ).toBeVisible();
-    await expect(page.locator("code")).toContainText(`/post/${listing.id}/delete?token=`);
+    try {
+      // The success screen is honest about the consequence.
+      await expect(
+        page.getByRole("heading", { name: "Enlace privado de tu aviso" }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "Tu aviso quedó asociado a tu cuenta para que puedas editarlo o darlo de baja desde tu perfil. También podés guardar este enlace privado de respaldo:",
+        ),
+      ).toBeVisible();
+      await expect(page.locator("code")).toContainText(`/post/${listing.id}/delete?token=`);
 
-    // The link reaches the listing.
-    await page.getByRole("link", { name: "Ver mi aviso" }).click();
-    await expect(page).toHaveURL(new RegExp(`${listing.path.replace(/\//g, "\\/")}$`));
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
+      // The link reaches the listing.
+      await page.getByRole("link", { name: "Ver mi aviso publicado" }).click();
+      await expect(page).toHaveURL(new RegExp(`${listing.path.replace(/\//g, "\\/")}$`));
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
 
-    // Asking again hides it forever.
-    await page.goto("/published");
-    await page.getByRole("button", { name: "Ya lo guardé" }).click();
-    await expect(page).toHaveURL(/\/published$/);
-    await expect(
-      page.getByText("El enlace privado ya no está disponible"),
-    ).toBeVisible();
+      // Asking again hides it forever.
+      await page.goto("/published");
+      await page.getByRole("button", { name: "Listo, ya lo copié" }).click();
+      await expect(page).toHaveURL(/\/published$/);
+      await expect(
+        page.getByText("El enlace privado temporal ya fue retirado de esta pantalla."),
+      ).toBeVisible();
 
-    await page.goto("/published");
-    await expect(
-      page.getByText("El enlace privado ya no está disponible"),
-    ).toBeVisible();
-
-    await deleteListing(request, listing);
+      await page.goto("/published");
+      await expect(
+        page.getByText("El enlace privado temporal ya fue retirado de esta pantalla."),
+      ).toBeVisible();
+    } finally {
+      await deleteListing(request, listing);
+    }
   });
 
   test("a found pet is filed as a pet, read out of the text", async ({
@@ -340,19 +339,21 @@ test.describe("publish form", () => {
       type: "FOUND",
     });
 
-    await page.goto(listing.path);
+    try {
+      await page.goto(listing.path);
 
-    await expect(page.getByText("Encontrado", { exact: true })).toBeVisible();
-    // Nobody was asked whether this was a pet or an object. The title reads
-    // "Perro encontrado ...", so the tagger reads a dog and the rest of the
-    // sentence as tags.
-    const etiquetas = page.getByRole("list", { name: "Etiquetas del aviso" });
+      await expect(page.getByText("Encontrado", { exact: true })).toBeVisible();
+      // Nobody was asked whether this was a pet or an object. The title reads
+      // "Perro encontrado ...", so the tagger reads a dog and the rest of the
+      // sentence as tags.
+      const etiquetas = page.getByRole("list", { name: "Etiquetas del aviso" });
 
-    await expect(etiquetas).toBeVisible();
-    expect(await etiquetas.getByRole("listitem").count()).toBeGreaterThan(1);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
-
-    await deleteListing(request, listing);
+      await expect(etiquetas).toBeVisible();
+      expect(await etiquetas.getByRole("listitem").count()).toBeGreaterThan(1);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
+    } finally {
+      await deleteListing(request, listing);
+    }
   });
 
   test("an area listing keeps its radius on the detail page", async ({ page, request }) => {
@@ -361,12 +362,14 @@ test.describe("publish form", () => {
       locationKind: "AREA",
     });
 
-    await page.goto(listing.path);
+    try {
+      await page.goto(listing.path);
 
-    await expect(page.getByText("Zona aproximada", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Zona de unos \d+ metros alrededor del punto/)).toBeVisible();
-
-    await deleteListing(request, listing);
+      await expect(page.getByText("Zona aproximada", { exact: true })).toBeVisible();
+      await expect(page.getByText(/Zona de unos \d+ metros alrededor del punto/)).toBeVisible();
+    } finally {
+      await deleteListing(request, listing);
+    }
   });
 
   test("a bus line listing keeps its route on the detail page", async ({ page, request }) => {
@@ -375,14 +378,16 @@ test.describe("publish form", () => {
       locationKind: "ROUTE",
     });
 
-    await page.goto(listing.path);
+    try {
+      await page.goto(listing.path);
 
-    await expect(page.getByText("Línea de colectivo", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText("Recorrido dibujado de la línea donde se perdió o apareció."),
-    ).toBeVisible();
-
-    await deleteListing(request, listing);
+      await expect(page.getByText("Línea de colectivo", { exact: true })).toBeVisible();
+      await expect(
+        page.getByText("Recorrido dibujado de la línea donde se perdió o apareció."),
+      ).toBeVisible();
+    } finally {
+      await deleteListing(request, listing);
+    }
   });
 
   /*
@@ -396,52 +401,76 @@ test.describe("publish form", () => {
   test("a handle in the whatsapp box is refused in the field that is wrong", async ({
     page,
   }) => {
-    await page.goto("/publish");
-
-    await page.getByLabel("Título").fill(uniqueTitle("Contacto por tipo"));
-    await page.getByLabel("Descripción").fill("Una descripción bastante larga para publicar.");
-    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
-    await page.getByLabel("WhatsApp").fill("no soy un numero");
-
-    const created = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/posts" &&
-        response.request().method() === "POST",
-    );
+    await fillPublishForm(page, {
+      title: uniqueTitle("Contacto por tipo"),
+      description: "Una descripción bastante larga para publicar.",
+      locationLabel: "Centro, Santa Fe",
+      contact: "no soy un numero",
+    });
 
     await page.getByRole("button", { name: "Publicar aviso" }).click();
 
-    const response = await created;
-
-    expect(response.status()).toBe(400);
-
-    const problem = (await response.json()) as { errors?: Record<string, string[]> };
-
-    // The mistake is named where the person is looking, not as a length.
-    expect(problem.errors?.contact?.[0]).toMatch(/solo el n.mero/);
+    // The browser catches the wrong contact shape before making a request.
+    await expect(page.getByLabel("WhatsApp")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText(/Escribí solo el número, sin letras ni símbolos/)).toBeVisible();
   });
 
   test("instagram publishes with a handle and the notice opens it", async ({
     page,
+    request,
   }) => {
-    await page.goto("/publish");
+    const title = uniqueTitle("Gato encontrado en el parque");
+    let listing: PublishedListing | null = null;
 
-    await page.getByLabel("Título").fill(uniqueTitle("Gato encontrado en el parque"));
-    await page.getByLabel("Descripción").fill("Gato gris encontrado en la plaza, muy manso.");
-    await page.getByLabel("Ubicación (texto)").fill("Centro, Santa Fe");
-    await page.getByRole("button", { name: "Instagram", exact: true }).click();
-    await page.getByLabel("Instagram").fill("gato.santafe");
+    try {
+      await fillPublishForm(page, {
+        title,
+        description: "Gato gris encontrado en la plaza, muy manso.",
+        locationLabel: "Centro, Santa Fe",
+        contact: "gato.santafe",
+        contactKind: "INSTAGRAM",
+      });
 
-    const created = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/posts" &&
-        response.request().method() === "POST",
-    );
+      const created = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/posts" &&
+          response.request().method() === "POST",
+      );
 
-    await page.getByRole("button", { name: "Publicar aviso" }).click();
+      await page.getByRole("button", { name: "Publicar aviso" }).click();
 
-    const response = await created;
+      const response = await created;
 
-    expect(response.status(), await response.text()).toBe(201);
+      expect(response.status(), await response.text()).toBe(201);
+
+      const body = (await response.json()) as {
+        id: string;
+        path: string;
+        photoUrl: string | null;
+      };
+
+      listing = {
+        id: body.id,
+        path: body.path,
+        token: privateTokenFromSetCookie((await response.allHeaders())["set-cookie"]),
+        title,
+        contact: "gato.santafe",
+        contactKind: "INSTAGRAM",
+        photoUrl: body.photoUrl,
+      };
+
+      expect(listing.token).toBeTruthy();
+      await expect(page).toHaveURL(/published/);
+      await page.goto(listing.path);
+      await page.getByRole("button", { name: "Tu contacto" }).click();
+
+      const instagram = page.getByRole("link", { name: "Abrir en Instagram" });
+
+      await expect(instagram).toHaveAttribute("href", "https://instagram.com/gato.santafe");
+    } finally {
+      if (listing) {
+        await deleteListing(request, listing);
+      }
+    }
   });
 });

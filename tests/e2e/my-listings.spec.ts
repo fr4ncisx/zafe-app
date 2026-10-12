@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   blockMapTiles,
   deleteAll,
+  fillPublishForm,
   publishListing,
   seedListing,
   stubGeocoder,
@@ -22,9 +23,10 @@ import {
  */
 test.describe("the account, told truthfully", () => {
   test("the publish page names the account", async ({ page }) => {
-    await page.goto("/publish");
+    await page.context().clearCookies();
+    await fillPublishForm(page, { photo: null });
 
-    await expect(page.getByText(/con tu cuenta/i)).toBeVisible();
+    await expect(page.getByText(/te identificás con Google o correo/i)).toBeVisible();
     await expect(page.getByText(/Sin cuenta/)).toHaveCount(0);
   });
 
@@ -34,19 +36,26 @@ test.describe("the account, told truthfully", () => {
     await stubGeocoder(page);
     await blockMapTiles(page);
 
-    const { title } = await publishListing(page, {
+    const listing = await publishListing(page, {
       title: uniqueTitle("Aviso con duenio"),
     });
 
-    await expect(page.getByRole("heading", { name: /enlace privado/i })).toBeVisible();
-    await expect(page.getByText(/no hay cuentas/)).toHaveCount(0);
+    try {
+      await expect(page.getByRole("heading", { name: /enlace privado/i })).toBeVisible();
+      await expect(page.getByText(/no hay cuentas/)).toHaveCount(0);
 
-    const mine = page.getByRole("link", { name: "Mis avisos" });
+      await page.evaluate(() => window.scrollTo(0, 400));
+      await expect(page.getByRole("banner")).toHaveAttribute("data-compact", "true");
+      await page.locator('header button[aria-haspopup="menu"]').click();
+      const mine = page.getByRole("menuitem", { name: "Mis avisos" });
 
-    await expect(mine).toBeVisible();
+      await expect(mine).toBeVisible();
 
-    await mine.click();
-    await expect(page.getByText(title)).toBeVisible();
+      await mine.click();
+      await expect(page.getByText(listing.title)).toBeVisible();
+    } finally {
+      await deleteAll(page.request, [listing]);
+    }
   });
 
   test("my notices list what the account published", async ({ page }) => {

@@ -358,6 +358,9 @@ export function PublishForm({
     if (fieldErrors.locationLabel) {
       setFieldErrors((prev) => ({ ...prev, locationLabel: "" }));
     }
+    if (fieldErrors.routeId) {
+      setFieldErrors((prev) => ({ ...prev, routeId: "" }));
+    }
   }
 
   async function handleMapPick(lat: number, lng: number) {
@@ -1025,7 +1028,7 @@ export function PublishForm({
                 <legend className="sr-only">Tipo de aviso</legend>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4">
                   <label
-                    className={`flex min-h-[68px] sm:min-h-[76px] cursor-pointer items-start gap-3 rounded-2xl border p-3.5 sm:p-4 transition-all ${
+                    className={`flex min-h-[68px] sm:min-h-[76px] cursor-pointer items-start gap-3 rounded-2xl border p-3.5 sm:p-4 transition-all focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${
                       type === "LOST"
                         ? "border-perdido bg-perdido/10 text-perdido shadow-xs ring-2 ring-perdido/20"
                         : "border-borde bg-white text-texto/80 hover:bg-neutral-50 hover:border-neutral-300"
@@ -1048,7 +1051,7 @@ export function PublishForm({
                     </div>
                   </label>
                   <label
-                    className={`flex min-h-[68px] sm:min-h-[76px] cursor-pointer items-start gap-3 rounded-2xl border p-3.5 sm:p-4 transition-all ${
+                    className={`flex min-h-[68px] sm:min-h-[76px] cursor-pointer items-start gap-3 rounded-2xl border p-3.5 sm:p-4 transition-all focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${
                       type === "FOUND"
                         ? "border-encontrado bg-encontrado/10 text-encontrado shadow-xs ring-2 ring-encontrado/20"
                         : "border-borde bg-white text-texto/80 hover:bg-neutral-50 hover:border-neutral-300"
@@ -1095,7 +1098,7 @@ export function PublishForm({
                   placeholder="Ej. Billetera de cuero marrón, Perro caniche blanco"
                   aria-invalid={Boolean(fieldErrors.title)}
                   aria-describedby={fieldErrors.title ? `${formId}-title-error` : undefined}
-                  className="rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
+                  className="rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
                 />
                 {fieldErrors.title ? (
                   <p id={`${formId}-title-error`} className="text-xs text-red-600 font-medium">
@@ -1127,7 +1130,7 @@ export function PublishForm({
                   placeholder="Detalles para reconocerlo: marcas, color, señas o qué tenía adentro."
                   aria-invalid={Boolean(fieldErrors.description)}
                   aria-describedby={fieldErrors.description ? `${formId}-description-error` : undefined}
-                  className="flex-1 min-h-[140px] sm:min-h-[180px] resize-none rounded-xl border border-borde bg-white p-3.5 text-sm text-texto transition focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200 leading-relaxed"
+                  className="flex-1 min-h-[140px] sm:min-h-[180px] resize-none rounded-xl border border-borde bg-white p-3.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200 leading-relaxed"
                 />
                 {fieldErrors.description ? (
                   <p id={`${formId}-description-error`} className="text-xs text-red-600 font-medium shrink-0">
@@ -1177,7 +1180,7 @@ export function PublishForm({
                       onClick={() => {
                         if (value === "ROUTE") {
                           if (location.kind !== "ROUTE") {
-                            handleSelectBusRoute(location.routeId ?? "linea-1");
+                            setLocation((current) => withLocationKind(current, value));
                           }
                           return;
                         }
@@ -1228,6 +1231,7 @@ export function PublishForm({
                         key={preset.value}
                         type="button"
                         onClick={() => setLocation((cur) => ({ ...cur, radiusM: preset.value }))}
+                        aria-pressed={radiusM === preset.value}
                         className={`flex flex-col items-center justify-center min-h-[42px] py-1 px-1 rounded-lg border text-xs transition-all ${
                           radiusM === preset.value
                             ? "border-primary bg-primary text-white shadow-xs font-bold"
@@ -1268,7 +1272,7 @@ export function PublishForm({
                     onChange={(event) => handleSelectBusRoute(event.target.value)}
                     aria-invalid={Boolean(fieldErrors.routeId)}
                     aria-describedby={fieldErrors.routeId ? `${formId}-route-error` : undefined}
-                    className="w-full rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
+                    className="w-full rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
                   >
                     <option value="" disabled>
                       Seleccioná una línea de colectivo...
@@ -1310,7 +1314,7 @@ export function PublishForm({
                     aria-invalid={Boolean(fieldErrors.locationLabel)}
                     aria-controls={suggestions.length > 0 ? "location-suggestions" : undefined}
                     aria-expanded={suggestions.length > 0}
-                    className="w-full rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 pr-9 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
+                    className="w-full rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 pr-9 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
                   />
                   {searching || reverseGeocoding ? (
                     <span
@@ -1529,7 +1533,7 @@ export function PublishForm({
                     placeholder={CONTACT_PLACEHOLDER[contactKind]}
                     aria-label={CONTACT_LABEL[contactKind]}
                     aria-invalid={Boolean(fieldErrors.contact)}
-                    className="rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
+                className="rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
                   />
                   {fieldErrors.contact ? (
                     <p className="text-xs text-red-600 font-medium">{fieldErrors.contact}</p>

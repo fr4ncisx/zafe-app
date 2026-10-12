@@ -30,9 +30,9 @@ export const DEFAULT_AREA_RADIUS_M = 300;
 /**
  * Switches the kind of location, carrying over only what still applies.
  *
- * A zone needs its radius the moment it becomes a zone: the slider would show
+ * A zone needs its radius the moment it becomes a zone: the preset would show
  * 300 m while the value stayed empty, and publishing would be refused with
- * "Indicá el radio de la zona". Leaving a route drops its points, so the value
+ * "Indicá el radio de la zona". Leaving a route drops its line and route id, so the value
  * on hand always matches what the map is showing.
  */
 export function withLocationKind(
@@ -72,7 +72,7 @@ export function withLocationKind(
 export const LOCATION_KIND_LABELS: Record<LocationKind, string> = {
   POINT: "Un pin exacto en el mapa",
   AREA: "Un círculo alrededor del lugar (radio en metros)",
-  ROUTE: "Una línea de colectivo o ruta dibujada",
+  ROUTE: "Una línea de colectivo seleccionada",
 };
 
 export type PhotoUpload = {
