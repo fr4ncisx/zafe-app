@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { writeSessionState } from "./helpers/auth";
 import {
   blockMapTiles,
   deleteAll,
@@ -16,28 +21,43 @@ import {
  * on the canonical one.
  */
 let listing: Awaited<ReturnType<typeof publishListing>>;
+const visitorState = join(tmpdir(), `zafe-e2e-visitor-${randomUUID()}.json`);
 
 test.beforeAll(async ({ browser }) => {
-  const context = await browser.newContext();
-  const page = await context.newPage();
+  const port = Number(process.env.E2E_PORT ?? 3100);
+  await writeSessionState(visitorState, `visitor-${randomUUID()}@zafe.test`);
 
-  listing = await publishListing(page, {
-    title: uniqueTitle("Llave con llavero dewood"),
-    description:
-      "La perdi el viernes a la tarde. Tiene un llavero de madera con las iniciales M y A.",
-    contact: "3415557777",
-      contactKind: "WHATSAPP",
+  const context = await browser.newContext({
+    baseURL: `http://127.0.0.1:${port}`,
+    storageState: "tests/.auth/user.json",
   });
 
-  await context.close();
+  try {
+    const page = await context.newPage();
+
+    listing = await publishListing(page, {
+      title: uniqueTitle("Llave con llavero dewood"),
+      description:
+        "La perdi el viernes a la tarde. Tiene un llavero de madera con las iniciales M y A.",
+      contact: "3415557777",
+      contactKind: "WHATSAPP",
+    });
+  } finally {
+    await context.close();
+  }
 });
 
 test.afterAll(async ({ request }) => {
-  await deleteListing(request, listing);
+  if (listing) {
+    await deleteListing(request, listing);
+  }
+
+  await rm(visitorState, { force: true });
 });
 
 test("shows the whole notice and where to look", async ({ page }) => {
   await blockMapTiles(page);
+  await page.context().clearCookies();
   await page.goto(listing.path);
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
@@ -58,28 +78,40 @@ test("shows the whole notice and where to look", async ({ page }) => {
   await expect(page.getByText("OpenStreetMap")).toBeVisible();
 });
 
-test("the contact stays hidden until it is asked for", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto(listing.path);
+test("the contact stays hidden until it is asked for", async ({ browser }) => {
+  const port = Number(process.env.E2E_PORT ?? 3100);
+  const context = await browser.newContext({
+    baseURL: `http://127.0.0.1:${port}`,
+    storageState: visitorState,
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
 
-  const reveal = page.getByRole("button", { name: "Ver contacto" });
-  await expect(reveal).toBeVisible();
+  try {
+    const page = await context.newPage();
+    await page.goto(listing.path);
 
-  // Not in the html before the click.
-  expect(await page.content()).not.toContain("3415557777");
+    const reveal = page.getByRole("button", { name: "Ver contacto" });
+    await expect(reveal).toBeVisible();
 
-  await reveal.click();
+    // Not in the html before the click.
+    expect(await page.content()).not.toContain("3415557777");
 
-  await expect(page.getByText("3415557777")).toBeVisible();
+    await reveal.click();
 
-  await page.getByRole("button", { name: "Copiar" }).click();
-  await expect(page.getByRole("button", { name: "Copiado" })).toBeVisible();
+    await expect(page.getByText("3415557777")).toBeVisible();
 
-  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
-  expect(clipboard).toBe("3415557777");
+    await page.getByRole("button", { name: "Copiar" }).click();
+    await expect(page.getByRole("button", { name: "Copiado" })).toBeVisible();
+
+    const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+    expect(clipboard).toBe("3415557777");
+  } finally {
+    await context.close();
+  }
 });
 
 test("the contact is not in the server response", async ({ page }) => {
+  await page.context().clearCookies();
   const response = await page.request.get(listing.path);
 
   expect(response.status()).toBe(200);
@@ -88,6 +120,7 @@ test("the contact is not in the server response", async ({ page }) => {
 
 test("share copies the canonical link", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await context.clearCookies();
   await page.goto(listing.path);
 
   await page.getByRole("button", { name: "Compartir" }).click();
@@ -99,6 +132,7 @@ test("share copies the canonical link", async ({ page, context }) => {
 });
 
 test("a wrong slug is redirected to the canonical url", async ({ page }) => {
+  await page.context().clearCookies();
   const wrong = `/post/${listing.id}/slug-incorrecto`;
 
   const redirect = await page.request.get(wrong, { maxRedirects: 0 });
@@ -111,6 +145,7 @@ test("a wrong slug is redirected to the canonical url", async ({ page }) => {
 });
 
 test("an unknown id answers 404 with the search form", async ({ page }) => {
+  await page.context().clearCookies();
   const id = crypto.randomUUID();
 
   const response = await page.request.get(`/post/${id}/cualquier-cosa`);
@@ -129,6 +164,7 @@ test("an unknown id answers 404 with the search form", async ({ page }) => {
 });
 
 test("a malformed id answers 404 without touching the database", async ({ page }) => {
+  await page.context().clearCookies();
   const response = await page.request.get("/post/no-es-un-uuid/cualquier-cosa");
 
   expect(response.status()).toBe(404);
@@ -145,22 +181,27 @@ test("a resolved notice hides the contact and explains why", async ({ page, requ
     description: "Apareció debajo de un banco en la plaza, ya está en casa.",
   });
 
-  const marked = await request.patch(`/api/posts/${resolved.id}/resolved`, {
-    headers: { "x-delete-token": resolved.token },
-  });
+  try {
+    const marked = await request.patch(`/api/posts/${resolved.id}/resolved`, {
+      headers: { "x-delete-token": resolved.token },
+      data: { reason: "RECOVERED" },
+    });
 
-  expect(marked.status()).toBe(200);
+    expect(marked.status()).toBe(200);
 
-  await page.goto(resolved.path);
+    await page.context().clearCookies();
+    await page.goto(resolved.path);
 
-  await expect(page.getByText("Resuelto", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ver contacto" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Compartir" })).toBeVisible();
-
-  await deleteListing(request, resolved);
+    await expect(page.getByText("Resuelto", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ver contacto" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Compartir" })).toBeVisible();
+  } finally {
+    await deleteListing(request, resolved);
+  }
 });
 
 test("a card in the list leads to its notice", async ({ page }) => {
+  await page.context().clearCookies();
   await page.goto(`/?q=${encodeURIComponent(listing.title)}`);
 
   const card = page.getByRole("heading", { level: 2, name: listing.title });
@@ -199,6 +240,7 @@ test("a card in the list leads to its notice", async ({ page }) => {
       const cardImage = page.getByRole("article").filter({ hasText: listing.title }).locator("img");
       expect(await fit(cardImage)).toBe("cover");
 
+      await page.context().clearCookies();
       await page.goto(listing.path);
 
       const detailImage = page.getByRole("img", { name: listing.title }).first();
@@ -218,6 +260,7 @@ test("a card in the list leads to its notice", async ({ page }) => {
     });
 
     try {
+      await page.context().clearCookies();
       await page.goto(`/?q=${encodeURIComponent(listing.title)}`);
 
       const card = page.getByRole("article").filter({ hasText: listing.title });
@@ -246,6 +289,7 @@ test("a card in the list leads to its notice", async ({ page }) => {
     notice written before the kind existed is shown as it always was.
   */
   test("revealing a whatsapp contact offers the app instead of a number to retype", async ({
+    browser,
     page,
   }) => {
     const listing = await seedListing(page, {
@@ -256,16 +300,27 @@ test("a card in the list leads to its notice", async ({ page }) => {
     });
 
     try {
-      await page.goto(listing.path);
-      await page.getByRole("button", { name: "Ver contacto" }).click();
+      const port = Number(process.env.E2E_PORT ?? 3100);
+      const context = await browser.newContext({
+        baseURL: `http://127.0.0.1:${port}`,
+        storageState: visitorState,
+      });
 
-      const action = page.getByRole("link", { name: "Escribir por WhatsApp" });
+      try {
+        const visitor = await context.newPage();
+        await visitor.goto(listing.path);
+        await visitor.getByRole("button", { name: "Ver contacto" }).click();
 
-      await expect(action).toBeVisible();
-      await expect(action).toHaveAttribute("href", "https://wa.me/543415557777");
+        const action = visitor.getByRole("link", { name: "Escribir por WhatsApp" });
 
-      // The value stays on screen next to the link.
-      await expect(page.getByText("3415557777")).toBeVisible();
+        await expect(action).toBeVisible();
+        await expect(action).toHaveAttribute("href", "https://wa.me/543415557777");
+
+        // The value stays on screen next to the link.
+        await expect(visitor.getByText("3415557777")).toBeVisible();
+      } finally {
+        await context.close();
+      }
     } finally {
       await deleteAll(page.request, [listing]);
     }

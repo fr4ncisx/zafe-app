@@ -27,7 +27,7 @@ import { mkdir } from "node:fs/promises";
 const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
 
 /** One address for the whole run. Supabase would not care and neither do we. */
-const EMAIL = "e2e@zafe.test";
+const DEFAULT_EMAIL = "e2e@zafe.test";
 
 /** The cookie `@supabase/ssr` writes for the session. */
 const SESSION_COOKIE = /^sb-.*-auth-token$/;
@@ -61,14 +61,14 @@ type MailpitMessage = { ID: string; Created?: string; To?: { Address: string }[]
  * comes back with an error, and the failure points at the auth code instead of at
  * a stale message.
  */
-async function readLink(since: number): Promise<string> {
+async function readLink(since: number, email: string): Promise<string> {
   for (let attempt = 0; attempt < 40; attempt += 1) {
     const list = (await (
       await fetch(`${MAILPIT}/api/v1/messages?limit=10`)
     ).json()) as { messages?: MailpitMessage[] };
 
     for (const message of list.messages ?? []) {
-      if (!message.To?.some((to) => to.Address === EMAIL)) {
+      if (!message.To?.some((to) => to.Address === email)) {
         continue;
       }
 
@@ -95,11 +95,11 @@ async function readLink(since: number): Promise<string> {
   }
 
   throw new Error(
-    `No llegó ningún enlace a ${MAILPIT} para ${EMAIL}. ¿Está corriendo \`bunx supabase start\`?`,
+    `No llegó ningún enlace a ${MAILPIT} para ${email}. ¿Está corriendo \`bunx supabase start\`?`,
   );
 }
 
-async function signIn(page: Page): Promise<void> {
+async function signIn(page: Page, email: string): Promise<void> {
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
 
   // Two seconds of slack, so a message stamped marginally before the request was
@@ -110,13 +110,13 @@ async function signIn(page: Page): Promise<void> {
   // already open, and it is where a visitor would start.
   await page.goto("/");
 
-  const asked = await page.request.post("/api/auth/otp", { data: { email: EMAIL } });
+  const asked = await page.request.post("/api/auth/otp", { data: { email } });
 
   if (asked.status() !== 202) {
     throw new Error(`El pedido del enlace respondió ${asked.status()} en vez de 202.`);
   }
 
-  const link = await readLink(since);
+  const link = await readLink(since, email);
 
   // Following the link bounces through GoTrue and back into /auth/callback, which
   // trades the code for cookies. Waiting for the landing page is what proves it
@@ -136,7 +136,10 @@ async function signIn(page: Page): Promise<void> {
  * happens through navigation, and a request context cannot follow the redirect the
  * way a visitor's browser does.
  */
-export async function writeSessionState(target = DEFAULT_STATE): Promise<void> {
+export async function writeSessionState(
+  target = DEFAULT_STATE,
+  email = DEFAULT_EMAIL,
+): Promise<void> {
   const resolved = path.resolve(target);
 
   await mkdir(path.dirname(resolved), { recursive: true });
@@ -145,7 +148,7 @@ export async function writeSessionState(target = DEFAULT_STATE): Promise<void> {
   const context = await browser.newContext({ baseURL: baseUrl() });
 
   try {
-    await signIn(await context.newPage());
+    await signIn(await context.newPage(), email);
     await context.storageState({ path: resolved });
   } finally {
     await context.close();
