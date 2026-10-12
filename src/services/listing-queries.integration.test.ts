@@ -1,11 +1,10 @@
-import "dotenv/config";
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
 
 import { encryptContact, createTokenPair } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { listingSearchText } from "@/lib/search";
-import { readListing } from "@/lib/tagger";
+import { readListing, tokenize } from "@/lib/tagger";
 import {
   runActiveCounts,
   runAdjacentListingQuery,
@@ -23,11 +22,35 @@ import {
 import { listingQuerySchema } from "@/validations/listing-query";
 
 /**
- * Runs against a real PostGIS database. Start one with the command in the
- * README, then run `bun run test:integration`.
+ * Runs against the dedicated local PostGIS database `zafetest`; see the README
+ * for setup and the required opt-in before `bun run test:integration`.
  */
 
 const SANTA_FE = { lat: -31.6333, lng: -60.7 };
+const created: string[] = [];
+
+function uniqueTag(): string {
+  const vowels = "aeiou";
+  const consonants = "bcdfghjklmnpqrtvwxyz";
+
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const seed = randomUUID().replaceAll("-", "");
+    const candidate = [...seed.slice(0, 9)]
+      .map((character, index) => {
+        const value = Number.parseInt(character, 16);
+        return index % 2 === 0
+          ? vowels[value % vowels.length]
+          : consonants[value % consonants.length];
+      })
+      .join("");
+
+    if (tokenize(candidate).length === 1) {
+      return candidate;
+    }
+  }
+
+  throw new Error("Could not generate a valid unique tag for the integration test.");
+}
 
 const query = (input: Record<string, unknown>) => listingQuerySchema.parse(input);
 
@@ -102,6 +125,8 @@ async function createListing(input: {
     select: { id: true },
   });
 
+  created.push(listing.id);
+
   await prisma.$executeRaw`
     UPDATE listings
     SET geom = ST_SetSRID(ST_MakePoint(${SANTA_FE.lng}, ${SANTA_FE.lat}), 4326)::geography
@@ -112,10 +137,7 @@ async function createListing(input: {
 }
 
 describe("listing queries", () => {
-  const created: string[] = [];
-
   beforeAll(async () => {
-    await prisma.listing.deleteMany({ where: { createdAt: { gt: new Date() } } });
     const result = await prisma.$queryRaw<{ version: string }[]>`
       SELECT PostGIS_Version() AS version
     `;
@@ -133,8 +155,6 @@ describe("listing queries", () => {
 
   async function seed(input: Parameters<typeof createListing>[0]) {
     const listing = await createListing(input);
-
-    created.push(listing.id);
 
     return listing;
   }
@@ -156,12 +176,14 @@ describe("listing queries", () => {
   });
 
   it("filters by type", async () => {
-    await seed({ title: "Filtro perdido", type: "LOST" });
-    await seed({ title: "Filtro encontrado", type: "FOUND" });
+    const lostFixture = await seed({ title: "Filtro perdido", type: "LOST" });
+    const foundFixture = await seed({ title: "Filtro encontrado", type: "FOUND" });
 
     const lost = await runListingQuery(query({ type: "LOST", limit: 50 }));
     const found = await runListingQuery(query({ type: "FOUND", limit: 50 }));
 
+    expect(lost.items.map((item) => item.id)).toContain(lostFixture.id);
+    expect(found.items.map((item) => item.id)).toContain(foundFixture.id);
     expect(lost.items.every((item) => item.type === "LOST")).toBe(true);
     expect(found.items.every((item) => item.type === "FOUND")).toBe(true);
     expect(lost.items.some((item) => item.title === "Filtro encontrado")).toBe(
@@ -259,28 +281,27 @@ describe("listing queries", () => {
   });
 
   it("offers a tag as a chip only once a second notice carries it", async () => {
-    // "mochila" and "cartera" lead the titles, so "programa" is an attribute
-    // rather than the category. A category is never offered as a chip.
-    await seed({ title: "Mochila con PROGRAMA archivo", description: "Sin nada." });
+    // The first word is the category; the unique second word is the tag.
+    const tag = uniqueTag();
+    await seed({ title: `Mochila ${tag}`, description: "Sin nada." });
 
     const once = await runTagCloud();
 
-    expect(once.some((row) => row.tag === "programa")).toBe(false);
+    expect(once.some((row) => row.tag === tag)).toBe(false);
 
-    await seed({ title: "Cartera con PROGRAMA archivo", description: "Sin nada." });
+    await seed({ title: `Cartera ${tag}`, description: "Sin nada." });
 
     const twice = await runTagCloud();
 
-    expect(twice.find((row) => row.tag === "programa")?.count).toBeGreaterThanOrEqual(
-      MIN_TAG_OCCURRENCES,
-    );
+    expect(twice.find((row) => row.tag === tag)?.count).toBe(MIN_TAG_OCCURRENCES);
   });
 
   it("counts each tab on its own, so one tab does not lift the other over the threshold", async () => {
-    await seed({ title: "Extintor con BANDERA archivo", description: "Sin nada." });
-    await seed({ title: "Extintor con BANDERA archivo", description: "Sin nada." });
+    const tag = uniqueTag();
+    await seed({ title: `Extintor ${tag}`, description: "Sin nada." });
+    await seed({ title: `Extintor ${tag}`, description: "Sin nada." });
     await seed({
-      title: "Extintor con BANDERA archivo",
+      title: `Extintor ${tag}`,
       description: "Sin nada.",
       type: "FOUND",
     });
@@ -289,10 +310,10 @@ describe("listing queries", () => {
     const found = await runTagCloud("FOUND");
     const all = await runTagCloud();
 
-    expect(lost.find((row) => row.tag === "bandera")?.count).toBe(2);
+    expect(lost.find((row) => row.tag === tag)?.count).toBe(2);
     // One found notice is not enough on its own, even though three carry the tag.
-    expect(found.some((row) => row.tag === "bandera")).toBe(false);
-    expect(all.find((row) => row.tag === "bandera")?.count).toBe(3);
+    expect(found.some((row) => row.tag === tag)).toBe(false);
+    expect(all.find((row) => row.tag === tag)?.count).toBe(3);
   });
 
   it("searches the title, the description and the location", async () => {
@@ -369,32 +390,66 @@ describe("listing queries", () => {
     expect(wildcard.total).toBe(all.total);
   });
 
-  it("ignores an inverted date range", async () => {
+  it("filters a valid date range without including listings outside it", async () => {
+    const marker = randomUUID().replaceAll("-", "");
+    const expiry = new Date("2099-01-01T00:00:00.000Z");
+
+    const before = await seed({
+      title: `Rango ${marker} anterior`,
+      createdAt: new Date("2019-12-31T00:00:00.000Z"),
+      expiresAt: expiry,
+    });
+    const inside = await seed({
+      title: `Rango ${marker} dentro`,
+      createdAt: new Date("2020-06-15T00:00:00.000Z"),
+      expiresAt: expiry,
+    });
+    const after = await seed({
+      title: `Rango ${marker} posterior`,
+      createdAt: new Date("2021-01-01T00:00:00.000Z"),
+      expiresAt: expiry,
+    });
+
     const page = await runListingQuery(
-      query({ from: "2020-01-01", to: "2030-01-01", limit: 50 }),
+      query({
+        q: marker,
+        from: "2020-01-01",
+        to: "2020-12-31",
+        limit: 50,
+      }),
     );
 
-    expect(page.total).toBeGreaterThanOrEqual(0);
+    expect(page.items.map((item) => item.id)).toEqual([inside.id]);
+    expect(page.items.map((item) => item.id)).not.toContain(before.id);
+    expect(page.items.map((item) => item.id)).not.toContain(after.id);
+    expect(page.total).toBe(1);
   });
 
   it("paginates newest first", async () => {
-    const first = await seed({ title: "Orden uno" });
-    const second = await seed({ title: "Orden dos" });
+    const marker = randomUUID().replaceAll("-", "");
+    const first = await seed({
+      title: `Orden ${marker} primero`,
+      createdAt: new Date("2035-01-01T00:00:00.000Z"),
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    });
+    const second = await seed({
+      title: `Orden ${marker} segundo`,
+      createdAt: new Date("2035-01-01T00:00:01.000Z"),
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    });
 
-    const pageOne = await runListingQuery(query({ limit: 50 }));
+    const pageOne = await runListingQuery(
+      query({ q: marker, limit: 1, page: 1 }),
+    );
+    const pageTwo = await runListingQuery(
+      query({ q: marker, limit: 1, page: 2 }),
+    );
 
-    expect(pageOne.items[0]?.id).toBe(second.id);
-
-    const limited = await runListingQuery(query({ limit: 1 }));
-
-    expect(limited.items).toHaveLength(1);
-    expect(limited.total).toBeGreaterThan(1);
-    expect(limited.totalPages).toBe(limited.total);
-
-    const pageTwo = await runListingQuery(query({ limit: 1, page: 2 }));
-
-    expect(pageTwo.items[0]?.id).not.toBe(limited.items[0]?.id);
-    expect(pageOne.total).toBe(first.id ? pageOne.total : 0);
+    expect(pageOne.items.map(({ id }) => id)).toEqual([second.id]);
+    expect(pageTwo.items.map(({ id }) => id)).toEqual([first.id]);
+    expect(pageOne.total).toBe(2);
+    expect(pageOne.totalPages).toBe(2);
+    expect(pageTwo.total).toBe(2);
   });
 
   it("hides resolved listings unless they are asked for", async () => {
@@ -420,6 +475,15 @@ describe("listing queries", () => {
 
     expect(found?.title).toBe("Detalle lectura");
     expect(await runPublicListingQuery("00000000-0000-4000-8000-000000000000")).toBeNull();
+  });
+
+  it("preserves a title that ends in eight hexadecimal characters", async () => {
+    const title = "Llave con llavero 38fd07cf";
+    const listing = await seed({ title });
+
+    const found = await runPublicListingQuery(listing.id);
+
+    expect(found?.title).toBe(title);
   });
 
   it("reads the geometry of a listing", async () => {
@@ -476,11 +540,26 @@ describe("listing queries", () => {
   });
 
   it("counts active listings by type", async () => {
-    const counts = await runActiveCounts();
+    const before = await runActiveCounts();
 
-    expect(counts.lost).toBeGreaterThan(0);
-    expect(counts.found).toBeGreaterThan(0);
-    expect(counts.total).toBe(counts.lost + counts.found);
+    await seed({
+      title: "Conteo de activos perdido",
+      type: "LOST",
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    });
+    await seed({
+      title: "Conteo de activos encontrado",
+      type: "FOUND",
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    });
+
+    const after = await runActiveCounts();
+
+    expect(after).toEqual({
+      lost: before.lost + 1,
+      found: before.found + 1,
+      total: before.total + 2,
+    });
   });
 
   describe("my listings", () => {

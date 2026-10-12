@@ -6,7 +6,6 @@ import { decryptContact } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
 import { buildSearchTerms } from "@/lib/search";
 import { listingPath } from "@/lib/slug";
-import { cleanGeneratedTitle } from "@/lib/text";
 import type { ListingQuery } from "@/validations/listing-query";
 
 import {
@@ -92,7 +91,6 @@ function toPublicListing(row: ListingRow | null): PublicListing | null {
 
   return {
     ...row,
-    title: cleanGeneratedTitle(row.title),
     tags: row.tags.filter((tag) => !/^[0-9a-f]{8}$/i.test(tag)),
     createdAt: row.createdAt.toISOString(),
     resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
@@ -171,14 +169,14 @@ export async function runAdjacentListingQuery(
   return {
     previous: previous
       ? {
-          href: listingPath(previous.id, cleanGeneratedTitle(previous.title)),
-          title: cleanGeneratedTitle(previous.title),
+          href: listingPath(previous.id, previous.title),
+          title: previous.title,
         }
       : null,
     next: next
       ? {
-          href: listingPath(next.id, cleanGeneratedTitle(next.title)),
-          title: cleanGeneratedTitle(next.title),
+          href: listingPath(next.id, next.title),
+          title: next.title,
         }
       : null,
   };

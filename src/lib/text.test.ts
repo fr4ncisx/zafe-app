@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildSlug, listingPath } from "./slug";
-import {
-  cleanGeneratedTitle,
-  compactRelativeTime,
-  stripHtml,
-  truncate,
-} from "./text";
+import { compactRelativeTime, stripHtml, truncate } from "./text";
 
 describe("stripHtml", () => {
   it("keeps plain text untouched", () => {
@@ -71,16 +66,6 @@ describe("stripHtml", () => {
 describe("truncate", () => {
   it("leaves short text alone", () => {
     expect(truncate("corto", 20)).toBe("corto");
-  });
-
-  describe("cleanGeneratedTitle", () => {
-    it("removes generated hexadecimal suffixes", () => {
-      expect(cleanGeneratedTitle("Bicicleta roja 0079754c")).toBe("Bicicleta roja");
-    });
-
-    it("keeps ordinary title text", () => {
-      expect(cleanGeneratedTitle("Patente AB 123 CD")).toBe("Patente AB 123 CD");
-    });
   });
 
   it("cuts on a word boundary", () => {

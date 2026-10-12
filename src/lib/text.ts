@@ -72,15 +72,6 @@ export function truncate(input: string, maxLength: number): string {
   return `${(useWordBoundary ? clipped.slice(0, lastSpace) : clipped).trimEnd()}…`;
 }
 
-/**
- * Removes the eight-character hexadecimal suffix used by old generated fixtures.
- * It only matches a standalone suffix at the end, so legitimate identifiers in
- * the middle of a user title remain untouched.
- */
-export function cleanGeneratedTitle(input: string): string {
-  return input.replace(/\s+[0-9a-f]{8}$/i, "").trim();
-}
-
 export function compactRelativeTime(
   date: string | Date,
   now: Date = new Date(),
