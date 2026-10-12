@@ -131,6 +131,8 @@ export function SiteHeader({
 
           {!isMapPage ? (
             <div
+              aria-hidden={!compact}
+              inert={!compact}
               className={`absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out motion-reduce:duration-0 ${
                 compact
                   ? "opacity-100 scale-100 pointer-events-auto"

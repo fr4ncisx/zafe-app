@@ -221,6 +221,8 @@ test.describe("the sign in button", () => {
         had nowhere to go until now.
       */
       await page.goto("/");
+      await page.evaluate(() => window.scrollTo(0, 400));
+      await expect(page.getByRole("banner")).toHaveAttribute("data-compact", "true");
 
       await page.getByRole("button", { name: "Entrar" }).click();
 
@@ -231,7 +233,7 @@ test.describe("the sign in button", () => {
       await expect(dialog.getByLabel("Correo electrónico")).toBeFocused();
     });
 
-    test("it stays in both scroll states, because a control that appears on scroll is not there when you arrive", async ({
+    test("the sign in action appears when the header condenses", async ({
       page,
     }) => {
       await page.goto("/");
@@ -240,7 +242,7 @@ test.describe("the sign in button", () => {
       const button = page.getByRole("button", { name: "Entrar" });
 
       await expect(header).toHaveAttribute("data-compact", "false");
-      await expect(button).toBeVisible();
+      await expect(button).not.toBeVisible();
 
       const tall = (await header.boundingBox())?.height;
 
@@ -248,6 +250,9 @@ test.describe("the sign in button", () => {
       await expect(header).toHaveAttribute("data-compact", "true");
       await expect(button).toBeVisible();
 
+      await expect
+        .poll(async () => (await header.boundingBox())?.height ?? Number.POSITIVE_INFINITY)
+        .toBeLessThan(tall ?? Number.POSITIVE_INFINITY);
       const short = (await header.boundingBox())?.height;
 
       /*

@@ -4,6 +4,8 @@ import {
   deleteAll,
   publishListing,
   resultCount,
+  seedListing,
+  uniqueTag,
   uniqueTitle,
 } from "./helpers/listing";
 
@@ -29,11 +31,12 @@ test.describe("home", () => {
     // different kind of page rather than a third view of this list.
     await expect(page.getByRole("link", { name: "Ver en el mapa" })).toBeVisible();
 
-    // The publish action lives in the header now, at a fixed height, and the
-    // footer keeps it as a second way in.
-    await expect(
-      page.getByRole("banner").getByRole("link", { name: "Publicar" }),
-    ).toBeVisible();
+    // The header action joins the brand when the header condenses.
+    const publish = page.getByRole("banner").getByRole("link", { name: "Publicar" });
+    await expect(publish).not.toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect(page.getByRole("banner")).toHaveAttribute("data-compact", "true");
+    await expect(publish).toBeVisible();
 
     // The wordmark goes home too.
     await page.getByRole("link", { name: "Zafé" }).first().click();
@@ -54,6 +57,9 @@ test.describe("home", () => {
     await expect(header).toHaveAttribute("data-compact", "true");
 
     // Shorter once the page moved, and still carrying the mark.
+    await expect
+      .poll(async () => (await header.boundingBox())?.height ?? 0)
+      .toBeLessThan(tall);
     const short = (await header.boundingBox())?.height ?? 0;
 
     expect(short).toBeLessThan(tall);
@@ -125,8 +131,10 @@ test.describe("home", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Privacidad" })).toBeVisible();
   });
 
-  test("navigates to the publish form and back through the footer", async ({ page }) => {
+  test("navigates to the publish form and back through the brand", async ({ page }) => {
     await page.goto("/");
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect(page.getByRole("banner")).toHaveAttribute("data-compact", "true");
 
     await page
       .getByRole("banner")
@@ -134,13 +142,12 @@ test.describe("home", () => {
       .click();
 
     await expect(page).toHaveURL(/\/publish$/);
-    await expect(page.getByRole("button", { name: "Publicar aviso" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "¿Qué querés publicar?" })).toBeVisible();
 
-    const footer = page.getByRole("contentinfo");
-
-    await footer.getByRole("link", { name: "Inicio" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Zafé" }).click();
     await expect(page).toHaveURL(/\/$/);
 
+    const footer = page.getByRole("contentinfo");
     await footer.getByRole("link", { name: "Publicar" }).click();
     await expect(page).toHaveURL(/\/publish$/);
   });
@@ -258,32 +265,41 @@ test.describe("home", () => {
     // published through the interface a visitor uses. One at a time: two
     // concurrent publishes on one page abort each other's navigation.
     //
-    // "canasto" and not "bicicleta": the word that names the thing becomes the
-    // category, and the category is not offered as a filter chip.
-    const first = await publishListing(page, {
-      title: uniqueTitle("Bicicleta roja"),
-      description: "Una bicicleta roja con canasto.",
-    });
-
-    const second = await publishListing(page, {
-      title: uniqueTitle("Bicicleta azul"),
-      description: "Una bicicleta azul con canasto.",
-    });
-
-    const published = [first, second];
+    const tag = uniqueTag();
+    const published: Awaited<ReturnType<typeof publishListing>>[] = [];
 
     try {
+      published.push(
+        await publishListing(page, {
+          title: uniqueTitle("Bicicleta roja"),
+          description: `Una bicicleta roja con ${tag}.`,
+        }),
+      );
+
+      await page.goto("/");
+      await page.locator("summary").click();
+      await expect(
+        page.getByRole("link", { name: new RegExp(`^${tag}`) }),
+      ).toHaveCount(0);
+
+      published.push(
+        await publishListing(page, {
+          title: uniqueTitle("Bicicleta azul"),
+          description: `Una bicicleta azul con ${tag}.`,
+        }),
+      );
+
       await page.goto("/");
 
       await page.locator("summary").click();
 
-      const chip = page.getByRole("link", { name: /^canasto/ });
+      const chip = page.getByRole("link", { name: new RegExp(`^${tag}`) });
 
       await expect(chip).toBeVisible();
 
       await chip.click();
 
-      await expect(page).toHaveURL(/tags=canasto/);
+      await expect(page).toHaveURL(new RegExp(`tags=${tag}`));
       await expect(chip).toHaveAttribute("aria-pressed", "true");
 
       // Both notices match, and the filter survives the reload.
@@ -293,14 +309,13 @@ test.describe("home", () => {
 
       await page.reload();
       await page.locator("summary").click();
-      await expect(page.getByRole("link", { name: /^canasto/ })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      await expect(
+        page.getByRole("link", { name: new RegExp(`^${tag}`) }),
+      ).toHaveAttribute("aria-pressed", "true");
 
       // Clicking it again takes the filter off.
-      await page.getByRole("link", { name: /^canasto/ }).click();
-      await expect(page).not.toHaveURL(/tags=canasto/);
+      await page.getByRole("link", { name: new RegExp(`^${tag}`) }).click();
+      await expect(page).not.toHaveURL(new RegExp(`tags=${tag}`));
     } finally {
       await deleteAll(request, published);
     }
@@ -331,21 +346,24 @@ test.describe("home", () => {
       /noindex/,
     );
 
-    await page.getByRole("link", { name: "Ver los avisos" }).click();
+    await page.getByRole("link", { name: "Volver al inicio" }).click();
     await expect(page).toHaveURL(/\/$/);
   });
 
   test("the count of results updates with the filters", async ({ page }) => {
-    await page.goto("/");
+    const listing = await seedListing(page, {
+      title: uniqueTitle("Conteo filtrado"),
+    });
 
-    await expect(resultCount(page)).toHaveText(/^\d+ avisos?$/);
+    try {
+      await page.goto(`/?q=${encodeURIComponent(listing.title)}`);
+      await expect(resultCount(page)).toHaveText("1 aviso");
+      await expect(page.getByRole("article").filter({ hasText: listing.title })).toHaveCount(1);
 
-    const shown = Number.parseInt(await resultCount(page).innerText(), 10);
-
-    await page.goto("/?q=zzz-nada");
-
-    await expect(resultCount(page)).toHaveText("0 avisos");
-
-    expect(shown).toBeGreaterThanOrEqual(0);
+      await page.goto("/?q=zzz-nada");
+      await expect(resultCount(page)).toHaveText("0 avisos");
+    } finally {
+      await deleteAll(page.request, [listing]);
+    }
   });
 });
