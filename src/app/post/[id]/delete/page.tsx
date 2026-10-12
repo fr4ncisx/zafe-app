@@ -48,10 +48,16 @@ export default async function DeletePage({ params, searchParams }: PageProps) {
           Falta el enlace privado
         </h1>
         <p className="max-w-xl text-texto/80">
-          Esta página se abre con el enlace que te dimos al publicar. Si lo
-          perdiste no hay forma de borrar ni de resolver el aviso, porque el
-          proyecto no tiene cuentas de usuario.
+          Si publicaste con tu cuenta, podés encontrar el aviso en Mis avisos.
+          Si publicaste sin entrar a tu cuenta, necesitás el enlace privado para
+          marcarlo como resuelto o borrarlo.
         </p>
+        <Link
+          href="/my-listings"
+          className="w-fit font-medium text-primary hover:underline"
+        >
+          Ir a Mis avisos
+        </Link>
         <Link href="/" className="font-medium text-primary hover:underline">
           Volver al inicio
         </Link>

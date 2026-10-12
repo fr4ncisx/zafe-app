@@ -9,9 +9,9 @@ import {
 } from "./helpers/listing";
 
 /**
- * The private link is the only way to manage a notice, because the project has
- * no accounts. These tests walk it the way a publisher would: open the link,
- * resolve, then delete.
+ * These tests walk the private-link lifecycle the way a publisher would: open
+ * the link, resolve, then delete. Account-owned notices can also be managed
+ * from the publisher's account.
  */
 test.describe("private link", () => {
   test("opens with the notice and offers both actions", async ({ page }) => {
@@ -19,19 +19,21 @@ test.describe("private link", () => {
       title: uniqueTitle("Guantes de Lana"),
     });
 
-    await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
+    try {
+      await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
 
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      `Tu aviso: ${listing.title}`,
-    );
-    await expect(page.getByRole("button", { name: "Marcar como resuelto" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Sí, borrar el aviso" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        `Tu aviso: ${listing.title}`,
+      );
+      await expect(page.getByRole("button", { name: "Marcar como resuelto" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Sí, borrar el aviso" })).toBeVisible();
 
-    // The link back to the notice works.
-    await page.getByRole("link", { name: "Volver al aviso" }).click();
-    await expect(page).toHaveURL(new RegExp(`${listing.path.replace(/\//g, "\\/")}$`));
-
-    await deleteListing(page.request, listing);
+      // The link back to the notice works.
+      await page.getByRole("link", { name: "Volver al aviso" }).click();
+      await expect(page).toHaveURL(new RegExp(`${listing.path.replace(/\//g, "\\/")}$`));
+    } finally {
+      await deleteListing(page.request, listing);
+    }
   });
 
   test("marking as resolved updates the notice and the list", async ({ page }) => {
@@ -39,26 +41,28 @@ test.describe("private link", () => {
       title: uniqueTitle("Gafas de sol"),
     });
 
-    await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
-    await markResolved(page);
+    try {
+      await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
+      await markResolved(page);
 
-    await expect(page.getByText("Marcado como resuelto.")).toBeVisible();
-    await expect(page.getByText("Este aviso ya está marcado como resuelto.")).toBeVisible();
+      await expect(page.getByText("Marcado como resuelto.")).toBeVisible();
+      await expect(page.getByText("Este aviso ya está marcado como resuelto.")).toBeVisible();
 
-    // The notice itself says so, and stops offering the contact.
-    await page.goto(listing.path);
-    await expect(page.getByText("Resuelto", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Ver contacto" })).toHaveCount(0);
+      // The notice itself says so, and stops offering the contact.
+      await page.goto(listing.path);
+      await expect(page.getByText("Resuelto", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Ver contacto" })).toHaveCount(0);
 
-    // And it leaves the listing.
-    await page.goto(`/?q=${encodeURIComponent(listing.title)}`);
-    await expect(page.getByText("Todavía no hay avisos que coincidan")).toBeVisible();
+      // And it leaves the listing.
+      await page.goto(`/?q=${encodeURIComponent(listing.title)}`);
+      await expect(page.getByText("Todavía no hay avisos que coincidan")).toBeVisible();
 
-    // The link keeps working, so a resolved notice can still be deleted.
-    await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
-    await expect(page.getByRole("button", { name: "Sí, borrar el aviso" })).toBeVisible();
-
-    await deleteListing(page.request, listing);
+      // The link keeps working, so a resolved notice can still be deleted.
+      await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
+      await expect(page.getByRole("button", { name: "Sí, borrar el aviso" })).toBeVisible();
+    } finally {
+      await deleteListing(page.request, listing);
+    }
   });
 
   test("deleting removes the notice for good", async ({ page, request }) => {
@@ -66,26 +70,30 @@ test.describe("private link", () => {
       title: uniqueTitle("Bicicleta azul"),
     });
 
-    await page.goto(listing.path);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
+    try {
+      await page.goto(listing.path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
 
-    await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
-    await page.getByRole("button", { name: "Sí, borrar el aviso" }).click();
+      await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
+      await page.getByRole("button", { name: "Sí, borrar el aviso" }).click();
 
-    // It goes back to the list.
-    await expect(page).toHaveURL(/\/$/);
+      // It goes back to the list.
+      await expect(page).toHaveURL(/\/$/);
 
-    const gone = await request.get(listing.path);
-    expect(gone.status()).toBe(404);
+      const gone = await request.get(listing.path);
+      expect(gone.status()).toBe(404);
 
-    await page.goto(listing.path);
-    await expect(
-      page.getByRole("heading", { name: "No encontramos esta página" }),
-    ).toBeVisible();
+      await page.goto(listing.path);
+      await expect(
+        page.getByRole("heading", { name: "No encontramos esta página" }),
+      ).toBeVisible();
 
-    // The private link says there is nothing left to manage.
-    await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
-    await expect(page.getByRole("heading", { name: "Este aviso ya no existe" })).toBeVisible();
+      // The private link says there is nothing left to manage.
+      await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
+      await expect(page.getByRole("heading", { name: "Este aviso ya no existe" })).toBeVisible();
+    } finally {
+      await deleteListing(request, listing);
+    }
   });
 
   test("a wrong token is refused with a clear message", async ({ page, request }) => {
@@ -93,36 +101,47 @@ test.describe("private link", () => {
       title: uniqueTitle("Llave inglesa"),
     });
 
-    await page.goto(`/post/${listing.id}/delete?token=${"a".repeat(43)}`);
-    await markResolved(page);
+    try {
+      await page.context().clearCookies();
+      await page.goto(`/post/${listing.id}/delete?token=${"a".repeat(43)}`);
+      await markResolved(page);
 
-    await expect(page.getByText("El enlace no corresponde a este aviso.")).toBeVisible();
+      await expect(page.getByText("El enlace no corresponde a este aviso.")).toBeVisible();
 
-    // Nothing changed.
-    const still = await request.get(listing.path);
+      // Nothing changed.
+      const still = await request.get(listing.path);
 
-    expect(still.status()).toBe(200);
-    expect(await still.text()).not.toContain("Resuelto");
-
-    await deleteListing(request, listing);
+      expect(still.status()).toBe(200);
+      expect(await still.text()).not.toContain("Resuelto");
+    } finally {
+      await deleteListing(request, listing);
+    }
   });
 
-  test("a link without a token explains that there are no accounts", async ({ page }) => {
+  test("a link without a token points account holders to their notices", async ({ page }) => {
     const listing = await publishListing(page, {
       title: uniqueTitle("Cartel de sucursal"),
     });
 
-    await page.goto(`/post/${listing.id}/delete`);
+    try {
+      await page.goto(`/post/${listing.id}/delete`);
 
-    await expect(
-      page.getByRole("heading", { name: "Falta el enlace privado" }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Si lo perdiste no hay forma de borrar ni de resolver el aviso"),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Marcar como resuelto" })).toHaveCount(0);
-
-    await deleteListing(page.request, listing);
+      await expect(
+        page.getByRole("heading", { name: "Falta el enlace privado" }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "Si publicaste con tu cuenta, podés encontrar el aviso en Mis avisos. Si publicaste sin entrar a tu cuenta, necesitás el enlace privado para marcarlo como resuelto o borrarlo.",
+        ),
+      ).toBeVisible();
+      await expect(page.getByRole("link", { name: "Ir a Mis avisos" })).toHaveAttribute(
+        "href",
+        "/my-listings",
+      );
+      await expect(page.getByRole("button", { name: "Marcar como resuelto" })).toHaveCount(0);
+    } finally {
+      await deleteListing(page.request, listing);
+    }
   });
 
   test("the token travels in a header, never in the url of the api", async ({ page }) => {
@@ -130,37 +149,39 @@ test.describe("private link", () => {
       title: uniqueTitle("Sobre de documentos"),
     });
 
-    await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
+    try {
+      await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
 
-    const calls: { method: string; url: string; tokenInHeader: boolean; tokenInUrl: boolean }[] =
-      [];
+      const calls: { method: string; url: string; tokenInHeader: boolean; tokenInUrl: boolean }[] =
+        [];
 
-    page.on("request", (request) => {
-      if (!request.url().includes("/api/")) {
-        return;
-      }
+      page.on("request", (request) => {
+        if (!request.url().includes("/api/")) {
+          return;
+        }
 
-      const header = request.headers()["x-delete-token"];
-      const url = new URL(request.url());
+        const header = request.headers()["x-delete-token"];
+        const url = new URL(request.url());
 
-      calls.push({
-        method: request.method(),
-        url: url.pathname,
-        tokenInHeader: header === listing.token,
-        tokenInUrl: url.search.includes(listing.token),
+        calls.push({
+          method: request.method(),
+          url: url.pathname,
+          tokenInHeader: header === listing.token,
+          tokenInUrl: url.search.includes(listing.token),
+        });
       });
-    });
 
-    await markResolved(page);
-    await expect(page.getByText("Marcado como resuelto.")).toBeVisible();
+      await markResolved(page);
+      await expect(page.getByText("Marcado como resuelto.")).toBeVisible();
 
-    const call = calls.find((item) => item.url.includes("/resolved"));
+      const call = calls.find((item) => item.url.includes("/resolved"));
 
-    expect(call).toBeDefined();
-    expect(call?.tokenInHeader).toBe(true);
-    expect(call?.tokenInUrl).toBe(false);
-
-    await deleteListing(page.request, listing);
+      expect(call).toBeDefined();
+      expect(call?.tokenInHeader).toBe(true);
+      expect(call?.tokenInUrl).toBe(false);
+    } finally {
+      await deleteListing(page.request, listing);
+    }
   });
   /*
     The counter, and the reason it can be trusted.
@@ -168,16 +189,21 @@ test.describe("private link", () => {
   test("the counter only counts the people who said they got it back", async ({
     page,
   }) => {
-    const recovered = await publishListing(page, {
-      title: uniqueTitle("Perdido y recuperado"),
-      description: "Cartera marrón con un cierre que ya no cierra. La recuperé en el bar.",
-    });
-    const gaveUp = await publishListing(page, {
-      title: uniqueTitle("Perdido y abandonado"),
-      description: "Llavero de cuero con dos llaves. Dejé de buscar después de un mes.",
-    });
+    const fixtures: Awaited<ReturnType<typeof publishListing>>[] = [];
 
     try {
+      const recovered = await publishListing(page, {
+        title: uniqueTitle("Perdido y recuperado"),
+        description: "Cartera marrón con un cierre que ya no cierra. La recuperé en el bar.",
+      });
+      fixtures.push(recovered);
+
+      const gaveUp = await publishListing(page, {
+        title: uniqueTitle("Perdido y abandonado"),
+        description: "Llavero de cuero con dos llaves. Dejé de buscar después de un mes.",
+      });
+      fixtures.push(gaveUp);
+
       await page.goto("/");
       const before = await counterText(page);
 
@@ -198,16 +224,22 @@ test.describe("private link", () => {
       // lie, which is the whole reason the flow asks.
       expect((after ?? 0) - (before ?? 0)).toBe(1);
     } finally {
-      await deleteAll(page.request, [recovered, gaveUp]);
+      await deleteAll(page.request, fixtures);
     }
   });
 
-  test("the counter shows zero when nobody has recovered anything yet", async ({
+  test("shows a whole-number recovery count", async ({
     page,
   }) => {
     await page.goto("/");
 
-    expect(await counterText(page)).toBeGreaterThanOrEqual(0);
+    const count = await counterText(page);
+
+    expect(count).not.toBeNull();
+    expect(Number.isInteger(count)).toBe(true);
+    if (count !== null) {
+      expect(count).toBeGreaterThanOrEqual(0);
+    }
   });
 });
 
