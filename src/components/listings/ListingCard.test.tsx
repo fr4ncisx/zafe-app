@@ -6,9 +6,9 @@ const NOW = new Date("2026-10-04T12:00:00.000Z");
 
 describe("relativeTime", () => {
   it("formats minutes, hours and days in spanish", () => {
-    expect(relativeTime("2026-10-04T11:30:00.000Z", NOW)).toContain("30");
-    expect(relativeTime("2026-10-04T09:00:00.000Z", NOW)).toContain("3");
-    expect(relativeTime("2026-10-01T12:00:00.000Z", NOW)).toContain("3");
+    expect(relativeTime("2026-10-04T11:30:00.000Z", NOW)).toBe("hace 30 minutos");
+    expect(relativeTime("2026-10-04T09:00:00.000Z", NOW)).toBe("hace 3 horas");
+    expect(relativeTime("2026-10-01T12:00:00.000Z", NOW)).toBe("hace 3 días");
   });
 
   it("accepts a Date as well as an ISO string", () => {

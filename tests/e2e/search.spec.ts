@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Route } from "@playwright/test";
 
 import {
   deleteAll,
@@ -10,9 +10,7 @@ import {
 } from "./helpers/listing";
 
 /**
- * Search, sorting and pagination. Twenty one notices are seeded through the api
- * so the pager has something to page, then everything is asserted through the
- * interface a visitor uses.
+ * Search and filtering, including progressive loading as visitors scroll.
  */
 test.describe("search and pagination", () => {
   test("a text search finds the notice and its card is complete", async ({ page }) => {
@@ -150,66 +148,64 @@ test.describe("search and pagination", () => {
     }
   });
 
-  test("the pager walks every page and keeps the filters", async ({ page }) => {
-    test.slow();
+  test("loads the next results once as the visitor reaches the end", async ({ page }) => {
+    const titlePrefix = uniqueTitle("Aviso scroll");
+    const seeded = await seedListings(page, 21, { titlePrefix });
+    const pageTwoRequests: string[] = [];
+    let releasePageTwo!: () => void;
+    let notifyPageTwoRequested!: () => void;
+    const pageTwoGate = new Promise<void>((resolve) => {
+      releasePageTwo = resolve;
+    });
+    const pageTwoRequested = new Promise<void>((resolve) => {
+      notifyPageTwoRequested = resolve;
+    });
+    const holdPageTwo = async (route: Route) => {
+      const url = new URL(route.request().url());
 
-    const seeded = await seedListings(page, 21);
+      if (
+        url.pathname === "/api/posts" &&
+        url.searchParams.get("q") === titlePrefix &&
+        url.searchParams.get("page") === "2"
+      ) {
+        pageTwoRequests.push(url.toString());
+        notifyPageTwoRequested();
+        await pageTwoGate;
+      }
+
+      await route.continue();
+    };
 
     try {
-      await page.goto("/");
+      await page.setViewportSize({ width: 1280, height: 500 });
+      await page.route("**/api/posts?*", holdPageTwo);
+      await page.goto(`/?q=${encodeURIComponent(titlePrefix)}`);
 
-      const pager = page.getByRole("navigation", { name: "Paginación de avisos" });
+      const cards = page.getByRole("article");
 
-      await expect(pager).toBeVisible();
-      await expect(pager.getByText(/Página 1 de \d+/)).toBeVisible();
-      await expect(page.getByRole("article")).toHaveCount(20);
+      await expect(cards).toHaveCount(20);
+      await expect(resultCount(page)).toHaveText("21 avisos");
+      expect(pageTwoRequests).toHaveLength(0);
 
-      // On the first page there is nothing to go back to.
-      await expect(pager.locator("span", { hasText: "Anteriores" })).toBeVisible();
-      await expect(pager.getByRole("link", { name: "Siguientes" })).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await pageTwoRequested;
+      await expect(page.getByRole("status")).toHaveText("Cargando más avisos…");
 
-      await pager.getByRole("link", { name: "Siguientes" }).click();
+      releasePageTwo();
 
-      await expect(page).toHaveURL(/page=2/);
-      await expect(pager.getByText(/Página 2 de/)).toBeVisible();
-      await expect(pager.getByRole("link", { name: "Anteriores" })).toBeVisible();
+      await expect(cards).toHaveCount(21);
+      await expect(page.getByRole("status")).toHaveCount(0);
 
-      await pager.getByRole("link", { name: "Anteriores" }).click();
-      await expect(pager.getByText(/Página 1 de/)).toBeVisible();
-
-      // The first page is the plain url, with no page parameter to carry.
-      await expect(page).not.toHaveURL(/[?&]page=/);
-
-      // Filters survive the trip.
-      await page.goto("/?order=oldest");
-      await page
-        .getByRole("navigation", { name: "Paginación de avisos" })
-        .getByRole("link", { name: "Siguientes" })
-        .click();
-
-      await expect(page).toHaveURL(/order=oldest/);
-      await expect(page).toHaveURL(/page=2/);
-      const filterSummary = page.locator("summary", { hasText: "Filtros" });
-      if (await filterSummary.isVisible()) {
-        await filterSummary.click();
+      for (const listing of seeded) {
+        await expect(
+          cards.getByRole("heading", { name: listing.title, exact: true }),
+        ).toHaveCount(1);
       }
-      await expect(
-        page.getByRole("navigation", { name: "Orden" }).getByRole("link", { name: "Más antiguos" }),
-      ).toHaveAttribute("aria-pressed", "true");
 
-      await page.goto("/?type=FOUND&order=oldest");
-      await page
-        .getByRole("navigation", { name: "Paginación de avisos" })
-        .getByRole("link", { name: "Siguientes" })
-        .click()
-        .catch(() => undefined);
-
-      await expect(page).toHaveURL(/type=FOUND/);
-      await expect(page).toHaveURL(/order=oldest/);
-      await expect(
-        page.getByRole("navigation", { name: "Tipo de aviso" }).getByRole("link", { name: /Encontrados/ }),
-      ).toHaveAttribute("aria-current", "page");
+      expect(pageTwoRequests).toHaveLength(1);
     } finally {
+      releasePageTwo();
+      await page.unroute("**/api/posts?*", holdPageTwo);
       await deleteAll(page.request, seeded);
     }
   });
@@ -222,9 +218,11 @@ test.describe("search and pagination", () => {
 
     // Every navigation the page makes is a search request, so counting them is
     // counting the searches.
-    page.on("framenavigated", (frame) => {
-      if (frame === page.mainFrame()) {
-        requests.push(frame.url());
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+
+      if (url.pathname === "/" && url.searchParams.has("q")) {
+        requests.push(url.searchParams.get("q") ?? "");
       }
     });
 
@@ -243,6 +241,7 @@ test.describe("search and pagination", () => {
     // Once the typing stops, one request answers the whole word.
     await expect(page).toHaveURL(/q=termometro/, { timeout: 5000 });
     await expect(resultCount(page)).toHaveText(/^\d+ avisos?$/);
+    expect(requests).toEqual(["termometro"]);
 
     // One search, and it replaced the entry instead of stacking ten on the
     // history. A back button with one step per keystroke is a back button nobody
@@ -366,7 +365,7 @@ test.describe("search and pagination", () => {
       if (await summary.isVisible()) {
         await summary.click();
       }
-      await page.getByRole("navigation", { name: "Lugar del aviso" }).getByRole("link", { name: "Zona aproximada" }).click();
+      await page.getByRole("navigation", { name: "Tipo de ubicación" }).getByRole("link", { name: "Rango aproximado" }).click();
 
       await expect(page).toHaveURL(/kind=AREA/);
       await expect(page.getByRole("article").filter({ hasText: title })).toHaveCount(1);
@@ -375,10 +374,10 @@ test.describe("search and pagination", () => {
       ).toHaveCount(0);
 
       await expect(
-        page.getByRole("navigation", { name: "Lugar del aviso" }).getByRole("link", { name: "Zona aproximada" }),
+        page.getByRole("navigation", { name: "Tipo de ubicación" }).getByRole("link", { name: "Rango aproximado" }),
       ).toHaveAttribute("aria-pressed", "true");
 
-      await page.getByRole("navigation", { name: "Lugar del aviso" }).getByRole("link", { name: "Zona aproximada" }).click();
+      await page.getByRole("navigation", { name: "Tipo de ubicación" }).getByRole("link", { name: "Rango aproximado" }).click();
       await expect(page.getByRole("article").filter({ hasText: point.title })).toHaveCount(1);
     } finally {
       await deleteAll(page.request, [area, point]);

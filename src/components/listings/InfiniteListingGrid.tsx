@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ListingCard } from "@/components/listings/ListingCard";
 import type { ListingPage, PublicListing } from "@/services/listing-queries";
 
-const PAGE_SIZE = 15;
 const LOAD_AHEAD_PX = 480;
 
 type InfiniteListingGridProps = {
@@ -13,7 +12,11 @@ type InfiniteListingGridProps = {
   query: Record<string, string | number | undefined>;
 };
 
-function queryString(query: InfiniteListingGridProps["query"], page: number) {
+function queryString(
+  query: InfiniteListingGridProps["query"],
+  page: number,
+  limit: number,
+) {
   const params = new URLSearchParams();
 
   for (const [key, value] of Object.entries(query)) {
@@ -23,7 +26,7 @@ function queryString(query: InfiniteListingGridProps["query"], page: number) {
   }
 
   params.set("page", String(page));
-  params.set("limit", String(PAGE_SIZE));
+  params.set("limit", String(limit));
   return params.toString();
 }
 
@@ -83,7 +86,7 @@ export function InfiniteListingGrid({
 
       try {
         const response = await fetch(
-          `/api/posts?${queryString(query, nextPageNumber)}`,
+          `/api/posts?${queryString(query, nextPageNumber, initialPage.limit)}`,
           {
             headers: { Accept: "application/json" },
             signal: controller.signal,
@@ -124,7 +127,7 @@ export function InfiniteListingGrid({
         }
       }
     },
-    [query],
+    [initialPage.limit, query],
   );
 
   useEffect(() => {

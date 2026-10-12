@@ -121,11 +121,11 @@ export function SearchBox({ action, value, query }: SearchBoxProps) {
           autoComplete="off"
           placeholder="Buscar por nombre, objeto o mascota"
           onChange={(event) => schedule(event.target.value)}
-          className="min-w-48 flex-1 rounded-md border border-borde bg-white px-4 py-2.5 text-texto placeholder:text-texto/50"
+          className="min-h-11 min-w-48 flex-1 rounded-md border border-borde bg-white px-4 py-2.5 text-texto placeholder:text-texto/50"
         />
         <button
           type="submit"
-          className="rounded-md bg-primary px-5 py-2.5 font-medium text-white transition-colors hover:bg-primary-dark"
+          className="min-h-11 rounded-md bg-primary px-5 py-2.5 font-medium text-white transition-colors hover:bg-primary-dark"
         >
           Buscar
         </button>
