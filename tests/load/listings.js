@@ -12,23 +12,18 @@
  *   - `feed` is the api behind the list and the sitemap.
  *   - `detail` is one notice, taken from the feed so the script does not need a
  *     fixed identifier.
- *   - `contact` reveals a contact, which is the one endpoint that costs a
- *     decryption and has the tightest rate limit, so it gets a small share of
- *     the traffic on purpose.
+ *   - `contact` receives one unauthenticated contract check during setup. A
+ *     visitor without a session must get 401; this script does not load-test
+ *     contact decryption or rate limiting without authenticated credentials.
  *
  * Thresholds are the ones from the specification: a cached read answers in under
- * 500 ms at the 95th percentile and errors stay under one percent. Contact
- * reveal is allowed to answer 429, because that is the rate limit doing its job,
- * so it has its own looser threshold.
+ * 500 ms at the 95th percentile and errors stay under one percent.
  */
 import http from "k6/http";
 import { check, group, sleep } from "k6";
-import { Rate, Trend } from "k6/metrics";
 
 const BASE_URL = __ENV.BASE_URL || "http://localhost:3000";
-
-const contactThrottled = new Rate("contact_throttled");
-const contactDuration = new Trend("contact_duration", true);
+const CONTACT_PROBE_ID = "00000000-0000-4000-8000-000000000000";
 
 export const options = {
   scenarios: {
@@ -51,7 +46,6 @@ export const options = {
     "http_req_duration{endpoint:home}": ["p(95)<500"],
     "http_req_duration{endpoint:feed}": ["p(95)<500"],
     "http_req_duration{endpoint:detail}": ["p(95)<800"],
-    contact_throttled: ["rate<0.5"],
     checks: ["rate>0.99"],
   },
 };
@@ -67,6 +61,16 @@ export function setup() {
 
   const body = response.json();
   const item = body.items && body.items[0];
+
+  const contactProbeId = item && item.id ? item.id : CONTACT_PROBE_ID;
+  const contact = http.post(`${BASE_URL}/api/contact/${contactProbeId}`, null, {
+    tags: { endpoint: "contact" },
+    responseCallback: http.expectedStatuses(401),
+  });
+
+  if (contact.status !== 401) {
+    throw new Error(`unauthenticated contact reveal answered ${contact.status} instead of 401`);
+  }
 
   return {
     listingId: item ? item.id : null,
@@ -124,31 +128,5 @@ export default function browse(data) {
     });
   }
 
-  // One in four virtual users asks for a contact, which is a real share of the
-  // traffic of a site like this one without drowning the rate limiter.
-  if (data.listingId && Math.random() < 0.25) {
-    group("contact", () => {
-      const response = http.post(`${BASE_URL}/api/contact/${data.listingId}`, null, {
-        tags: { endpoint: "contact" },
-      });
-
-      contactDuration.add(response.timings.duration);
-
-      const throttled = response.status === 429;
-      contactThrottled.add(throttled);
-
-      check(response, {
-        "contact answers 200 or 429": (result) =>
-          result.status === 200 || result.status === 429,
-      });
-    });
-  }
-
   sleep(Math.random() * 2);
-}
-
-export function teardown() {
-  console.log(
-    `contact reveals throttled: ${(contactThrottled.values().rate * 100).toFixed(1)}%`,
-  );
 }
