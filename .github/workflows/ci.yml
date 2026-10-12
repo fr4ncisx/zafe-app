@@ -20,7 +20,7 @@ jobs:
     name: Lint, types and unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
@@ -76,7 +76,7 @@ jobs:
       GEOCODER_ALLOWED_HOSTS: nominatim.openstreetmap.org
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
@@ -128,7 +128,7 @@ jobs:
       UPSTASH_REDIS_REST_TOKEN: zafe-local-redis-token
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
