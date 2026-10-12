@@ -47,6 +47,14 @@ test.describe("policy and hydration", () => {
 
         const text = message.text();
 
+        // Chromium emits this generic message for stale optional photos too,
+        // without identifying the failed URL. The response listener below
+        // already records non-image 404s, while missing image resources are
+        // intentionally excluded from this hydration check.
+        if (/^Failed to load resource: the server responded with a status of 404\b/.test(text)) {
+          return;
+        }
+
         errors.push(text);
 
         if (/Content Security Policy|Refused to|nonce/i.test(text)) {
@@ -62,6 +70,15 @@ test.describe("policy and hydration", () => {
           return;
         }
 
+        // Old local listings can point at photos that have since been removed.
+        // Optional images and map tiles do not affect script hydration or CSP.
+        if (
+          response.request().resourceType() === "image" ||
+          /cartocdn\.com|basemaps\.|tile\.openstreetmap\.org/.test(response.url())
+        ) {
+          return;
+        }
+
         if (response.status() >= 400) {
           failed.push(`${response.status()} ${response.url()}`);
         }
@@ -69,6 +86,13 @@ test.describe("policy and hydration", () => {
 
       page.on("requestfailed", (request) => {
         const reason = request.failure()?.errorText ?? "";
+
+        if (
+          request.resourceType() === "image" ||
+          /cartocdn\.com|basemaps\.|tile\.openstreetmap\.org/.test(request.url())
+        ) {
+          return;
+        }
 
         // Next cancels a prefetch it no longer needs. That is the browser doing
         // its job, not a broken page.
@@ -83,7 +107,7 @@ test.describe("policy and hydration", () => {
       await page.waitForLoadState("networkidle");
 
       expect(violations, `policy violations on ${route}`).toEqual([]);
-      expect(failed, `failed requests on ${route}`).toEqual([]);
+      expect(failed, `failed requests on ${route}: ${failed.join(" | ")}`).toEqual([]);
       expect(errors, `console errors on ${route}`).toEqual([]);
     });
   }
@@ -132,6 +156,8 @@ test.describe("policy and hydration", () => {
 
     // The publish link in the header, which is where the action lives now that
     // there is no bar. It is a client side link either way, which is the point.
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect(page.getByRole("banner")).toHaveAttribute("data-compact", "true");
     await page.getByRole("banner").getByRole("link", { name: "Publicar" }).click();
 
     await page.waitForURL(/\/publish$/);
@@ -145,13 +171,13 @@ test.describe("policy and hydration", () => {
   test("a client component reacts to input", async ({ page }) => {
     await page.goto("/publish");
 
-    const title = page.getByLabel("Título");
+    const title = page.getByLabel("Título del aviso");
 
     await title.fill("Gato");
     await expect(title).toHaveValue("Gato");
 
     // A controlled input only keeps the value if React handled the event.
-    await page.getByRole("radio", { name: "Lo encontré" }).click();
+    await page.getByText("Lo encontré", { exact: true }).click();
     await expect(page.getByRole("radio", { name: "Lo encontré" })).toBeChecked();
 
     await page.reload();
