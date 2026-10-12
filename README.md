@@ -310,14 +310,41 @@ Zafe provides an interactive, Swagger-style API explorer and OpenAPI 3.1 schema:
 | Suite | Command | Needs |
 |---|---|---|
 | Unit | `bun run test` | nothing |
-| Integration | `bun run test:integration` | `bun run db:start` |
+| Integration | `bun run test:integration` | dedicated local PostGIS database `zafetest` and explicit opt-in |
 | End to end | `bun run test:e2e` | Supabase, and Chromium from `bunx playwright install chromium`. It starts the object storage on its own |
 | Image fixtures | `bun run fixtures:images` | nothing, run it once before the end to end suite. The files are generated, not committed, because their bytes follow the installed sharp version |
 | Load | `k6 run tests/load/listings.js` | a running server |
 
-The end to end suite starts its own object storage and its own production build on port 3100, so it
-never touches the dev server on 3000. It publishes, resolves and deletes real notices through the
-interface, which is why it needs the database and the storage.
+Integration tests write and delete their own fixture rows. Create and migrate a separate local PostGIS database named `zafetest`; set both `DATABASE_URL` and `DIRECT_URL` to that database while applying `bunx prisma migrate deploy`. The suite never creates or resets a database. It refuses to start unless `RUN_INTEGRATION_TESTS=1`, `DATABASE_URL` uses loopback, and the database name is `zafetest` (local Supabase on port `54322`, or CI PostGIS on port `5432`). It also rejects PostgreSQL query parameters that could override the connection target. The integration files run sequentially against that dedicated test database. Keep it separate from the database used by local development, and never point tests at production or another shared database.
+
+In PowerShell, set the opt-in only for the test command:
+
+```powershell
+# DATABASE_URL must point to the dedicated local `zafetest` database.
+$env:RUN_INTEGRATION_TESTS = "1"
+bun run test:integration
+Remove-Item Env:RUN_INTEGRATION_TESTS
+```
+
+The end to end suite starts its own object storage and production build on port 3100. It fails if
+either port is already in use instead of reusing an unrelated server. It publishes, resolves and
+deletes real notices, so use a disposable local Supabase database and apply the project migrations
+before running it. Playwright checks the explicit `E2E_ALLOW_DISPOSABLE_DATABASE=1` opt-in and
+rejects a missing, invalid, or non-loopback PostgreSQL `DATABASE_URL` before starting its servers.
+Global setup checks again before sending the sign-in email and rejects connection-string query
+parameters that could override the PostgreSQL target. The check confirms the host is local; it cannot
+determine whether the database contains data you want to keep.
+
+In PowerShell, set the opt-in only for the test command:
+
+```powershell
+$env:E2E_ALLOW_DISPOSABLE_DATABASE = "1"
+bun run test:e2e
+Remove-Item Env:E2E_ALLOW_DISPOSABLE_DATABASE
+```
+
+Generate the image fixtures once with `bun run fixtures:images` if they are missing. CI sets the
+same opt-in explicitly after starting its isolated Supabase stack.
 
 ### Gates
 
@@ -384,7 +411,7 @@ For containerized production, follow the hardened Docker build and run instructi
 | **Upload fails with "Falló la subida de la foto"** | Restart the local stack with `bun run dev:stack`; its S3-compatible storage starts with the required CORS rule for `PUT`. |
 | **Nothing on a page is clickable** | The policy is missing its nonce. `src/proxy.ts` must be running and the page must render per request; `bun run test:e2e` fails loudly when this happens. |
 | **Search returns everything** | A filter parameter arrived empty. `bun run test:integration` and the end to end suite both cover it. |
-| **Integration tests fail to connect** | Run `bun run db:start` and check that `DATABASE_URL` points at port `54322`. |
+| **Integration tests fail to connect** | Start the local stack and confirm the dedicated `zafetest` database exists at `127.0.0.1:54322`; set `RUN_INTEGRATION_TESTS=1` for the test command. |
 | **End to end suite cannot start** | Run `bun run fixtures:images` once, then `bunx playwright install chromium`. It also needs `bun run db:start` running, because the suite signs in with a real magic link before anything else. |
 | **Audit reports the `braces` advisory** | Expected. The gate ignores `GHSA-vfj7-8cjw-p6xm` on purpose: it reaches the linter only and never ships. |
 | **Audit reports a `dicer` advisory** | Already fixed. The local storage server pulls `busboy`, and an override moves it to 1.6, which drops `dicer` entirely. |

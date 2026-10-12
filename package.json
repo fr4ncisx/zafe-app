@@ -16,7 +16,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "typecheck:watch": "tsc --noEmit --watch",
-    "test": "vitest run --project unit --passWithNoTests",
+    "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
     "audit": "bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm",

@@ -1,5 +1,6 @@
 import type { FullConfig } from "@playwright/test";
 
+import { assertDisposableE2EDatabase } from "../../src/test/e2e-database-safety";
 import { writeSessionState } from "./helpers/auth";
 
 /**
@@ -19,6 +20,11 @@ import { writeSessionState } from "./helpers/auth";
  * this writes and the file the contexts read are the same one by construction.
  */
 export default async function globalSetup(config: FullConfig): Promise<void> {
+  assertDisposableE2EDatabase({
+    allowDisposableDatabase: process.env.E2E_ALLOW_DISPOSABLE_DATABASE,
+    databaseUrl: process.env.DATABASE_URL,
+  });
+
   const state = config.projects[0]?.use?.storageState;
   const target = typeof state === "string" ? state : undefined;
 

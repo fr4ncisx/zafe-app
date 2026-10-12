@@ -1,8 +1,16 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { assertDisposableE2EDatabase } from "./src/test/e2e-database-safety";
+
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+const STORAGE_PORT = Number(process.env.S3RVER_PORT ?? 4568);
 const isCI = Boolean(process.env.CI);
+
+assertDisposableE2EDatabase({
+  allowDisposableDatabase: process.env.E2E_ALLOW_DISPOSABLE_DATABASE,
+  databaseUrl: process.env.DATABASE_URL,
+});
 
 /**
  * Where the signed in session lives.
@@ -70,8 +78,8 @@ export default defineConfig({
   webServer: [
     {
       command: "bun run storage:local",
-      url: "http://127.0.0.1:4568",
-      reuseExistingServer: !isCI,
+      url: `http://127.0.0.1:${STORAGE_PORT}`,
+      reuseExistingServer: false,
       stdout: "ignore",
       stderr: "pipe",
       timeout: 60_000,
@@ -79,7 +87,7 @@ export default defineConfig({
     {
       command: `bun run build && bun run start --port ${PORT}`,
       url: BASE_URL,
-      reuseExistingServer: !isCI,
+      reuseExistingServer: false,
       env: {
         NODE_ENV: "production",
         PORT: String(PORT),

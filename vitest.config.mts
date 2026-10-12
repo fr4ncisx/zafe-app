@@ -26,13 +26,19 @@ export default defineConfig({
         },
       },
       {
-        // Needs a reachable PostGIS database. See .env.example.
+        // Uses a dedicated local PostGIS database and opts in through setup.
         test: {
           name: "integration",
           include: [
             "src/**/*.integration.test.ts",
             "src/**/*.integration.test.tsx",
           ],
+          setupFiles: [
+            fileURLToPath(
+              new URL("./src/test/integration-database-setup.ts", import.meta.url),
+            ),
+          ],
+          fileParallelism: false,
         },
       },
     ],
