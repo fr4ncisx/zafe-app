@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { prisma } from "@/lib/prisma";
 import { createListing } from "@/services/listings";
@@ -44,6 +44,23 @@ afterAll(async () => {
 });
 
 describe("listing lifecycle outbox", () => {
+  it("does not create a listing when category persistence fails", async () => {
+    const persistenceError = new Error("category persistence failed");
+    const upsert = vi
+      .spyOn(prisma.category, "upsert")
+      .mockRejectedValue(persistenceError);
+    const createMany = vi
+      .spyOn(prisma.category, "createMany")
+      .mockRejectedValue(persistenceError);
+
+    try {
+      await expect(createFixture()).rejects.toBe(persistenceError);
+    } finally {
+      upsert.mockRestore();
+      createMany.mockRestore();
+    }
+  });
+
   it("records creation and each resolution reason without exposing listing data", async () => {
     for (const reason of ["RECOVERED", "GAVE_UP", "UNKNOWN"] as const) {
       const cursor = cursorFromNow();

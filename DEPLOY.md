@@ -1,7 +1,8 @@
 # Deploy
 
-Everything needed to take Zafé from this repository to production, in the order it has to
-happen. Nothing here is automated on purpose: the first deploy touches a database that cannot be
+This runbook records the current production requirements and operational procedures. The hosting
+provider has not been selected. The Docker section documents a container option without choosing a
+provider. Nothing here is automated on purpose: the first deploy touches a database that cannot be
 undone, so each step waits for a person.
 
 Read `AGENTS.md` for the operating rules. This file is only the order of the operations.
@@ -16,8 +17,7 @@ Read `AGENTS.md` for the operating rules. This file is only the order of the ope
 | 2 | Supabase | One project per environment, `staging` and `production`; configure Google under **Authentication → Providers** when offering Google sign-in | `DATABASE_URL` (pooler, port 6543) and `DIRECT_URL` (direct, port 5432) |
 | 3 | MinIO, or any S3 compatible host | One bucket per environment | Bucket name, an access key that can write, read and delete, and the public base url of the bucket |
 | 4 | Upstash Redis | One database per environment | REST url and REST token |
-| 5 | Vercel | One project, connected to the repository | Project id, and the production domain |
-| 6 | Sentry | One project, `Next.js` platform | DSN, org, project, an auth token for source maps |
+| 5 | Sentry | One project, `Next.js` platform | DSN, org, project, an auth token for source maps |
 
 Generate the crypto material **per environment**. Reusing a key between staging and production means
 a staging leak decrypts in production.
@@ -60,7 +60,7 @@ openssl rand -base64 32   # TOKEN_SECRET
 
    | Setting | Value |
    |---|---|
-   | Allowed origin | `https://your-domain` and `https://your-domain.vercel.app` |
+   | Allowed origin | `https://your-domain` |
    | Allowed methods | `PUT`, `GET`, `HEAD` |
    | Allowed headers | `*` |
    | Expose headers | `ETag` |
@@ -73,15 +73,6 @@ openssl rand -base64 32   # TOKEN_SECRET
    <CORSConfiguration>
      <CORSRule>
        <AllowedOrigin>https://your-domain</AllowedOrigin>
-       <AllowedMethod>PUT</AllowedMethod>
-       <AllowedMethod>GET</AllowedMethod>
-       <AllowedMethod>HEAD</AllowedMethod>
-       <AllowedHeader>*</AllowedHeader>
-       <ExposeHeader>ETag</ExposeHeader>
-       <MaxAgeSeconds>3000</MaxAgeSeconds>
-     </CORSRule>
-     <CORSRule>
-       <AllowedOrigin>https://your-domain.vercel.app</AllowedOrigin>
        <AllowedMethod>PUT</AllowedMethod>
        <AllowedMethod>GET</AllowedMethod>
        <AllowedMethod>HEAD</AllowedMethod>
@@ -139,21 +130,13 @@ to the application environment.
 
 ---
 
-## 5. Vercel
+## 5. Application deployment
 
-1. Import the repository. Set the package manager to **Bun**, which Vercel reads from
-   `packageManager` in `package.json`.
-2. Add the environment variables of the chosen environment to the project, and keep them out of
-   preview deployments unless a preview is meant to write to production data. Previews pointing at
-   the production bucket is how a preview URL leaks a listing into a real visitor's search.
-3. Deploy. `bun run build` runs `prisma generate` and `next build`; no custom build command.
-4. Attach the domain. `NEXT_PUBLIC_SITE_URL` has to be that domain before the deploy that matters,
-   because the canonical urls, the sitemap and the Open Graph images are built from it.
-5. After the domain is live, deploy once more so the canonicals and the sitemap use it.
+The production hosting provider has not been selected. The Docker instructions below document the
+available container path; add provider-specific build, environment, domain, and rollback steps after
+a hosting decision is made.
 
----
-
-## 5b. Docker (Containerized Production)
+### Docker (Containerized Production)
 
 A multi-stage `Dockerfile` is provided for running Zafé in containerized environments.
 
@@ -270,7 +253,7 @@ then thrown away. A restore nobody has ever run is a plan, not a procedure.
 
 | What broke | What to do |
 |---|---|
-| A bad deploy | Vercel instant rollback, or redeploy the previous commit |
+| A bad deploy | Use the selected hosting provider's rollback procedure or redeploy the previous known-good image or commit |
 | A bad migration | A forward fix. `migrate deploy` never rolls back on its own |
 | Bad rows written by a deploy | Restore to a point before the deploy, section 8 |
 | A leaked secret | Rotate it: `CONTACT_ENCRYPTION_KEY` needs a re-encrypt of every contact, `TOKEN_SECRET` invalidates every outstanding private link |

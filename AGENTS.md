@@ -23,13 +23,20 @@ These standards define the target for new and modified work. They do not certify
 9. **Conclusion first.** Open every response with the direct outcome in one or two lines. Technical context and diff details are provided only when requested.
 10. **Purposeful comments.** Keep code expressive and self-documenting. Add comments only for non-obvious rationale, architectural constraints, external limitations, or security invariants. Do not restate the code, add line-by-line descriptions, or leave `// TODO` markers.
 11. **Zero agentic residue in repository.** All scratch scripts (Python, shell, Node), intermediate test fixtures, and visual review captures must be stored in the operating system temp directory (`%TEMP%`, `C:\Users\fr4ncisx\AppData\Local\Temp`). Never write agent artifacts, scratch files, or temp folders inside the project repository.
-12. **Focused tests during implementation; full suite before Git publication.** While implementing or correcting a change, run only the tests that cover the new or modified behavior; do not rerun the full suite on every iteration. Once the implementation is ready, run the complete local test suite before committing (including amends) or pushing: `bun run test`, `bun run test:integration`, and `bun run test:e2e`. Never commit or push unless all three suites pass against the exact content being published. If any source or test file changes after this final verification, run focused tests during the correction and repeat the complete suite before the next commit or push. If a required suite cannot run or fails, stop before committing or pushing and report the blocker.
+12. **Test every code change; full suite before publication.** For every change to application code, scripts, test helpers, or other executable project code, inspect the existing tests to confirm they still describe the current behavior. Update tests that became stale and add deterministic tests for changed or new observable behavior when coverage is missing. A code change without relevant test coverage is incomplete unless the behavior cannot reasonably be tested; state the reason. During implementation, run focused tests for the changed behavior instead of rerunning the full suite on every iteration. Before any authorized commit or push after changing executable code or tests, run the complete local test suite against the exact content being published: `bun run test`, `bun run test:integration`, and `bun run test:e2e`. All three must pass. If executable code or tests change after this final verification, rerun focused checks during the correction and then rerun all three suites before the next commit or push. If any suite fails or cannot run, stop before committing or pushing and report the blocker.
 
 ---
 
 ## 2. Task Workflow and Documentation
 
-1. **Select relevant skills.** Before planning or editing, inspect available skill descriptions. Read directly relevant skill instructions and state which skills apply and why. If none applies, say so. Higher-priority instructions take precedence over skill guidance.
+1. **Select task-specific skills.** Before planning or editing, inspect the available skill descriptions and select the most specific skills that materially match the requested work. Read the complete instructions for each selected skill before acting, follow its applicable workflow, and state which skills apply and why. Do not select a skill based only on a keyword or superficial match, and do not claim to have used a skill whose instructions were not read. If none applies or a relevant skill is unavailable, state that and use the repository's established workflow. Higher-priority instructions take precedence over skill guidance.
+   - Product discovery and substantial feature planning: `interview-me` when essential requirements are unclear; `spec-driven-development` and `planning-and-task-breakdown` when a feature needs a specification and an implementation plan.
+   - Next.js and interface work: `next-best-practices` or `nextjs-react-typescript` for framework code; `frontend-ui-engineering` for interface implementation; `accessibility` when accessibility is part of the change.
+   - API, data, and security work: `api-and-interface-design` for API contracts; the relevant available Prisma skill for Prisma operations; `security-and-hardening` or `security-audit` for security reviews or changes.
+   - Tests and failures: `test-driven-development` for behavior changes; a relevant frontend or browser-testing skill for UI tests; `debugging-and-error-recovery` when investigating a failure.
+   - Performance, CI, and delivery: `performance-optimization` for measured performance work; `ci-cd-and-automation` for workflows; `git-workflow-and-versioning` for Git or version changes; `shipping-and-launch` for release or deployment preparation.
+   - Documentation and product copy: `documentation-and-adrs` for project documentation or decisions; `ux-writing` for user-facing text; `surgical-readme-writer` when rewriting or restructuring the README.
+   These are examples, not a mandatory checklist. Choose only skills whose descriptions and instructions fit the actual task, and combine them when distinct parts of the work require different expertise.
 2. **Define the task.** Identify the outcome, constraints, and observable acceptance criteria before editing. State a specific technical role for the task. For substantial work, outline the approach and verification. Ask only when missing information materially affects correctness or safety.
 3. **Keep scope controlled.** Preserve unrelated tracked and untracked work. Avoid speculative features, unrelated refactors, and dependency changes. Do not overwrite existing work without authorization.
 4. **Discover repository truth.** Before implementation, inspect Git status, relevant source, tests, scripts, non-secret configuration, and Markdown. Identify existing source-of-truth documents and established utilities before adding new ones.
@@ -149,21 +156,21 @@ Use the OWASP Top 10 as a threat-review baseline. Do not claim OWASP or other se
 
 A task is complete when its applicable quality gates pass. Select checks based on the touched behavior and report any requested or applicable checks that could not be run.
 
-- [ ] For behavior changes, use a focused failing test first when tests are authorized and applicable; add deterministic regression coverage for bug fixes.
+- [ ] For every executable-code change, inspect whether existing tests still match the intended behavior; update stale assertions and add deterministic coverage for new or changed observable behavior when missing. For behavior changes, use a focused failing test first; add regression coverage for bug fixes. If behavior cannot reasonably be tested, record why.
 - [ ] Name tests after observable behavior and cover relevant edge cases, failure paths, and authorization boundaries.
 - [ ] Use only repository-defined commands. Never invent scripts.
 - [ ] During implementation, run only tests covering the changed behavior; do not rerun the full suite on each iteration.
-- [ ] Once the implementation is ready, run `bun run test`, `bun run test:integration`, and `bun run test:e2e` before committing (including amends) or pushing. All three must pass against the exact content being published; after any subsequent source or test change, repeat focused checks and then the complete suite before the next commit or push.
-- [ ] Never commit or push if the required local test suite failed or was not run. Inspect the intended diff without exposing secrets.
+- [ ] Before committing or pushing after any executable-code or test change, run `bun run test`, `bun run test:integration`, and `bun run test:e2e` against the exact content being published. All three must pass; rerun them after any later executable-code or test edit. Run focused tests during implementation, not the full suite on every iteration.
+- [ ] If a required suite fails or cannot run, stop before committing or pushing and report the blocker. Inspect the intended diff without exposing secrets.
 - [ ] For API and data changes, verify relevant contracts, migrations, and access controls.
 - [ ] For UI changes, verify relevant responsive behavior, keyboard access, semantics, and loading, empty, and error states.
 
 - [ ] Validate untrusted API input with the shared Zod contracts where applicable.
 - [ ] TypeScript check passes with `bun run typecheck` when relevant.
 - [ ] ESLint passes with `bun run lint` when relevant.
-- [ ] Unit tests pass with `bun run test`.
-- [ ] Integration tests pass with `bun run test:integration`.
-- [ ] E2E tests pass with `bun run test:e2e` as part of the final pre-commit and pre-push suite.
+- [ ] Unit tests pass with `bun run test` before committing or pushing executable-code or test changes.
+- [ ] Integration tests pass with `bun run test:integration` before committing or pushing executable-code or test changes.
+- [ ] E2E tests pass with `bun run test:e2e` before committing or pushing executable-code or test changes; GitHub Actions also runs the configured E2E suite on pull requests.
 - [ ] Production build passes with `bun run build` when relevant.
 - [ ] Run `bun run audit` when dependency or security changes make it relevant; document accepted development-only advisories.
 - [ ] For a versioned release, confirm the PR's final commit updates `package.json`, the main CI workflow succeeds, and the automatic tag is the single appropriate SemVer increment from the latest reachable tag and points to the successful `main` commit.

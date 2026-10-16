@@ -1,75 +1,91 @@
 <div align="center">
-
 <img src="public/brand/zafe-logo.png" alt="Zafé" width="306">
+</div>
 
-**Publish and find lost objects and pets in Santa Fe and Paraná metropolitan area, with a magic-link account**
+# Zafé
 
-Lost and found platform for Santa Fe and Paraná, Argentina — contact details stay encrypted until a visitor asks for them.
+Publish and find lost objects and pets in the Santa Fe and Paraná metro areas. Sign in with an email link or Google; contact details stay encrypted until a signed-in visitor requests them.
 
 [![Next.js](https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-087ea4?style=flat-square&logo=react&logoColor=white)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169e1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)](https://vercel.com)
-
-[**Agent Guide**](AGENTS.md) · [**Deploy**](DEPLOY.md) · [**API Docs**](http://localhost:3000/docs)
-
-</div>
+[**Agent Guide**](AGENTS.md) · [**Deploy**](DEPLOY.md) · [**Privacy**](src/app/privacy/page.tsx) · [**Terms**](src/app/terms/page.tsx)
 
 ---
 
 ## Quickstart
 
-Install dependencies, set the local secrets, then start the application and its services with one command.
+**1. Install the required tools**
 
-**1. Clone and install**
+Install Git. On Windows, use [Git for Windows](https://git-scm.com/downloads/win) and run the commands below in Git Bash. On macOS, use Terminal; on Linux, use a terminal.
 
-```bash
-# macOS
-git clone <your-repo-url> zafe && cd zafe && bun install
+Install [Node.js 22 or newer](https://nodejs.org/en/download). It includes npm, so there is no separate npm installation. Then install [Bun 1.4 or newer](https://bun.sh/docs/installation) with npm:
 
-# Linux
-git clone <your-repo-url> zafe && cd zafe && bun install
+~~~sh
+npm install --global bun
+~~~
 
-# Windows
-powershell -c "git clone <your-repo-url> zafe; cd zafe; bun install"
-```
+npm is used here only to install Bun; use Bun for the project's dependencies and scripts. Verify the installations:
 
-**2. Create the environment file**
+~~~sh
+node --version
+npm --version
+bun --version
+~~~
+
+Install Docker Compose v2 as well. Use Docker Desktop on Windows or macOS; on Linux, use Docker Engine with the Compose plugin.
+
+**2. Clone and install — same commands on Windows, macOS, and Linux**
+
+Run these commands in Git Bash on Windows, macOS Terminal, or a Linux terminal:
+
+~~~sh
+git clone https://github.com/fr4ncisx/zafe-app.git zafe
+cd zafe
+bun install
+~~~
+
+**3. Create local configuration and generate keys**
+
+From the repository directory, copy the example configuration once:
+
+~~~sh
+cp .env.example .env
+~~~
+
+Run the copy command only when `.env` does not exist. When it already exists, keep it and add only missing values.
 
 <details open>
-<summary><b>macOS and Linux</b> — copy and edit</summary>
+<summary><b>Windows</b> — Git Bash</summary>
 
-```bash
-cp .env.example .env
-```
+~~~bash
+winget install --id ShiningLight.OpenSSL.Light --exact
+~~~
+
+Close and reopen Git Bash so OpenSSL is available. For Windows installations without WinGet, use the installer from [Shining Light Productions](https://slproweb.com/products/Win32OpenSSL.html).
 
 </details>
 
 <details>
-<summary><b>Windows</b> — PowerShell</summary>
+<summary><b>macOS and Linux</b> — Terminal</summary>
 
-```powershell
-Copy-Item .env.example .env
-```
+OpenSSL is included with most macOS and Linux installations. Install it with your system package manager when it is absent.
 
 </details>
 
-Generate both crypto keys and paste them into `.env`:
+On Windows, macOS, and Linux, verify OpenSSL and generate two keys:
 
-```bash
-# macOS and Linux
+~~~sh
+openssl version
 openssl rand -base64 32
+openssl rand -base64 32
+~~~
 
-# Windows
-powershell -c "[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))"
-```
+If `.env` already exists, keep it and add only missing values. Put the first generated key in `CONTACT_ENCRYPTION_KEY` and the second in `TOKEN_SECRET`. Keep `.env` private. The stack launcher supplies the local database, Supabase, and Redis connection values; keep the local storage values from `.env.example`.
 
-Set `CONTACT_ENCRYPTION_KEY` and `TOKEN_SECRET` in `.env`. Leave the local Supabase, storage, and
-Redis settings as shown. The startup script supplies local database URLs and the Supabase anon key.
-
-**3. Start the complete local stack**
+**4. Start the complete local stack**
 
 ```bash
 bun run dev:stack
@@ -77,8 +93,8 @@ bun run dev:stack
 
 This starts Supabase through its CLI, waits for Redis and its REST bridge through Compose, applies
 Prisma migrations, then runs Next.js on your machine. Next.js starts local object storage when it
-boots. Open **http://127.0.0.1:3000**. Supabase Studio is available at
-**http://127.0.0.1:54323**.
+boots. Open **http://localhost:3000**. Supabase Studio is available at
+**http://localhost:54323**.
 
 Compose contains only Redis and the Redis REST bridge. It waits for both healthchecks before the app
 starts, and limits Redis to 0.5 CPU and 384 MB and the bridge to 0.5 CPU and 256 MB. Supabase CLI
@@ -136,7 +152,7 @@ The Supabase CLI manages its containers, and Compose manages Redis and its REST 
 local object storage run on your machine. Stopping the stack keeps Supabase data and Redis counters
 in Docker volumes; uploaded photos remain in the `.s3rver` directory.
 
-> **Note:** Type checking runs through `tsc` with `bun run typecheck`. The production build type checks a second time, so both gates run before a release.
+> **Note:** Type checking runs through `tsc` with `bun run typecheck`. `bun run build` also runs Prisma Client generation and Next.js's production build.
 
 > **Note:** The private link appears once on the success screen. Keep it: it manages the listing from any browser, even without signing in.
 
@@ -146,20 +162,19 @@ in Docker volumes; uploaded photos remain in the `.s3rver` directory.
 
 - [Quickstart](#quickstart)
 - [Features](#features)
-- [Components](#components)
-- [Installation](#installation)
-  - [Prerequisites](#prerequisites)
+- [Main code areas](#main-code-areas)
+- [Configuration](#configuration)
   - [Environment Variables](#environment-variables)
 - [Usage](#usage)
   - [Publish a listing](#publish-a-listing)
   - [Find a listing](#find-a-listing)
   - [Interactive API Documentation (Swagger / OpenAPI)](#interactive-api-documentation-swagger--openapi)
   - [Capabilities](#capabilities)
-  - [Gates](#gates)
+  - [CI checks](#ci-checks)
 - [Limitations and Security](#limitations-and-security)
 - [Deploy](#deploy)
 - [Troubleshooting](#troubleshooting)
-- [Feedback](#feedback)
+- [Contributing](#contributing)
 
 ---
 
@@ -167,52 +182,45 @@ in Docker volumes; uploaded photos remain in the `.s3rver` directory.
 
 |  |  |
 |---|---|
-| **Publishing with a magic-link account** | Publish a lost or found listing in under 30 seconds with description, location, and an optional photo. Sign in with email or Google; no passwords |
-| **Encrypted contact** | Contact details are stored as AES-256-GCM ciphertext and revealed only after a rate-limited request |
+| **Publishing with an account** | Publish a lost or found listing with a description, location, contact method, and optional photo. Sign in with an email link or Google; Zafé does not ask you to set a password |
+| **Encrypted contact** | Contact details are stored as AES-256-GCM ciphertext and revealed to signed-in visitors after a rate-limited request |
 | **Map location** | Drop a pin, draw a circle for a zone, or trace a bus line such as Santa Fe to Santo Tome |
-| **Private management link** | Each listing gets a private link that lets its owner mark it resolved or delete it without signing in |
-| **Resolve instead of delete** | Mark a listing as resolved so it leaves the search results but keeps its shareable link |
-| **Instant search** | Filter by text, tag, and date on listings rendered with incremental static regeneration |
-| **Live updates** | Open listing and map views refresh when an aviso is published, resolved, deleted, or expires |
-| **No categories to maintain** | Nobody picks a category. The site reads one out of what people write, and the vocabulary grows with the avisos |
-| **Phone first** | One phone shaped layout: a condensing brand header with the publish action, tabs plus a map link, no bottom navigation |
-| **Technical SEO** | Unique metadata, Open Graph images, canonical URLs, robots rules, and an hourly sitemap |
-| **Accessible interactions** | Keyboard paths for map interactions, visible focus, and semantic HTML |
-| **Privacy notice** | What is stored, what is not, the cookies that exist, and how to erase an aviso, at `/privacy` |
+| **Private management link** | Whoever has the private link can mark the listing resolved or delete it without signing in |
+| **Resolve instead of delete** | Mark a listing as resolved so it leaves active search results while its detail page remains available |
+| **Search and filters** | Find listings by text, tag, and date |
+| **Live updates** | Listing and map views refresh when a notice is published, resolved, deleted, or expires |
+| **Automatic categories and tags** | The site infers them from listing text; publishers do not choose a category |
+| **Mobile-first layout** | A compact header with the publish action, tabs, and a map link; no bottom navigation |
+| **Technical SEO** | Unique metadata, Open Graph images, canonical URLs, robots rules, and a dynamic sitemap of active listings |
+| **Accessible interactions** | Keyboard support in key map interactions, visible focus states, and semantic HTML |
+| **Privacy notice** | What information is used, how long listings are kept, which cookies are used, and how to manage or delete a listing, at `/privacy` |
 | **Terms and publication rules** | Conditions for using the site and posting lost or found notices, at `/terms` |
 
 ---
 
-## Components
+## Main code areas
 
-The system consists of 6 main components:
+The application is organized into these areas:
 
-1. **Pages** (`src/app/**/page.tsx`) — Server Components that render listings, detail views, and metadata.
-2. **Route Handlers** (`src/app/api/**/route.ts`) — The REST API for listings, uploads, geocoding, and contact reveal.
+1. **Pages** (`src/app/**/page.tsx`) — App Router pages for listings, detail views, and metadata.
+2. **Route Handlers** (`src/app/api/**/route.ts`) — HTTP endpoints for listings, authentication, uploads, streaming, geocoding, and contact reveal.
 3. **Services** (`src/services/`) — Business rules, token verification, rate-limit orchestration, and geo queries.
-4. **Libraries** (`src/lib/`) — Crypto, S3-compatible storage, Supabase sessions, Upstash rate limiting, slug building, SEO helpers, and validated environment.
+4. **Libraries** (`src/lib/`) — Crypto, S3-compatible storage, Supabase sessions, Upstash-compatible rate limiting, slug building, SEO helpers, and validated environment.
 5. **Components** (`src/components/`) — Publishing form, listing cards, map picker, contact button, header, footer, and brand marks.
 6. **Data layer** (`prisma/`) — Schema, migrations, and the PostGIS geography column with its GIST index.
 
 ---
 
-## Installation
-
-### Prerequisites
-
-- **Bun** 1.4 or newer
-- **Docker Desktop** with its Linux container engine running
-- **Node.js** 22 or newer
-
-The local stack uses Supabase CLI, Docker Compose, local object storage, and local Redis. Production
-hosting requirements are listed in [DEPLOY.md](DEPLOY.md).
+## Configuration
 
 ### Environment Variables
 
-| Variable | Default | Description |
+The table describes `.env.example`, not universal defaults. `bun run dev:stack` supplies the local database, Supabase, and Redis values. Set the two generated keys; keep the local storage values from `.env.example`. Production requires an Upstash REST URL and token. Blank monitoring and OAuth values are optional.
+
+| Variable | Local value or default | Description |
 |---|---|---|
-| `DATABASE_URL` | none | Postgres connection used at runtime and by the current Prisma CLI migration configuration |
-| `DIRECT_URL` | none | Required by app validation; direct connection for operations such as backups. Prisma CLI migrations currently read `DATABASE_URL` |
+| `DATABASE_URL` | supplied by `bun run dev:stack` locally | PostgreSQL connection used by the app and Prisma CLI migrations |
+| `DIRECT_URL` | supplied by `bun run dev:stack` locally | Required by app validation; use the direct database connection for tasks such as backups. Prisma CLI migrations use `DATABASE_URL` |
 | `CONTACT_ENCRYPTION_KEY` | none | Base64 32-byte key for AES-256-GCM contact encryption |
 | `TOKEN_SECRET` | none | Secret for HMAC-SHA256 signing of private tokens |
 | `OBJECT_STORAGE_ENDPOINT` | `http://127.0.0.1:4568` locally | Required endpoint of the S3-compatible server in every environment |
@@ -232,7 +240,7 @@ hosting requirements are listed in [DEPLOY.md](DEPLOY.md).
 | `ENABLE_API_DOCS` | `false` | Enables `/docs` and `/api/openapi` in production when set to `true` |
 | `RATE_LIMIT_RELAXED` | empty | End-to-end tests only. Disables rate limiting when set to `1` |
 | `NEXT_PUBLIC_SENTRY_DSN` | empty | Error monitoring. Without it nothing is sent |
-| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | empty | Only for uploading source maps from CI |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | empty | Optional Sentry source-map upload during a build |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Local Supabase OAuth only; configure hosted Google OAuth in Supabase |
 
 #### Internal and local-tool variables
@@ -254,11 +262,9 @@ The normal `bun run dev:stack` flow supplies the internal values below. You do n
 | `MAILPIT_URL` | `http://127.0.0.1:54324` | Mailpit address used by the end-to-end sign-in helper. |
 | `CI` | Set by the CI provider | Enables CI-specific Playwright retries, reporting, and checks. |
 
-Next.js supplies `NODE_ENV` and `NEXT_RUNTIME`. Vercel supplies `VERCEL_ENV` and `VERCEL_GIT_COMMIT_SHA`; `next.config.ts` maps them to `NEXT_PUBLIC_VERCEL_ENV` and `NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA` for build metadata. These are platform values, not variables to copy into `.env.example`.
-
 > **Warning:** Never prefix a secret with `NEXT_PUBLIC_`. Every variable carrying that prefix is compiled into the browser bundle and is readable by any visitor.
 
-> **Map key:** The map uses CARTO basemaps with OpenStreetMap data and required attribution. The CARTO key is public and should be restricted by origin. Next.js compiles `NEXT_PUBLIC_*` values when the dev server starts, so restart it after changing `.env`. If CARTO rejects the key, development falls back to OpenStreetMap tiles. Address search uses a local metropolitan street catalog and an in-memory cache with Nominatim fallback controlled by `GEOCODER_ALLOWED_HOSTS`.
+> **Map key:** The main notice map uses CARTO tiles when a key is configured and falls back to OpenStreetMap tiles if those tiles fail. Without a key, it uses Esri street tiles. The CARTO key is public and should be restricted by origin. Restart Next.js after changing a `NEXT_PUBLIC_*` value. Address search checks a local metropolitan street catalog first, then uses Nominatim through the host allowlist in `GEOCODER_ALLOWED_HOSTS`.
 
 > **Note:** The bucket needs a CORS rule allowing `PUT` from the site origin. The browser uploads the photo straight to storage, and without the rule the visitor sees "Falló la subida de la foto". The local storage server already ships one.
 
@@ -270,8 +276,8 @@ Next.js supplies `NODE_ENV` and `NEXT_RUNTIME`. Vercel supplies `VERCEL_ENV` and
 
 1. Open **http://localhost:3000/publish**.
 2. Choose **lost** or **found**.
-3. Write the title, description, and location. There is nothing else to classify: the category and the
-   tags are read out of this text when the notice is saved.
+3. Write the title, description, and location. The site infers a category from the title and tags
+   from the title and description; there is no separate category picker.
 4. Place the pin, draw the zone circle, or trace the bus line on the map.
 5. Add a contact method. A photo is optional.
 6. Submit, then save the private management link. It lets you mark the notice resolved or delete it without signing in.
@@ -285,9 +291,9 @@ Next.js supplies `NODE_ENV` and `NEXT_RUNTIME`. Vercel supplies `VERCEL_ENV` and
 
 ### Interactive API Documentation (Swagger / OpenAPI)
 
-Zafe provides an interactive, Swagger-style API explorer and OpenAPI 3.1 schema:
+Zafé provides an interactive API explorer and an OpenAPI 3.1 schema:
 
-- **Interactive API Explorer (Swagger UI alternative)**: Visit **http://localhost:3000/docs**
+- **Interactive API Explorer**: Visit **http://localhost:3000/docs**
   - Live query testing with real HTTP responses
   - Filtering by tag (Listings, Auth, Media & Uploads, Geo)
   - Detailed parameter and payload schemas
@@ -299,11 +305,12 @@ Zafe provides an interactive, Swagger-style API explorer and OpenAPI 3.1 schema:
 ### Capabilities
 
 - **Rate limiting** — Key limits include publishing and OTP requests at 5 per 10 minutes per IP, uploads at 10 per 10 minutes per IP, and contact reveal at 10 per hour per IP plus 30 per day per listing.
+- **Photo screening** — The server classifies uploaded images with TensorFlow.js and NSFWJS using model files included with the dependency. It requires no external AI service or API key, uses server CPU and memory, and may add time to uploads. It looks for some sexual or suggestive imagery; it does not check every publication rule. If classification fails, the upload can continue.
 - **Photo privacy** — EXIF metadata is stripped on upload, which removes GPS coordinates from phone photos.
 - **Geo queries** — Point, polygon, and line geometries share one GIST-indexed geography column.
-- **Caching** — Listing queries revalidate every 300 seconds, and the sitemap every 3600 seconds. The proxy adds a per-request nonce to the Content Security Policy.
-- **Policy** — One nonce per request with `strict-dynamic`, so only the scripts this response emitted can run.
-- **Observability** — Sentry disables user data, cookies, request and response headers, request bodies, URL query parameters, and database query data.
+- **Caching** — Listing queries use a five-minute cache that is invalidated after listing changes. The sitemap route is dynamic and reads active listings through that cache.
+- **Content Security Policy** — The proxy generates a request-specific nonce; the script policy includes `strict-dynamic`.
+- **Observability** — Sentry is optional. When configured, its SDK omits user information, cookies, HTTP headers and bodies, URL query parameters, and server-side database query data.
 
 ### Tests
 
@@ -311,9 +318,9 @@ Zafe provides an interactive, Swagger-style API explorer and OpenAPI 3.1 schema:
 |---|---|---|
 | Unit | `bun run test` | nothing |
 | Integration | `bun run test:integration` | dedicated local PostGIS database `zafetest` and explicit opt-in |
-| End to end | `bun run test:e2e` | Supabase, and Chromium from `bunx playwright install chromium`. It starts the object storage on its own |
-| Image fixtures | `bun run fixtures:images` | nothing, run it once before the end to end suite. The files are generated, not committed, because their bytes follow the installed sharp version |
-| Load | `k6 run tests/load/listings.js` | a running server |
+| End to end | `bun run test:e2e` | A migrated, disposable local Supabase database, the local Redis REST bridge, and Chromium from `bunx playwright install chromium`. Playwright starts local object storage and builds the production app |
+| Image fixtures | `bun run fixtures:images` | Network access for Picsum photos by default; set `FIXTURE_PHOTOS=generated` for generated fixtures. The files are not committed because their bytes follow the installed sharp version |
+| Load | `k6 run tests/load/listings.js` | k6 installed separately and a running server |
 
 Integration tests write and delete their own fixture rows. Create a separate local PostGIS database
 named `zafetest`, then apply migrations with `DATABASE_URL` pointing to it; the current Prisma CLI
@@ -325,38 +332,38 @@ PostgreSQL query parameters that could override the connection target. The integ
 sequentially against that dedicated test database. Keep it separate from the database used by local
 development, and never point tests at production or another shared database.
 
-In PowerShell, set the opt-in only for the test command:
+In Git Bash on Windows, macOS Terminal, or a Linux terminal, set the opt-in for this command only:
 
-```powershell
-# DATABASE_URL must point to the dedicated local `zafetest` database.
-$env:RUN_INTEGRATION_TESTS = "1"
-bun run test:integration
-Remove-Item Env:RUN_INTEGRATION_TESTS
+```bash
+RUN_INTEGRATION_TESTS=1 bun run test:integration
 ```
 
 The end to end suite starts its own object storage and production build on port 3100. It fails if
-either port is already in use instead of reusing an unrelated server. It publishes, resolves and
-deletes real notices, so use a disposable local Supabase database and apply the project migrations
-before running it. Playwright checks the explicit `E2E_ALLOW_DISPOSABLE_DATABASE=1` opt-in and
-rejects a missing, invalid, or non-loopback PostgreSQL `DATABASE_URL` before starting its servers.
+either port is already in use instead of reusing an unrelated server. It publishes, resolves, and
+deletes real notices, so start the local Redis REST bridge with
+`docker compose up -d --wait redis redis-rest`, then start Supabase with `bun run db:start`.
+Point both `DATABASE_URL` and `DIRECT_URL` at a disposable local database and apply the project
+migrations before running the suite. Because Playwright starts its own production server outside
+`dev:stack`, copy the `ANON_KEY` shown by `bunx supabase status -o env` into `.env` as
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`. Playwright checks the explicit
+`E2E_ALLOW_DISPOSABLE_DATABASE=1` opt-in and rejects a missing, invalid, or non-loopback PostgreSQL
+`DATABASE_URL` before starting its servers.
 Global setup checks again before sending the sign-in email and rejects connection-string query
 parameters that could override the PostgreSQL target. The check confirms the host is local; it cannot
 determine whether the database contains data you want to keep.
 
-In PowerShell, set the opt-in only for the test command:
+In Git Bash on Windows, macOS Terminal, or a Linux terminal, set the opt-in for this command only:
 
-```powershell
-$env:E2E_ALLOW_DISPOSABLE_DATABASE = "1"
-bun run test:e2e
-Remove-Item Env:E2E_ALLOW_DISPOSABLE_DATABASE
+```bash
+E2E_ALLOW_DISPOSABLE_DATABASE=1 bun run test:e2e
 ```
 
 Generate the image fixtures once with `bun run fixtures:images` if they are missing. CI uses
 generated fixtures and sets the same opt-in explicitly after starting its isolated Supabase stack.
 
-### Gates
+### CI checks
 
-The table lists six CI gates and one additional production build check. CI runs the six gates across three jobs.
+GitHub Actions runs six checks across three jobs. The E2E job also builds the production app before Playwright starts it; this build is part of that job, not a separate CI gate.
 
 | Gate | Command | Checks |
 |---|---|---|
@@ -364,14 +371,13 @@ The table lists six CI gates and one additional production build check. CI runs 
 | Lint | `bun run lint` | Next.js and React rules |
 | Unit | `bun run test` | Crypto, image, rate limits, storage, environment, schemas |
 | Integration | `bun run test:integration` | Real PostGIS queries, spatial index usage |
-| End to end | `bun run test:e2e` | Every button, form and flow a visitor uses, plus the policy guard |
-| Security | `bun run audit` | High and critical advisories in shipped dependencies |
-| Build | `bun run build` | Type check plus prerender |
+| End to end | `bun run test:e2e` | Key journeys for publishing, search, listing details, account access, private management, maps, accessibility, and the policy guard |
+| Security | `bun run audit` | High and critical dependency advisories |
 
-GitHub Actions runs the six CI gates in three jobs on every pull request. The database is a
+GitHub Actions runs these checks on every pull request. The database is a
 `postgis/postgis` service container for the integration job, and the local Supabase stack for
-the end to end one, because that job signs in with a real magic link before anything else.
-The object storage is started by the suite in both.
+the end to end job, which signs in with a real magic link. The integration job starts object storage
+as a separate process; Playwright manages it through its web-server configuration.
 
 For a release, update `package.json` in the final dedicated commit of the PR. After the PR is
 merged into `main` and its CI run succeeds, `.github/workflows/release-tag.yml` creates the matching
@@ -385,24 +391,23 @@ changes `package.json` or publishes a GitHub release.
 
 - Contact details are encrypted at rest, but anyone who holds the private management link can mark the listing resolved or delete it. Share the link only with the person who published it.
 - Search folds accents and matches up to six terms in any order across a listing's title, description, location, and tags. It does not provide semantic search or word stemming.
-- Map tiles come from public providers with fair-use limits. Check those limits before a traffic spike.
-- Geocoding depends on a third-party service reached through an allowlisted proxy.
-- Sign-in uses magic links and Google through Supabase. The app has no messaging or email alerts.
+- Map tiles come from CARTO or public Esri and OpenStreetMap fallbacks; availability and terms depend on the provider.
+- Address search uses a local street catalog first and falls back to Nominatim through an allowlisted proxy.
+- Sign-in uses email links and optional Google sign-in. Email is used for access links; the app does not send user-to-user messages or listing status alerts.
 - There is no CAPTCHA. Abuse mitigation uses request checks, authentication where required, and rate limits.
-- Error reports carry no personal data: no contact, no token, no cookie, no request body, no IP. That is enforced in the Sentry configuration, not by convention.
+- When Sentry is configured, its SDK is set to omit user information, cookies, HTTP headers and bodies, URL query parameters, and server-side database query data. These settings do not guarantee that every possible personal value in an error message is removed.
 
 ---
 
 ## Deploy
 
-The site has never been deployed. The whole sequence, in the order it has to happen, lives in
-[`DEPLOY.md`](DEPLOY.md): the accounts to create, the PostGIS extension, the bucket CORS rule that
-without which no photo uploads, the environment variables per environment, the verification a
-visitor's-eye check before going live, the restore procedure, and the launch checklist that turns
-`0.x.y` into `1.0.0`.
+Deployment steps and operational guidance live in [`DEPLOY.md`](DEPLOY.md): required services,
+PostGIS, storage CORS, environment variables, verification, backups, and recovery.
 
-Short version: create staging first, verify it with the checklist, rehearse the restore, then
-production. Migrations are manual and never run on every push. The current **Database migrations**
+The production hosting provider has not been selected. The Docker instructions are a container option and do not indicate a hosting decision.
+
+Create staging first, verify it with the checklist, rehearse the restore, then move to production.
+Production migrations are manual and never run on every push. The current **Database migrations**
 workflow does not pass `DATABASE_URL` to Prisma, so apply migrations locally with the target
 environment configured until that workflow is wired to its GitHub Environment.
 
@@ -415,37 +420,19 @@ For containerized production, follow the hardened Docker build and run instructi
 | Problem | Fix |
 |---|---|
 | **Server refuses to boot** | Compare `.env` against `.env.example`. `src/lib/env.ts` and `src/lib/supabase-env.ts` name missing values in their errors. |
-| **Build fails with `useContext` errors** | Run the build with `NODE_ENV=production`, or remove `NODE_ENV=development` from your shell profile. Next.js prerendering breaks otherwise. |
-| **Type errors appear only in the editor** | Run `bun run typecheck`. The editor uses a different TypeScript service and misses config errors. |
 | **Database connection exhausted** | Point runtime `DATABASE_URL` at the Supabase session pooler. Prisma CLI migrations also read `DATABASE_URL`; keep `DIRECT_URL` on the direct endpoint for direct database operations such as backups. |
-| **Migration fails on geography** | Confirm Supabase finished starting and that Compose points `DATABASE_URL` to port `54322`. |
+| **Migration fails on geography** | Confirm Supabase CLI has finished starting and `DATABASE_URL` points to its local PostgreSQL port, `54322`. |
 | **Prisma reports drift on extensions** | The project does not manage extensions through Prisma. Keep `extensions` out of the schema and let the SQL migration own PostGIS. |
 | **Photo upload returns 403** | Check the key pair, the bucket name, `OBJECT_STORAGE_REGION`, and `OBJECT_STORAGE_PUBLIC_BASE_URL` against the bucket region endpoint. |
 | **Map renders blank** | Confirm the map is inside a client component loaded with `next/dynamic` and `ssr: false`. |
 | **Rate limit blocks local testing** | Start the stack with `bun run dev:stack`; the Compose app uses the local Redis REST bridge. |
 | **Photos do not load locally** | The image optimizer refuses private addresses on purpose. Set `ALLOW_PRIVATE_PHOTO_HOST="1"` next to a `OBJECT_STORAGE_PUBLIC_BASE_URL` that points at `127.0.0.1`. |
 | **Upload fails with "Falló la subida de la foto"** | Restart the local stack with `bun run dev:stack`; its S3-compatible storage starts with the required CORS rule for `PUT`. |
-| **Nothing on a page is clickable** | The policy is missing its nonce. `src/proxy.ts` must be running and the page must render per request; `bun run test:e2e` fails loudly when this happens. |
-| **Search returns everything** | A filter parameter arrived empty. `bun run test:integration` and the end to end suite both cover it. |
 | **Integration tests fail to connect** | Start the local stack and confirm the dedicated `zafetest` database exists at `127.0.0.1:54322`; set `RUN_INTEGRATION_TESTS=1` for the test command. |
-| **End to end suite cannot start** | Run `bun run fixtures:images` once, then `bunx playwright install chromium`. It also needs `bun run db:start` running, because the suite signs in with a real magic link before anything else. |
-| **Audit reports the `braces` advisory** | Expected. The gate ignores `GHSA-vfj7-8cjw-p6xm` on purpose: it reaches the linter only and never ships. |
-| **Audit reports a `dicer` advisory** | Already fixed. The local storage server pulls `busboy`, and an override moves it to 1.6, which drops `dicer` entirely. |
+| **End-to-end suite cannot start** | Follow the E2E prerequisites above: local Redis and Supabase, a migrated disposable database, the local anon key, image fixtures, Chromium, and the explicit database opt-in. |
 
 ---
 
-## Feedback
+## Contributing
 
-Report bugs and propose changes through the issue tracker of the repository.
-
-### Join the Community
-
-Review `AGENTS.md` before opening a pull request. It defines the server and client boundary rules, the workflow, and the definition of done.
-
----
-
-<div align="center">
-
-**Review the [agent guide](AGENTS.md) before you build.**
-
-</div>
+Report bugs or propose changes through the [GitHub issue tracker](https://github.com/fr4ncisx/zafe-app/issues). Before opening a pull request, review the [agent guide](AGENTS.md) for repository conventions and verification requirements.

@@ -59,25 +59,17 @@ export async function createListing(
   let categoryId: string | null = null;
 
   if (read.category) {
-    try {
-      const category = await prisma.category.upsert({
-        where: { slug: read.category },
-        create: { slug: read.category, label: capitalize(read.category) },
-        update: {},
-        select: { id: true },
-      });
+    await prisma.category.createMany({
+      data: [{ slug: read.category, label: capitalize(read.category) }],
+      skipDuplicates: true,
+    });
 
-      categoryId = category.id;
-    } catch {
-      const existing = await prisma.category.findUnique({
-        where: { slug: read.category },
-        select: { id: true },
-      });
+    const category = await prisma.category.findUniqueOrThrow({
+      where: { slug: read.category },
+      select: { id: true },
+    });
 
-      if (existing) {
-        categoryId = existing.id;
-      }
-    }
+    categoryId = category.id;
   }
 
   const listing = await prisma.$transaction(async (tx) => {

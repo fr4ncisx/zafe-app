@@ -386,12 +386,24 @@ test.describe("search and pagination", () => {
 
   test("the date chips are there before any date is applied", async ({ page }) => {
     await page.goto("/");
-    const summary = page.locator("summary", { hasText: "Filtros" });
-    if (await summary.isVisible()) {
+    const filters = page.locator("details").filter({
+      has: page.locator("summary", { hasText: "Filtros" }),
+    });
+    const summary = filters.locator("summary");
+
+    await expect(summary).toBeVisible();
+
+    const filtersAreOpen = await filters.evaluate((element) =>
+      (element as HTMLDetailsElement).open,
+    );
+
+    if (!filtersAreOpen) {
       await summary.click();
     }
 
-    const nav = page.getByRole("navigation", { name: "Fecha de publicación" });
+    await expect(filters).toHaveAttribute("open", "");
+
+    const nav = filters.getByRole("navigation", { name: "Fecha de publicación" });
 
     await expect(nav).toBeVisible();
     await expect(nav.getByRole("link", { name: "Hoy" })).toHaveAttribute(

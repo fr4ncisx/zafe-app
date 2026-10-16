@@ -301,9 +301,10 @@ test.describe("publish form", () => {
         page.getByRole("heading", { name: "Enlace privado de tu aviso" }),
       ).toBeVisible();
       await expect(
-        page.getByText(
-          "Tu aviso quedó asociado a tu cuenta para que puedas editarlo o darlo de baja desde tu perfil. También podés guardar este enlace privado de respaldo:",
-        ),
+        page.getByText(/Encontralo en «Mis avisos» y marcalo como resuelto/),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/permite resolverlo o borrarlo sin iniciar sesión/),
       ).toBeVisible();
       await expect(page.locator("code")).toContainText(`/post/${listing.id}/delete?token=`);
 
@@ -317,12 +318,16 @@ test.describe("publish form", () => {
       await page.getByRole("button", { name: "Listo, ya lo copié" }).click();
       await expect(page).toHaveURL(/\/published$/);
       await expect(
-        page.getByText("El enlace privado temporal ya fue retirado de esta pantalla."),
+        page.getByRole("heading", { name: "Aviso activo" }),
+      ).toBeVisible();
+      await expect(page.getByText(/El enlace privado ya no se muestra acá/)).toBeVisible();
+      await expect(
+        page.getByText(/Para borrarlo, necesitás el enlace que guardaste al publicar/),
       ).toBeVisible();
 
       await page.goto("/published");
       await expect(
-        page.getByText("El enlace privado temporal ya fue retirado de esta pantalla."),
+        page.getByRole("heading", { name: "Aviso activo" }),
       ).toBeVisible();
     } finally {
       await deleteListing(request, listing);

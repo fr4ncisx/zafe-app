@@ -26,7 +26,12 @@ test.describe("the account, told truthfully", () => {
     await page.context().clearCookies();
     await fillPublishForm(page, { photo: null });
 
-    await expect(page.getByText(/te identificás con Google o correo/i)).toBeVisible();
+    await expect(
+      page.getByText(/Al publicar, iniciás sesión con Google o por correo/i),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Para borrarlo, guardá el enlace privado que aparece al publicar/i),
+    ).toBeVisible();
     await expect(page.getByText(/Sin cuenta/)).toHaveCount(0);
   });
 
