@@ -1,0 +1,103 @@
+name: Tag release after CI
+
+on:
+  workflow_run:
+    workflows:
+      - Continuous integration
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Validate and create release tag
+        env:
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          current_version="$(jq -er '.version | strings' package.json)"
+          parent_sha="$(git rev-parse "${RELEASE_SHA}^1")"
+          parent_version="$(git show "${parent_sha}:package.json" | jq -er '.version | strings')"
+          tag_name="v${current_version}"
+
+          if git show-ref --verify --quiet "refs/tags/${tag_name}"; then
+            existing_commit="$(git rev-list -n 1 "${tag_name}")"
+            if [[ "${existing_commit}" == "${RELEASE_SHA}" ]]; then
+              echo "${tag_name} already points to the successful main commit."
+              exit 0
+            fi
+            echo "::error::${tag_name} already exists on a different commit."
+            exit 1
+          fi
+
+          latest_tag=""
+          while IFS= read -r candidate; do
+            if [[ "${candidate}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              latest_tag="${candidate}"
+              break
+            fi
+          done < <(git tag --list 'v*' --merged "${RELEASE_SHA}" --sort=-version:refname)
+
+          if [[ "${current_version}" == "${parent_version}" ]]; then
+            if [[ -n "${latest_tag}" && "${latest_tag#v}" != "${current_version}" ]]; then
+              echo "::error::package.json (${current_version}) disagrees with the latest reachable tag (${latest_tag}). Reconcile versions before releasing."
+              exit 1
+            fi
+            echo "No package.json version change in this main commit; skipping tag creation."
+            exit 0
+          fi
+
+          if [[ ! "${parent_version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Parent package.json version is not stable MAJOR.MINOR.PATCH SemVer."
+            exit 1
+          fi
+          old_major="${BASH_REMATCH[1]}"
+          old_minor="${BASH_REMATCH[2]}"
+          old_patch="${BASH_REMATCH[3]}"
+
+          if [[ ! "${current_version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::package.json version is not stable MAJOR.MINOR.PATCH SemVer."
+            exit 1
+          fi
+          new_major="${BASH_REMATCH[1]}"
+          new_minor="${BASH_REMATCH[2]}"
+          new_patch="${BASH_REMATCH[3]}"
+
+          if [[ -n "${latest_tag}" && "${latest_tag#v}" != "${parent_version}" ]]; then
+            echo "::error::The parent package.json version (${parent_version}) does not match the latest reachable tag (${latest_tag}). Reconcile versions before releasing."
+            exit 1
+          fi
+
+          if (( 10#${new_major} == 10#${old_major} && 10#${new_minor} == 10#${old_minor} && 10#${new_patch} == 10#${old_patch} + 1 )); then
+            increment=PATCH
+          elif (( 10#${new_major} == 10#${old_major} && 10#${new_minor} == 10#${old_minor} + 1 && 10#${new_patch} == 0 )); then
+            increment=MINOR
+          elif (( 10#${old_major} >= 1 && 10#${new_major} == 10#${old_major} + 1 && 10#${new_minor} == 0 && 10#${new_patch} == 0 )); then
+            increment=MAJOR
+          else
+            echo "::error::${parent_version} to ${current_version} is not one consecutive permitted SemVer increment."
+            exit 1
+          fi
+
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' tag -a "${tag_name}" "${RELEASE_SHA}" -m "Release ${tag_name}"
+          test "$(git rev-list -n 1 "${tag_name}")" = "${RELEASE_SHA}"
+          git push origin "refs/tags/${tag_name}"
+          echo "Created ${tag_name} with a ${increment} increment at ${RELEASE_SHA}."

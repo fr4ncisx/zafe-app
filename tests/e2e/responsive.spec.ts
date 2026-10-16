@@ -167,6 +167,7 @@ test.describe("small viewport", () => {
         description: "Gorro de lana gris, lo perdí cerca de la terminal.",
         contact: "3415555252",
         contactKind: "WHATSAPP",
+        photo: PHOTO_FIXTURE,
       });
 
       await blockMapTiles(page);

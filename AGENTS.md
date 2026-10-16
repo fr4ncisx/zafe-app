@@ -15,14 +15,15 @@ These standards define the target for new and modified work. They do not certify
 5. **Zero audit vulnerability policy.** `bun run audit` must pass cleanly without high or critical findings (excepting documented development-only advisories tracked with formal justification).
 6. **Bun is the sole toolchain.** Bun installs dependencies, runs scripts, and executes binaries (`bun install`, `bun run`, `bun test`, `bunx`). Never invoke npm, yarn, pnpm, or npx. Typechecking always runs through `tsc --noEmit`.
 7. **Git and versioning.** Do not require or create a new task branch by default. Never initialize a repository, configure remotes, commit, push, or publish a release unless explicitly authorized. Never commit directly to `main`.
-   - **Bump for completed work:** Use `package.json` as the single version source. Increment it once when completing each feature or bug-fix task; do not defer PATCH or MINOR increments until a later release. A task that includes both a feature and fixes gets one MINOR increment. Do not bump for intermediate commits or documentation-only and CI/configuration-only changes that do not alter shipped behavior.
+   - **Version source and release cadence:** Use `package.json` as the single source for the application version. Commits do not receive individual version increments. Finish and verify the complete implementation batch first, then assign one version to that batch based on its cumulative shipped changes. Put the single version update in a dedicated final commit of the release PR. Do not bump for documentation-only or CI/configuration-only changes that do not alter shipped behavior.
+   - **GitHub baseline and consecutive versions:** Before choosing a version, compare the release commit's parent `package.json` version with the latest reachable `vMAJOR.MINOR.PATCH` tag. They must match; if they do not, stop and reconcile them. If there is no version tag yet, use the parent `package.json` version as the baseline. Advance exactly one SemVer level warranted by the complete release batch; never derive increments from commit count or skip versions.
    - **SemVer increments:** Use PATCH for backward-compatible fixes and MINOR for compatible features. Before the first stable `1.0.0` release, use MINOR for breaking changes and do not use MAJOR. After `1.0.0`, use MAJOR for breaking changes; MAJOR versions are reserved for stable releases.
-   - **Release authorization:** A version bump does not authorize creating a changelog, release commit, Git tag, or published release. Do those only when the established workflow requires them and the user explicitly authorizes them.
+   - **Versioned release flow and authorization:** Complete and verify the implementation commits, push the task branch, then add the version update as the final dedicated commit in the same PR and push it. The version bump belongs in the PR so `package.json` is correct when merged; do not create a tag or publish a release before merge. `.github/workflows/release-tag.yml` waits for the `Continuous integration` workflow to succeed on a push to `main`. It skips commits without a version change, validates that the change is exactly one consecutive SemVer increment from the parent and latest reachable version tag, and creates `v<package.json version>` on that successful `main` commit. It never changes `package.json` or publishes a GitHub release. This post-CI tag workflow is the standing authorization to create matching version tags under those checks; manual tags, GitHub releases, and deployments still require explicit authorization.
 8. **Document persistence.** Never allow code generators or scaffolding scripts to overwrite core project documents (`AGENTS.md`, `README.md`).
 9. **Conclusion first.** Open every response with the direct outcome in one or two lines. Technical context and diff details are provided only when requested.
 10. **Purposeful comments.** Keep code expressive and self-documenting. Add comments only for non-obvious rationale, architectural constraints, external limitations, or security invariants. Do not restate the code, add line-by-line descriptions, or leave `// TODO` markers.
 11. **Zero agentic residue in repository.** All scratch scripts (Python, shell, Node), intermediate test fixtures, and visual review captures must be stored in the operating system temp directory (`%TEMP%`, `C:\Users\fr4ncisx\AppData\Local\Temp`). Never write agent artifacts, scratch files, or temp folders inside the project repository.
-12. **On-demand E2E testing.** Never execute Playwright or full end-to-end test suites automatically on routine verification. Run unit and integration tests only when needed to verify the specific touched changes. E2E tests are executed solely when explicitly requested by the user.
+12. **Focused tests during implementation; full suite before Git publication.** While implementing or correcting a change, run only the tests that cover the new or modified behavior; do not rerun the full suite on every iteration. Once the implementation is ready, run the complete local test suite before committing (including amends) or pushing: `bun run test`, `bun run test:integration`, and `bun run test:e2e`. Never commit or push unless all three suites pass against the exact content being published. If any source or test file changes after this final verification, run focused tests during the correction and repeat the complete suite before the next commit or push. If a required suite cannot run or fails, stop before committing or pushing and report the blocker.
 
 ---
 
@@ -151,17 +152,21 @@ A task is complete when its applicable quality gates pass. Select checks based o
 - [ ] For behavior changes, use a focused failing test first when tests are authorized and applicable; add deterministic regression coverage for bug fixes.
 - [ ] Name tests after observable behavior and cover relevant edge cases, failure paths, and authorization boundaries.
 - [ ] Use only repository-defined commands. Never invent scripts.
-- [ ] Before an authorized commit, run applicable checks and inspect the intended diff without exposing secrets.
+- [ ] During implementation, run only tests covering the changed behavior; do not rerun the full suite on each iteration.
+- [ ] Once the implementation is ready, run `bun run test`, `bun run test:integration`, and `bun run test:e2e` before committing (including amends) or pushing. All three must pass against the exact content being published; after any subsequent source or test change, repeat focused checks and then the complete suite before the next commit or push.
+- [ ] Never commit or push if the required local test suite failed or was not run. Inspect the intended diff without exposing secrets.
 - [ ] For API and data changes, verify relevant contracts, migrations, and access controls.
 - [ ] For UI changes, verify relevant responsive behavior, keyboard access, semantics, and loading, empty, and error states.
 
 - [ ] Validate untrusted API input with the shared Zod contracts where applicable.
 - [ ] TypeScript check passes with `bun run typecheck` when relevant.
 - [ ] ESLint passes with `bun run lint` when relevant.
-- [ ] Applicable unit and integration tests pass with `bun run test` and `bun run test:integration`.
-- [ ] Run E2E tests only when explicitly requested with `bun run test:e2e`.
+- [ ] Unit tests pass with `bun run test`.
+- [ ] Integration tests pass with `bun run test:integration`.
+- [ ] E2E tests pass with `bun run test:e2e` as part of the final pre-commit and pre-push suite.
 - [ ] Production build passes with `bun run build` when relevant.
 - [ ] Run `bun run audit` when dependency or security changes make it relevant; document accepted development-only advisories.
+- [ ] For a versioned release, confirm the PR's final commit updates `package.json`, the main CI workflow succeeds, and the automatic tag is the single appropriate SemVer increment from the latest reachable tag and points to the successful `main` commit.
 - [ ] Verify secrets, sensitive telemetry, and accessibility concerns within the change's scope.
 - [ ] Store any requested visual-review captures in `%TEMP%`, never in the repository.
 - [ ] Report changed behavior, files, checks and results, checks not run, limitations, assumptions, and required manual steps. Never claim an action or check that did not happen.

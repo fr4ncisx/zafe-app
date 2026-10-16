@@ -42,7 +42,7 @@ export default defineConfig({
   outputDir: "./tests/.output",
   fullyParallel: false,
   forbidOnly: isCI,
-  retries: isCI ? 2 : 0,
+  retries: isCI ? 1 : 0,
   // One worker keeps the run deterministic: the suite publishes, resolves and
   // deletes notices, and a stable order makes a failure reproducible.
   workers: 1,

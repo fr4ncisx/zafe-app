@@ -23,6 +23,16 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+
+      - name: Cache Bun packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-1.4.3-${{ hashFiles('bun.lock') }}-verify
+          restore-keys: |
+            bun-${{ runner.os }}-1.4.3-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -89,6 +99,16 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+
+      - name: Cache Bun packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-1.4.3-${{ hashFiles('bun.lock') }}-integration
+          restore-keys: |
+            bun-${{ runner.os }}-1.4.3-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -122,6 +142,7 @@ jobs:
   e2e:
     name: End to end tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       E2E_ALLOW_DISPOSABLE_DATABASE: "1"
       # Fake CI-only values for these two keys; they meet the required 32-byte format.
@@ -145,6 +166,16 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+
+      - name: Cache Bun packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-1.4.3-${{ hashFiles('bun.lock') }}-e2e
+          restore-keys: |
+            bun-${{ runner.os }}-1.4.3-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -176,13 +207,27 @@ jobs:
         run: bunx prisma migrate deploy
 
       - name: Generate image fixtures
+        env:
+          FIXTURE_PHOTOS: generated
         run: bun run fixtures:images
 
-      - name: Cache browser binaries
+      - name: Read Playwright version
+        id: playwright-version
+        run: echo "version=$(bunx playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browser binaries
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Cache Next.js build
+        uses: actions/cache@v6
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('src/**', 'public/**', 'next.config.*', 'tsconfig.json', 'postcss.config.*') }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
 
       - name: Install browser binaries
         run: bunx playwright install --with-deps chromium

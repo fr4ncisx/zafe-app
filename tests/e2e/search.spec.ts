@@ -424,7 +424,7 @@ test.describe("search and pagination", () => {
       description: "Una sola llave de la casa, sin llavero y con una etiqueta de cartón.",
     });
     const second = await seedListing(page, {
-      title: uniqueTitle("Otro juego de llaves de la casa"),
+      title: uniqueTitle("Llaves de otro juego de la casa"),
       description: "Tres llaves que eran de la casa, con un llavero de plástico.",
     });
 

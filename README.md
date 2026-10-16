@@ -247,7 +247,7 @@ The normal `bun run dev:stack` flow supplies the internal values below. You do n
 | `S3RVER_ADDRESS` | `127.0.0.1` | Local S3-compatible storage bind address. |
 | `S3RVER_DIR` | `.s3rver` | Directory for local stored objects. |
 | `S3RVER_BUCKET` | `zafe-local` | Default bucket created by the local storage server. |
-| `FIXTURE_PHOTOS` | `picsum` | `bun run fixtures:images` uses Picsum photos by default; set to `generated` for offline fixtures. |
+| `FIXTURE_PHOTOS` | `picsum` | `bun run fixtures:images` uses Picsum photos by default; set to `generated` for deterministic fixtures. CI uses generated fixtures. |
 | `FIXTURE_SEED` | `pinned` | Selects a repeatable set of fixture photos. |
 | `SAMPLE_DIR` | `tmp` | Output directory for the sample-photo utility. |
 | `E2E_PORT` | `3100` | Port used by the Playwright test server. |
@@ -343,8 +343,8 @@ bun run test:e2e
 Remove-Item Env:E2E_ALLOW_DISPOSABLE_DATABASE
 ```
 
-Generate the image fixtures once with `bun run fixtures:images` if they are missing. CI sets the
-same opt-in explicitly after starting its isolated Supabase stack.
+Generate the image fixtures once with `bun run fixtures:images` if they are missing. CI uses
+generated fixtures and sets the same opt-in explicitly after starting its isolated Supabase stack.
 
 ### Gates
 
@@ -364,6 +364,12 @@ GitHub Actions runs the six CI gates in three jobs on every pull request. The da
 `postgis/postgis` service container for the integration job, and the local Supabase stack for
 the end to end one, because that job signs in with a real magic link before anything else.
 The object storage is started by the suite in both.
+
+For a release, update `package.json` in the final dedicated commit of the PR. After the PR is
+merged into `main` and its CI run succeeds, `.github/workflows/release-tag.yml` creates the matching
+`v<version>` tag only when the version is one consecutive SemVer increment from the parent version
+and latest reachable tag. Merges without a version change do not create tags. The workflow never
+changes `package.json` or publishes a GitHub release.
 
 ---
 
