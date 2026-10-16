@@ -1550,7 +1550,7 @@ export function PublishForm({
                   <div className="flex flex-col gap-0.5">
                     <p className="font-semibold text-primary text-sm">Publicá en un toque, sin contraseñas</p>
                     <p className="leading-relaxed text-texto/70 text-xs">
-                      Al presionar publicar te identificás con Google o correo para poder editarlo o darlo de baja luego.
+                      Al publicar, iniciás sesión con Google o por correo. Después podés encontrar el aviso en «Mis avisos» y marcarlo como resuelto. Para borrarlo, guardá el enlace privado que aparece al publicar.
                     </p>
                   </div>
                   <button

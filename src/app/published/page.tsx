@@ -60,7 +60,7 @@ async function PublishedContent() {
               Enlace privado de tu aviso
             </h2>
             <p className="text-xs sm:text-sm text-texto/80 leading-relaxed max-w-sm">
-              Tu aviso quedó asociado a tu cuenta para que puedas editarlo o darlo de baja desde tu perfil. También podés guardar este enlace privado de respaldo:
+              Encontralo en «Mis avisos» y marcalo como resuelto desde su página. Guardá este enlace: permite resolverlo o borrarlo sin iniciar sesión.
             </p>
           </div>
 
@@ -89,7 +89,7 @@ async function PublishedContent() {
             Aviso activo
           </h2>
           <p className="text-xs sm:text-sm text-texto/80 leading-relaxed max-w-sm">
-            El enlace privado temporal ya fue retirado de esta pantalla. Podés consultar, editar o dar de baja tu aviso en cualquier momento ingresando a tu cuenta desde el menú superior.
+            El enlace privado ya no se muestra acá. Encontrá el aviso en «Mis avisos» para marcarlo como resuelto. Para borrarlo, necesitás el enlace que guardaste al publicar.
           </p>
         </div>
       )}

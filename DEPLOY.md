@@ -34,21 +34,19 @@ openssl rand -base64 32   # TOKEN_SECRET
 1. In the Supabase dashboard, open **Settings → Database → Extensions** and enable `postgis`. The
    schema migration creates a `geography` column and will fail without it.
 2. Open **Settings → Database → Connection string** and copy both:
-   - the **session pooler** string, port `6543`, into `DATABASE_URL`
-   - the **direct** string, port `5432`, into `DIRECT_URL`
+   - the **session pooler** string, port `6543`, into `DATABASE_URL` for runtime access and Prisma CLI migrations
+   - the **direct** string, port `5432`, into `DIRECT_URL`; app validation requires it, and direct database tasks such as backups use it
 3. Turn on **point-in-time recovery**. It is what makes the restore procedure in section 8 possible,
    and the free tier has to be confirmed to include it.
-4. Run the migrations, either locally against the production url or through the workflow:
-
-   ```bash
-   # Actions → Database migrations → Run workflow, choose the environment
-   ```
-
-   Or from a machine with the production values in `.env`:
+4. Run the migrations from a machine configured with the target environment's `DATABASE_URL`:
 
    ```bash
    bunx prisma migrate deploy
    ```
+
+   The **Database migrations** workflow is not ready to use: its current job does not pass the
+   selected GitHub Environment's `DATABASE_URL` to Prisma. Configure that mapping before running
+   migrations through Actions.
 
    Never `migrate dev` against production. It wants a shadow database and it wants to write.
 
@@ -111,8 +109,8 @@ The server and Supabase authentication clients validate their settings in `src/l
 
 | Variable | Where it comes from |
 |---|---|
-| `DATABASE_URL` | Supabase session pooler |
-| `DIRECT_URL` | Supabase direct connection |
+| `DATABASE_URL` | Supabase session pooler; read by the app and current Prisma CLI migration configuration |
+| `DIRECT_URL` | Supabase direct connection; required by app validation and used for direct database tasks such as backups |
 | `CONTACT_ENCRYPTION_KEY` | `openssl rand -base64 32`, unique per environment |
 | `TOKEN_SECRET` | `openssl rand -base64 32`, unique per environment |
 | `OBJECT_STORAGE_ENDPOINT` | S3-compatible server endpoint. Required in production and local development |

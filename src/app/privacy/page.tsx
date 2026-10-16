@@ -67,7 +67,7 @@ export default function PrivacyPage() {
           internet. En producción, un servicio externo de control de solicitudes
           recibe esa IP en una clave temporal. La clave para mostrar contactos
           vence al cabo de una hora. También guardamos en registros técnicos el
-          código del aviso y una versión abreviada de la IP. Ese registro no
+          código del aviso y una huella breve derivada de la IP. Ese registro no
           incluye el dato de contacto.
         </p>
       </section>
@@ -144,11 +144,11 @@ export default function PrivacyPage() {
           almacenamiento de fotos.
         </p>
         <p>
-          Para marcarlo como resuelto o borrarlo, usá y guardá el{" "}
-          <strong>enlace privado</strong> que se muestra después de publicar. La
-          pantalla «Mis avisos» te permite volver a encontrar lo que publicaste
-          con tu cuenta, pero hoy no ofrece controles para cambiar el estado ni
-          borrar el aviso. Cualquiera que tenga el enlace privado puede usarlo.
+          Para marcarlo como resuelto, abrí el aviso con la cuenta con la que lo
+          publicaste o usá el <strong>enlace privado</strong>. Para borrarlo,
+          usá ese enlace. «Mis avisos» te ayuda a volver a encontrar lo que
+          publicaste. Cualquiera que tenga el enlace privado puede marcar el
+          aviso como resuelto o borrarlo.
           Al borrar el aviso quitamos su registro y pedimos borrar la foto; si
           alguien ya la abrió, el navegador o el servicio de imágenes puede
           conservar una copia en caché hasta un año.

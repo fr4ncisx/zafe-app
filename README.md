@@ -167,10 +167,10 @@ in Docker volumes; uploaded photos remain in the `.s3rver` directory.
 
 |  |  |
 |---|---|
-| **Publishing with a magic-link account** | Publish a lost or found listing in under 30 seconds with photo, description, and location. Sign in with email or Google; no passwords |
+| **Publishing with a magic-link account** | Publish a lost or found listing in under 30 seconds with description, location, and an optional photo. Sign in with email or Google; no passwords |
 | **Encrypted contact** | Contact details are stored as AES-256-GCM ciphertext and revealed only after a rate-limited request |
 | **Map location** | Drop a pin, draw a circle for a zone, or trace a bus line such as Santa Fe to Santo Tome |
-| **Private deletion link** | Each listing gets a single-use token that deletes it without any account |
+| **Private management link** | Each listing gets a private link that lets its owner mark it resolved or delete it without signing in |
 | **Resolve instead of delete** | Mark a listing as resolved so it leaves the search results but keeps its shareable link |
 | **Instant search** | Filter by text, tag, and date on listings rendered with incremental static regeneration |
 | **Live updates** | Open listing and map views refresh when an aviso is published, resolved, deleted, or expires |
@@ -211,8 +211,8 @@ hosting requirements are listed in [DEPLOY.md](DEPLOY.md).
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | none | Pooled Postgres connection string used at runtime |
-| `DIRECT_URL` | none | Direct Postgres connection string used by migrations |
+| `DATABASE_URL` | none | Postgres connection used at runtime and by the current Prisma CLI migration configuration |
+| `DIRECT_URL` | none | Required by app validation; direct connection for operations such as backups. Prisma CLI migrations currently read `DATABASE_URL` |
 | `CONTACT_ENCRYPTION_KEY` | none | Base64 32-byte key for AES-256-GCM contact encryption |
 | `TOKEN_SECRET` | none | Secret for HMAC-SHA256 signing of private tokens |
 | `OBJECT_STORAGE_ENDPOINT` | `http://127.0.0.1:4568` locally | Required endpoint of the S3-compatible server in every environment |
@@ -273,8 +273,8 @@ Next.js supplies `NODE_ENV` and `NEXT_RUNTIME`. Vercel supplies `VERCEL_ENV` and
 3. Write the title, description, and location. There is nothing else to classify: the category and the
    tags are read out of this text when the notice is saved.
 4. Place the pin, draw the zone circle, or trace the bus line on the map.
-5. Upload one photo and enter a contact method.
-6. Submit, then copy the private delete link shown on the success screen.
+5. Add a contact method. A photo is optional.
+6. Submit, then save the private management link. It lets you mark the notice resolved or delete it without signing in.
 
 ### Find a listing
 
@@ -315,7 +315,15 @@ Zafe provides an interactive, Swagger-style API explorer and OpenAPI 3.1 schema:
 | Image fixtures | `bun run fixtures:images` | nothing, run it once before the end to end suite. The files are generated, not committed, because their bytes follow the installed sharp version |
 | Load | `k6 run tests/load/listings.js` | a running server |
 
-Integration tests write and delete their own fixture rows. Create and migrate a separate local PostGIS database named `zafetest`; set both `DATABASE_URL` and `DIRECT_URL` to that database while applying `bunx prisma migrate deploy`. The suite never creates or resets a database. It refuses to start unless `RUN_INTEGRATION_TESTS=1`, `DATABASE_URL` uses loopback, and the database name is `zafetest` (local Supabase on port `54322`, or CI PostGIS on port `5432`). It also rejects PostgreSQL query parameters that could override the connection target. The integration files run sequentially against that dedicated test database. Keep it separate from the database used by local development, and never point tests at production or another shared database.
+Integration tests write and delete their own fixture rows. Create a separate local PostGIS database
+named `zafetest`, then apply migrations with `DATABASE_URL` pointing to it; the current Prisma CLI
+configuration reads that variable. App environment validation also requires `DIRECT_URL`, so point
+it to the same local database when running the suite. The suite never creates or resets a database.
+It refuses to start unless `RUN_INTEGRATION_TESTS=1`, `DATABASE_URL` uses loopback, and the database
+name is `zafetest` (local Supabase on port `54322`, or CI PostGIS on port `5432`). It also rejects
+PostgreSQL query parameters that could override the connection target. The integration files run
+sequentially against that dedicated test database. Keep it separate from the database used by local
+development, and never point tests at production or another shared database.
 
 In PowerShell, set the opt-in only for the test command:
 
@@ -375,7 +383,7 @@ changes `package.json` or publishes a GitHub release.
 
 ## Limitations and Security
 
-- Contact details are encrypted at rest, but anyone who holds the private delete token can delete the listing. Share the link only with the person who published it.
+- Contact details are encrypted at rest, but anyone who holds the private management link can mark the listing resolved or delete it. Share the link only with the person who published it.
 - Search folds accents and matches up to six terms in any order across a listing's title, description, location, and tags. It does not provide semantic search or word stemming.
 - Map tiles come from public providers with fair-use limits. Check those limits before a traffic spike.
 - Geocoding depends on a third-party service reached through an allowlisted proxy.
@@ -394,7 +402,9 @@ visitor's-eye check before going live, the restore procedure, and the launch che
 `0.x.y` into `1.0.0`.
 
 Short version: create staging first, verify it with the checklist, rehearse the restore, then
-production. Migrations run by hand through the **Database migrations** workflow, never on every push.
+production. Migrations are manual and never run on every push. The current **Database migrations**
+workflow does not pass `DATABASE_URL` to Prisma, so apply migrations locally with the target
+environment configured until that workflow is wired to its GitHub Environment.
 
 For containerized production, follow the hardened Docker build and run instructions in [`DEPLOY.md`](DEPLOY.md#5b-docker-containerized-production).
 
@@ -407,7 +417,7 @@ For containerized production, follow the hardened Docker build and run instructi
 | **Server refuses to boot** | Compare `.env` against `.env.example`. `src/lib/env.ts` and `src/lib/supabase-env.ts` name missing values in their errors. |
 | **Build fails with `useContext` errors** | Run the build with `NODE_ENV=production`, or remove `NODE_ENV=development` from your shell profile. Next.js prerendering breaks otherwise. |
 | **Type errors appear only in the editor** | Run `bun run typecheck`. The editor uses a different TypeScript service and misses config errors. |
-| **Database connection exhausted** | Point `DATABASE_URL` at the Supabase pooler port and keep `DIRECT_URL` on the direct port. |
+| **Database connection exhausted** | Point runtime `DATABASE_URL` at the Supabase session pooler. Prisma CLI migrations also read `DATABASE_URL`; keep `DIRECT_URL` on the direct endpoint for direct database operations such as backups. |
 | **Migration fails on geography** | Confirm Supabase finished starting and that Compose points `DATABASE_URL` to port `54322`. |
 | **Prisma reports drift on extensions** | The project does not manage extensions through Prisma. Keep `extensions` out of the schema and let the SQL migration own PostGIS. |
 | **Photo upload returns 403** | Check the key pair, the bucket name, `OBJECT_STORAGE_REGION`, and `OBJECT_STORAGE_PUBLIC_BASE_URL` against the bucket region endpoint. |
