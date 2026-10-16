@@ -365,6 +365,12 @@ GitHub Actions runs the six CI gates in three jobs on every pull request. The da
 the end to end one, because that job signs in with a real magic link before anything else.
 The object storage is started by the suite in both.
 
+For a release, update `package.json` in the final dedicated commit of the PR. After the PR is
+merged into `main` and its CI run succeeds, `.github/workflows/release-tag.yml` creates the matching
+`v<version>` tag only when the version is one consecutive SemVer increment from the parent version
+and latest reachable tag. Merges without a version change do not create tags. The workflow never
+changes `package.json` or publishes a GitHub release.
+
 ---
 
 ## Limitations and Security
