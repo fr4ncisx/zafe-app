@@ -23,7 +23,7 @@ These standards define the target for new and modified work. They do not certify
 9. **Conclusion first.** Open every response with the direct outcome in one or two lines. Technical context and diff details are provided only when requested.
 10. **Purposeful comments.** Keep code expressive and self-documenting. Add comments only for non-obvious rationale, architectural constraints, external limitations, or security invariants. Do not restate the code, add line-by-line descriptions, or leave `// TODO` markers.
 11. **Zero agentic residue in repository.** All scratch scripts (Python, shell, Node), intermediate test fixtures, and visual review captures must be stored in the operating system temp directory (`%TEMP%`, `C:\Users\fr4ncisx\AppData\Local\Temp`). Never write agent artifacts, scratch files, or temp folders inside the project repository.
-12. **On-demand E2E testing.** Never execute Playwright or full end-to-end test suites automatically on routine verification. Run unit and integration tests only when needed to verify the specific touched changes. E2E tests are executed solely when explicitly requested by the user.
+12. **Focused tests during implementation; full suite before Git publication.** While implementing or correcting a change, run only the tests that cover the new or modified behavior; do not rerun the full suite on every iteration. Once the implementation is ready, run the complete local test suite before committing (including amends) or pushing: `bun run test`, `bun run test:integration`, and `bun run test:e2e`. Never commit or push unless all three suites pass against the exact content being published. If any source or test file changes after this final verification, run focused tests during the correction and repeat the complete suite before the next commit or push. If a required suite cannot run or fails, stop before committing or pushing and report the blocker.
 
 ---
 
@@ -152,15 +152,18 @@ A task is complete when its applicable quality gates pass. Select checks based o
 - [ ] For behavior changes, use a focused failing test first when tests are authorized and applicable; add deterministic regression coverage for bug fixes.
 - [ ] Name tests after observable behavior and cover relevant edge cases, failure paths, and authorization boundaries.
 - [ ] Use only repository-defined commands. Never invent scripts.
-- [ ] Before an authorized commit, run applicable checks and inspect the intended diff without exposing secrets.
+- [ ] During implementation, run only tests covering the changed behavior; do not rerun the full suite on each iteration.
+- [ ] Once the implementation is ready, run `bun run test`, `bun run test:integration`, and `bun run test:e2e` before committing (including amends) or pushing. All three must pass against the exact content being published; after any subsequent source or test change, repeat focused checks and then the complete suite before the next commit or push.
+- [ ] Never commit or push if the required local test suite failed or was not run. Inspect the intended diff without exposing secrets.
 - [ ] For API and data changes, verify relevant contracts, migrations, and access controls.
 - [ ] For UI changes, verify relevant responsive behavior, keyboard access, semantics, and loading, empty, and error states.
 
 - [ ] Validate untrusted API input with the shared Zod contracts where applicable.
 - [ ] TypeScript check passes with `bun run typecheck` when relevant.
 - [ ] ESLint passes with `bun run lint` when relevant.
-- [ ] Applicable unit and integration tests pass with `bun run test` and `bun run test:integration`.
-- [ ] Run E2E tests only when explicitly requested with `bun run test:e2e`.
+- [ ] Unit tests pass with `bun run test`.
+- [ ] Integration tests pass with `bun run test:integration`.
+- [ ] E2E tests pass with `bun run test:e2e` as part of the final pre-commit and pre-push suite.
 - [ ] Production build passes with `bun run build` when relevant.
 - [ ] Run `bun run audit` when dependency or security changes make it relevant; document accepted development-only advisories.
 - [ ] For a versioned release, confirm the PR's final commit updates `package.json`, the main CI workflow succeeds, and the automatic tag is the single appropriate SemVer increment from the latest reachable tag and points to the successful `main` commit.
