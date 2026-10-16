@@ -196,7 +196,7 @@ export async function fillPublishForm(
     "Se escapo durante la tarde y tiene una chapita azul con su nombre.";
   const locationLabel = options.locationLabel ?? "Centro, Av. San Martin 1450";
   const contact = options.contact ?? "3415550000";
-  const photo = options.photo === undefined ? PHOTO_FIXTURE : options.photo;
+  const photo = options.photo ?? null;
 
   await page.goto("/publish");
   await blockMapTiles(page);
@@ -475,7 +475,10 @@ export async function seedListing(
   // A notice without a picture is a real notice, and the suite has to be able to
   // seed one to prove the empty box renders. Skipping the upload sends neither
   // photoKey nor photoContentType, which is exactly what the form sends now.
-  const photo = overrides.photo === null ? null : PHOTO_FIXTURE;
+  const photo =
+    overrides.photo === undefined || overrides.photo === null
+      ? null
+      : PHOTO_FIXTURE;
 
   let photoKey: string | undefined;
   let photoContentType: "image/jpeg" | undefined;

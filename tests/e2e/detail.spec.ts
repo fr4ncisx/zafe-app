@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { writeSessionState } from "./helpers/auth";
 import {
+  PHOTO_FIXTURE,
   blockMapTiles,
   deleteAll,
   deleteListing,
@@ -41,6 +42,7 @@ test.beforeAll(async ({ browser }) => {
         "La perdi el viernes a la tarde. Tiene un llavero de madera con las iniciales M y A.",
       contact: "3415557777",
       contactKind: "WHATSAPP",
+      photo: PHOTO_FIXTURE,
     });
   } finally {
     await context.close();
@@ -229,6 +231,7 @@ test("a card in the list leads to its notice", async ({ page }) => {
     const listing = await publishListing(page, {
       title: uniqueTitle("Mochila con un parche"),
       description: "Mochila azul marino con un parche bordado y una Correa rota.",
+      photo: PHOTO_FIXTURE,
     });
 
     try {

@@ -142,6 +142,7 @@ jobs:
   e2e:
     name: End to end tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       E2E_ALLOW_DISPOSABLE_DATABASE: "1"
       # Fake CI-only values for these two keys; they meet the required 32-byte format.
@@ -206,6 +207,8 @@ jobs:
         run: bunx prisma migrate deploy
 
       - name: Generate image fixtures
+        env:
+          FIXTURE_PHOTOS: generated
         run: bun run fixtures:images
 
       - name: Read Playwright version

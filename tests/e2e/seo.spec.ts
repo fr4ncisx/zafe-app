@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { seedListing, uniqueTitle } from "./helpers/listing";
+import { PHOTO_FIXTURE, seedListing, uniqueTitle } from "./helpers/listing";
 
 /**
  * Most visitors arrive from a shared link in a chat app, so the preview a link
@@ -45,6 +45,7 @@ test.describe("sharing and indexing", () => {
     const listing = await seedListing(page, {
       title: uniqueTitle("Parlante azul"),
       description: "Parlante Bluetooth con una mueca en el costado.",
+      photo: PHOTO_FIXTURE,
     });
 
     try {

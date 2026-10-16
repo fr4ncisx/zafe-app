@@ -247,7 +247,7 @@ The normal `bun run dev:stack` flow supplies the internal values below. You do n
 | `S3RVER_ADDRESS` | `127.0.0.1` | Local S3-compatible storage bind address. |
 | `S3RVER_DIR` | `.s3rver` | Directory for local stored objects. |
 | `S3RVER_BUCKET` | `zafe-local` | Default bucket created by the local storage server. |
-| `FIXTURE_PHOTOS` | `picsum` | `bun run fixtures:images` uses Picsum photos by default; set to `generated` for offline fixtures. |
+| `FIXTURE_PHOTOS` | `picsum` | `bun run fixtures:images` uses Picsum photos by default; set to `generated` for deterministic fixtures. CI uses generated fixtures. |
 | `FIXTURE_SEED` | `pinned` | Selects a repeatable set of fixture photos. |
 | `SAMPLE_DIR` | `tmp` | Output directory for the sample-photo utility. |
 | `E2E_PORT` | `3100` | Port used by the Playwright test server. |
@@ -343,8 +343,8 @@ bun run test:e2e
 Remove-Item Env:E2E_ALLOW_DISPOSABLE_DATABASE
 ```
 
-Generate the image fixtures once with `bun run fixtures:images` if they are missing. CI sets the
-same opt-in explicitly after starting its isolated Supabase stack.
+Generate the image fixtures once with `bun run fixtures:images` if they are missing. CI uses
+generated fixtures and sets the same opt-in explicitly after starting its isolated Supabase stack.
 
 ### Gates
 
