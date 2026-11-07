@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { assertIntegrationDatabaseSafety } from "./integration-database-safety";
 
 describe("integration database safety", () => {
-  it("allows an explicitly enabled local Supabase PostGIS database", () => {
+  it("allows an explicitly enabled local PostGIS database", () => {
     expect(() =>
       assertIntegrationDatabaseSafety({
         RUN_INTEGRATION_TESTS: "1",
@@ -55,7 +55,7 @@ describe("integration database safety", () => {
     ).toThrow(/dedicated local PostGIS test database/);
   });
 
-  it("rejects the daily local Supabase database", () => {
+  it("rejects the daily local PostGIS database", () => {
     expect(() =>
       assertIntegrationDatabaseSafety({
         RUN_INTEGRATION_TESTS: "1",

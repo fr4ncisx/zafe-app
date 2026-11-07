@@ -131,8 +131,8 @@ export async function deleteListing(
       await deletePhoto(listing.photoKey);
     }
   } catch {
-    // The row is gone, which is what the poster asked for. An orphaned object
-    // is picked up by the bucket lifecycle rule.
+    // The row is gone, but the object is orphaned. Do not rely on an age-only
+    // lifecycle rule because active listings can remain visible indefinitely.
   }
 
   invalidate();

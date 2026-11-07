@@ -70,7 +70,7 @@ describe("parseListingRetagMode", () => {
 });
 
 describe("isLocalListingDatabaseUrl", () => {
-  it("allows only the local Supabase postgres database", () => {
+  it("allows only the local PostGIS postgres database", () => {
     expect(isLocalListingDatabaseUrl("postgresql://localhost:54322/postgres")).toBe(true);
     expect(isLocalListingDatabaseUrl("postgresql://db.example.test:5432/postgres")).toBe(false);
     expect(isLocalListingDatabaseUrl("http://localhost:54322/postgres")).toBe(false);

@@ -81,8 +81,7 @@ export async function withRateLimit(
  *
  * Called *inside* the rate limited block, not before it. The limiter is the
  * shield against a flood and it costs one Redis round trip; the session check
- * costs a round trip to Supabase, so it is the expensive one and it should not run
- * for requests that were going to be refused anyway.
+ * should not run for requests that were going to be refused anyway.
  */
 export function unauthorized(): Response {
   return problemResponse({

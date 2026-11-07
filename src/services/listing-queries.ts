@@ -14,7 +14,6 @@ import {
   type Prisma as PrismaTypes,
 } from "@/generated/prisma/client";
 
-/** Listing pages and the api read through a five minute cache. */
 export const LISTING_REVALIDATE_SECONDS = 300;
 
 /**
@@ -503,25 +502,15 @@ export async function runSitemapListings(
   });
 }
 
-/*
- * Cached wrappers. Pages and routes only ever call these.
- */
-
 export const listListings = unstable_cache(
   async (query: ListingQuery): Promise<ListingPage> => runListingQuery(query),
   ["listings"],
   { revalidate: LISTING_REVALIDATE_SECONDS, tags: [LISTINGS_TAG] },
 );
 
-export const getPublicListing = unstable_cache(
-  async (
-    id: string,
-    includeResolved = false,
-  ): Promise<PublicListing | null> =>
-    runPublicListingQuery(id, { includeResolved }),
-  ["listing"],
-  { revalidate: LISTING_REVALIDATE_SECONDS, tags: [LISTINGS_TAG] },
-);
+export async function getPublicListing(id: string, options: { includeResolved?: boolean } = {}): Promise<PublicListing | null> {
+  return runPublicListingQuery(id, options);
+}
 
 export const countActiveListings = unstable_cache(
   async () => runActiveCounts(),

@@ -46,18 +46,14 @@ const serverEnvSchema = z.object({
    * No provider is named anywhere in this file, and nothing is derived from a
    * region slug.
    *
-   * The names used to carry `B2_` and the host used to be built as
-   * `https://s3.{region}.backblazeb2.com`, which put one company's idea of where a
-   * bucket lives inside the storage layer. Every host this project runs against,
-   * s3rver locally and MinIO when it is time, is an S3 compatible server with an
-   * address you type. So the address is typed and the provider is nobody's business.
+   * The endpoint is explicit so the application can use local RustFS or another
+   * S3-compatible service without deriving a provider-specific hostname.
    */
   OBJECT_STORAGE_ENDPOINT: z.url("Must be a valid URL"),
   OBJECT_STORAGE_REGION: z
     .string()
     .min(1)
-    // S3 clients insist on a region even when the server has no opinion about one.
-    // MinIO ignores it; s3rver ignores it.
+    // S3 clients require a signing region even when the endpoint does not enforce one.
     .default("us-east-1"),
   OBJECT_STORAGE_ACCESS_KEY_ID: z.string().min(1, "Required"),
   OBJECT_STORAGE_SECRET_ACCESS_KEY: z.string().min(1, "Required"),
@@ -67,7 +63,12 @@ const serverEnvSchema = z.object({
   UPSTASH_REDIS_REST_URL: z.union([z.literal(""), z.url()]).default(""),
   UPSTASH_REDIS_REST_TOKEN: z.string().default(""),
   LOCAL_REDIS_REST: z.enum(["", "1"]).default(""),
-  SUPABASE_INTERNAL_URL: z.url().optional(),
+
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
 
   GEOCODER_ALLOWED_HOSTS: z
     .string()

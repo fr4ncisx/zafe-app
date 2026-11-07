@@ -13,6 +13,7 @@ import {
   runListingQuery,
   runMyListings,
   runPublicListingQuery,
+  getPublicListing,
 } from "@/services/listing-queries";
 import { revealContact, resolveListing } from "@/services/listing-lifecycle";
 import {
@@ -475,6 +476,20 @@ describe("listing queries", () => {
 
     expect(found?.title).toBe("Detalle lectura");
     expect(await runPublicListingQuery("00000000-0000-4000-8000-000000000000")).toBeNull();
+  });
+
+  it("does not reuse public detail data after the notice is deleted", async () => {
+    const listing = await seed({ title: "Detalle eliminado después de leerlo" });
+    expect((await getPublicListing(listing.id, { includeResolved: true }))?.id).toBe(listing.id);
+    await prisma.listing.delete({ where: { id: listing.id } });
+    expect(await getPublicListing(listing.id, { includeResolved: true })).toBeNull();
+  });
+
+  it("only includes a resolved detail when explicitly requested", async () => {
+    const listing = await seed({ title: "Detalle resuelto con opciones explícitas" });
+    await prisma.listing.update({ where: { id: listing.id }, data: { status: "RESOLVED" } });
+    expect(await getPublicListing(listing.id, { includeResolved: false })).toBeNull();
+    expect((await getPublicListing(listing.id, { includeResolved: true }))?.id).toBe(listing.id);
   });
 
   it("preserves a title that ends in eight hexadecimal characters", async () => {

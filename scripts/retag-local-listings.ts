@@ -18,7 +18,7 @@ const applyChanges = mode === "apply";
 function assertLocalDatabase(): void {
   if (!isLocalListingDatabaseUrl(databaseUrl)) {
     throw new Error(
-      "Listing retagging is restricted to the local Supabase postgres database on port 54322.",
+      "Listing retagging is restricted to the local PostGIS database on port 54322.",
     );
   }
 }

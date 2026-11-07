@@ -80,8 +80,7 @@ const SPECS = {
    * Asking for a sign in link.
    *
    * Per IP, and tighter than the other reads because each one costs an email and
-   * reaches somebody's inbox. Supabase enforces a limit of its own on top, so this
-   * is the first of two doors rather than the only one.
+   * reaches somebody's inbox.
    */
   authOtp: { limit: 5, window: "10 m", windowMs: 10 * 60_000 },
   /**

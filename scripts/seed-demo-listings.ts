@@ -29,7 +29,7 @@ function assertLocalDatabase(): void {
     }
   } catch {
     throw new Error(
-      "Demo listing seeding is restricted to the local Supabase postgres database on port 54322.",
+      "Demo listing seeding is restricted to the local PostGIS database on port 54322.",
     );
   }
 }

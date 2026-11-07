@@ -44,7 +44,7 @@ async function publish(input: { title: string; type?: "LOST" | "FOUND"; createdA
       lng: -60.7,
       contactCiphertext: encryptContact("WhatsApp 341 555 0000"),
       photoKey: "2026/10/stream-fixture.jpg",
-      photoUrl: "http://127.0.0.1:4568/zafe-local/2026/10/stream-fixture.jpg",
+      photoUrl: "http://127.0.0.1:9000/zafe-local/2026/10/stream-fixture.jpg",
       deletionTokenHash: tokenHash,
       createdAt: at,
       updatedAt: at,

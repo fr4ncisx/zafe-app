@@ -29,7 +29,7 @@ export function assertIntegrationDatabaseSafety(
     );
     const isPostgresUrl =
       url.protocol === "postgres:" || url.protocol === "postgresql:";
-    const isLocalSupabase = port === "54322" && databaseName === "zafetest";
+    const isLocalPostgis = port === "54322" && databaseName === "zafetest";
     const isCiPostgis = port === "5432" && databaseName === "zafetest";
 
     if (
@@ -37,7 +37,7 @@ export function assertIntegrationDatabaseSafety(
       !isLoopback ||
       databaseName.includes("/") ||
       hasConnectionTargetOverride ||
-      (!isLocalSupabase && !isCiPostgis)
+      (!isLocalPostgis && !isCiPostgis)
     ) {
       throw new Error(SAFETY_ERROR);
     }

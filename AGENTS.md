@@ -27,21 +27,46 @@ These standards define the target for new and modified work. They do not certify
 
 ---
 
-## 2. Task Workflow and Documentation
+## 2. Agentic-Driven Development (ADD) & Task Workflow
 
-1. **Select task-specific skills.** Before planning or editing, inspect the available skill descriptions and select the most specific skills that materially match the requested work. Read the complete instructions for each selected skill before acting, follow its applicable workflow, and state which skills apply and why. Do not select a skill based only on a keyword or superficial match, and do not claim to have used a skill whose instructions were not read. If none applies or a relevant skill is unavailable, state that and use the repository's established workflow. Higher-priority instructions take precedence over skill guidance.
-   - Product discovery and substantial feature planning: `interview-me` when essential requirements are unclear; `spec-driven-development` and `planning-and-task-breakdown` when a feature needs a specification and an implementation plan.
-   - Next.js and interface work: `next-best-practices` or `nextjs-react-typescript` for framework code; `frontend-ui-engineering` for interface implementation; `accessibility` when accessibility is part of the change.
-   - API, data, and security work: `api-and-interface-design` for API contracts; the relevant available Prisma skill for Prisma operations; `security-and-hardening` or `security-audit` for security reviews or changes.
-   - Tests and failures: `test-driven-development` for behavior changes; a relevant frontend or browser-testing skill for UI tests; `debugging-and-error-recovery` when investigating a failure.
-   - Performance, CI, and delivery: `performance-optimization` for measured performance work; `ci-cd-and-automation` for workflows; `git-workflow-and-versioning` for Git or version changes; `shipping-and-launch` for release or deployment preparation.
-   - Documentation and product copy: `documentation-and-adrs` for project documentation or decisions; `ux-writing` for user-facing text; `surgical-readme-writer` when rewriting or restructuring the README.
-   These are examples, not a mandatory checklist. Choose only skills whose descriptions and instructions fit the actual task, and combine them when distinct parts of the work require different expertise.
-2. **Define the task.** Identify the outcome, constraints, and observable acceptance criteria before editing. State a specific technical role for the task. For substantial work, outline the approach and verification. Ask only when missing information materially affects correctness or safety.
+This repository strictly applies **Agentic-Driven Development (ADD)** — an AI-native engineering discipline uniting **Test-Driven Development (TDD)**, **The Clean Coder** professional craftsmanship, and **Clean Architecture**. Under ADD, human engineers and autonomous coding agents work as disciplined pair programmers: speculative waterfall artifacts and static specifications (SDD) are replaced by executable contracts, deterministic tests, and living codebases.
+
+### The Four Pillars of ADD
+
+1. **Agentic Pairing Loop & Repository Truth:**
+   - **Discover truth before editing:** Inspect Git status, actual source code, tests, and non-secret configuration before planning or modifying code. Never guess, assume, or hallucinate APIs, tools, or dependencies.
+   - **Atomic, minimal verifiable changes:** Deliver the smallest complete change that fully satisfies requirements (KISS, YAGNI, Ponytail). Avoid speculative abstractions, wrappers, or "for later" code nobody asked for.
+   - **Zero agentic residue:** Temporary scripts, captures, fixtures, and scratch files must strictly live in `%TEMP%`, never inside the repository.
+   - **Conclusion first:** Lead every interaction with direct outcomes in 1-2 lines.
+
+2. **Test-Driven Development (TDD as Executable Specification):**
+   - **Executable tests over static specs:** Requirements and acceptance criteria are codified directly as automated tests rather than disconnected specification documents.
+   - **Red-Green-Refactor:** For observable behavior changes, write a focused failing test first, implement the minimum code to make it pass, and then refactor cleanly.
+   - **Deterministic test pyramid:** Unit tests (`bun run test`), real-service integration tests (`bun run test:integration`), and browser journey E2E tests (`bun run test:e2e`). All three must pass cleanly before any publication.
+
+3. **The Clean Coder (Professional Ethics & Craftsmanship):**
+   - **Uncompromising Definition of Done:** A feature or fix is not done until tests pass, edge cases and trust boundaries are validated, types pass in `strict: true`, lint passes, and regressions are checked.
+   - **Boy Scout Rule:** Leave touched code cleaner, more readable, and better structured than you found it.
+   - **Professional honesty under pressure:** Never commit fragile hacks, bypass security controls, or make false claims of verification. Always disclose skipped checks, operational assumptions, and residual risks.
+
+4. **Clean Architecture & Domain Isolation:**
+   - **Strict downward separation:** UI and HTTP surfaces call downward into domain services and infrastructure. Business workflows reside in `src/services/` and never import from UI components or HTTP routes.
+   - **Contract sharing & Dependency Inversion:** Shared Zod schemas (`src/validations/`) and TypeScript interfaces (`src/types/`) govern inputs and outputs across boundaries.
+
+### Workflow & Synchronization Standards
+
+1. **Select task-specific skills.** Before planning or editing, inspect available skill descriptions and select the most specific skills that materially match the requested work. Read the complete instructions for each selected skill before acting, follow its applicable workflow, and state which skills apply and why.
+   - Discovery and task breakdown: `interview-me` when requirements are ambiguous; `planning-and-task-breakdown` when complex work needs an implementation plan divided into verifiable tasks.
+   - Next.js and interface work: `next-best-practices` or `nextjs-react-typescript` for framework code; `frontend-ui-engineering` for interface implementation; `accessibility` for WCAG 2.2 AAA checks.
+   - API, data, and security work: `api-and-interface-design` for API contracts; Prisma skills for database work; `security-and-hardening` or `security-audit` for security reviews.
+   - Tests and failures: `test-driven-development` for behavior changes; frontend testing skills for UI tests; `debugging-and-error-recovery` when investigating failures.
+   - Performance, CI, and delivery: `performance-optimization` for measured performance; `ci-cd-and-automation` for workflows; `git-workflow-and-versioning` for release workflows; `shipping-and-launch` for launch preparation.
+   - Documentation and product copy: `documentation-and-adrs` for project decisions; `ux-writing` for user copy; `surgical-readme-writer` when editing documentation.
+2. **Define the task.** Identify the outcome, constraints, and observable acceptance criteria before editing. State a specific technical role for the task. Outline the approach and verification. Ask only when missing information materially affects correctness or safety.
 3. **Keep scope controlled.** Preserve unrelated tracked and untracked work. Avoid speculative features, unrelated refactors, and dependency changes. Do not overwrite existing work without authorization.
 4. **Discover repository truth.** Before implementation, inspect Git status, relevant source, tests, scripts, non-secret configuration, and Markdown. Identify existing source-of-truth documents and established utilities before adding new ones.
-5. **Search efficiently.** Use `rg` and `rg --files` as the default tools for searching repository text and filenames. Keep command output focused and bounded; narrow searches by path or pattern, and inspect additional context only when needed. If output is truncated, rerun a narrower search so relevant findings are not missed. When applying the `grep-fast` skill, follow its required availability check before searching.
-6. **Keep project references synchronized.** When behavior, configuration, or requirements change, review and update affected Markdown documents, API references, `.env.example` and other non-secret configuration templates. Keep documented variables, defaults, commands, examples, and operational steps aligned with the project. Reuse canonical documents instead of creating duplicate specifications. Never read or update actual `.env` files. Label proposed work as planned, and explain when no documentation update is needed.
+5. **Search efficiently.** Use `rg` and `rg --files` as the default tools for searching repository text and filenames. Keep command output focused and bounded.
+6. **Strict Total Synchronization Policy:** When behavior, architecture, infrastructure, or configuration changes, immediately review and update all affected canonical documents (`AGENTS.md`, `README.md`, `DEPLOY.md`, `Dockerfile`, `compose.yaml`, `.env.example`). Keep documented variables, ports, container services (RustFS, Redis, PostGIS), defaults, commands, examples, and operational steps 100% aligned across the entire repository to prevent AI hallucinations and stale context. Never read or update actual `.env` files.
 
 ---
 
@@ -194,12 +219,12 @@ A task is complete when its applicable quality gates pass. Select checks based o
 | Unit tests | `bun run test` |
 | Integration tests | `bun run test:integration` |
 | E2E tests | `bun run test:e2e` |
-| Database migration (local Supabase) | `bunx prisma migrate deploy` |
+| Database migration (local PostGIS) | `bunx prisma migrate deploy` |
 | Database migration (production) | `bunx prisma migrate deploy` |
 | Database studio | `bunx prisma studio` |
 | Security dependency audit | `bun run audit` |
-| Local database service start | `bun run db:start` |
-| Local database service stop | `bun run db:stop` |
+| Local database service start (PostGIS Compose) | `bun run db:start` |
+| Local database service stop (PostGIS Compose) | `bun run db:stop` |
 | Docker build (multi-stage) | `docker build -t zafe .` |
 | Docker run (production container) | See the hardened command in `DEPLOY.md` |
 

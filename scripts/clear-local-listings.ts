@@ -24,7 +24,7 @@ function assertLocalDatabase(): void {
     }
   } catch {
     throw new Error(
-      "Listing cleanup is restricted to the local Supabase postgres database on port 54322.",
+      "Listing cleanup is restricted to the local PostGIS database on port 54322.",
     );
   }
 }
@@ -61,7 +61,7 @@ try {
     });
     return deleted.count;
   });
-  console.log(`Deleted ${count} listings from local Supabase.`);
+  console.log(`Deleted ${count} listings from local PostGIS.`);
   await invalidateLocalListingCache(tokenSecret);
 } finally {
   await prisma.$disconnect();

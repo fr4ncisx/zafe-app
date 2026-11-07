@@ -96,6 +96,7 @@ export const createListingSchema = z
       )
       .optional(),
     photoContentType: photoContentTypeSchema.optional(),
+    photoReceipt: z.string().max(4096).optional(),
   })
   .superRefine((value, ctx) => {
     /*

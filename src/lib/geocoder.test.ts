@@ -7,7 +7,7 @@ const validEnv = {
   CONTACT_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
   TOKEN_SECRET: Buffer.alloc(32, 9).toString("base64"),
   OBJECT_STORAGE_REGION: "us-east-1",
-  OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:4568",
+  OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:9000",
   OBJECT_STORAGE_ACCESS_KEY_ID: "key-id",
   OBJECT_STORAGE_SECRET_ACCESS_KEY: "secret",
   OBJECT_STORAGE_BUCKET: "bucket",
