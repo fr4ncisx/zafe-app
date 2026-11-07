@@ -3,7 +3,6 @@ import "server-only";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
-  PutObjectCommand,
 } from "@aws-sdk/client-s3";
 
 import { env } from "@/lib/env";
@@ -12,7 +11,7 @@ import {
   type PhotoRejection,
 } from "@/lib/image-sanitizer";
 import type { AllowedImageType } from "@/lib/image";
-import { storageClient } from "@/lib/storage";
+import { storageClient, storePhoto } from "@/lib/storage";
 
 export type PhotoSanitizeResult =
   | {
@@ -45,15 +44,11 @@ async function download(key: string): Promise<Uint8Array | null> {
 }
 
 async function upload(key: string, body: Uint8Array, contentType: string) {
-  await storageClient.send(
-    new PutObjectCommand({
-      Bucket: env.OBJECT_STORAGE_BUCKET,
-      Key: key,
-      Body: body,
-      ContentType: contentType,
-      CacheControl: "public, max-age=31536000, immutable",
-    }),
-  );
+  await storePhoto({
+    key,
+    body,
+    contentType: contentType as AllowedImageType,
+  });
 }
 
 async function remove(key: string) {

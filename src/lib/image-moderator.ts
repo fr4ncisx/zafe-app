@@ -11,7 +11,7 @@ export type ImageModerationScore = {
 
 export type ImageModerationResult = {
   ok: boolean;
-  reason?: "nsfw";
+  reason?: "nsfw" | "unavailable";
   predictions?: ImageModerationScore[];
 };
 
@@ -70,6 +70,7 @@ async function classifyWithModel(
 
 export async function moderateImageBuffer(
   buffer: Uint8Array,
+  failClosed = false,
 ): Promise<ImageModerationResult> {
   try {
     const mobileModel = await getMobileModel();
@@ -128,6 +129,6 @@ export async function moderateImageBuffer(
       predictions,
     };
   } catch {
-    return { ok: true };
+    return failClosed ? { ok: false, reason: "unavailable" } : { ok: true };
   }
 }

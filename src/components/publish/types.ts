@@ -78,4 +78,5 @@ export const LOCATION_KIND_LABELS: Record<LocationKind, string> = {
 export type PhotoUpload = {
   key: string;
   contentType: string;
+  receipt: string;
 };

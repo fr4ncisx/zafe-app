@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -23,7 +22,7 @@ import {
   whatsappSchema,
 } from "@/lib/contact";
 import { z } from "zod";
-import { Bus, FileText } from "lucide-react";
+import { Bus } from "lucide-react";
 import { PinIcon } from "@/components/brand/icons";
 import {
   findRouteById,
@@ -32,7 +31,7 @@ import {
   METROPOLITAN_SECTORS,
 } from "@/data/lines/metropolitan-routes";
 import { isPointInWaterBody } from "@/lib/geo-zones";
-import { MAX_PHOTO_BYTES, isAllowedImageType } from "@/lib/image";
+import { PhotoReviewUpload } from "@/components/publish/PhotoReviewUpload";
 import { ProhibitedContentModal } from "@/components/ui/ProhibitedContentModal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LOCATION_KIND_OPTIONS } from "@/types/listing-location";
@@ -87,11 +86,9 @@ export function PublishForm({
   const [contact, setContact] = useState("");
   const [contactKind, setContactKind] = useState<"WHATSAPP" | "INSTAGRAM" | "EMAIL">("WHATSAPP");
   const [location, setLocation] = useState<LocationValue>(DEFAULT_LOCATION);
+  const formRef = useRef<HTMLFormElement>(null);
   const [photo, setPhoto] = useState<PhotoUpload | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFileName, setPhotoFileName] = useState<string | null>(null);
-  const photoPreviewRef = useRef<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -103,6 +100,7 @@ export function PublishForm({
     strikes: number;
     blocked: boolean;
     message?: string | null;
+    showSecurityNotice?: boolean;
   }>({
     open: false,
     strikes: 1,
@@ -156,9 +154,6 @@ export function PublishForm({
       try {
         reverseAbortRef.current?.abort();
       } catch {}
-      if (photoPreviewRef.current) {
-        URL.revokeObjectURL(photoPreviewRef.current);
-      }
     };
   }, []);
 
@@ -176,7 +171,7 @@ export function PublishForm({
     if (pendingDraft.contact) setContact(pendingDraft.contact);
     if (pendingDraft.contactKind) setContactKind(pendingDraft.contactKind);
     if (pendingDraft.step) setStep(pendingDraft.step);
-    if (pendingDraft.photo) setPhoto(pendingDraft.photo as PhotoUpload);
+    if (pendingDraft.photo && (pendingDraft.photo as PhotoUpload).receipt) setPhoto(pendingDraft.photo as PhotoUpload);
     if (pendingDraft.photoFileName) setPhotoFileName(pendingDraft.photoFileName);
 
     setPendingDraft(null);
@@ -418,154 +413,8 @@ export function PublishForm({
   }
 
   function removePhoto() {
-    if (photoPreviewRef.current) {
-      URL.revokeObjectURL(photoPreviewRef.current);
-      photoPreviewRef.current = null;
-    }
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-    setPhotoPreview(null);
     setPhotoFileName(null);
     setPhoto(null);
-  }
-
-  async function uploadPhoto(file: File) {
-    clearFeedback();
-
-    if (!isAllowedImageType(file.type)) {
-      setError("La foto tiene que ser JPG, PNG, WebP o AVIF.");
-      removePhoto();
-      return;
-    }
-
-    if (file.size > MAX_PHOTO_BYTES) {
-      setError("La foto supera el máximo de 5 MB.");
-      removePhoto();
-      return;
-    }
-
-    const objectUrl = URL.createObjectURL(file);
-    if (photoPreviewRef.current) {
-      URL.revokeObjectURL(photoPreviewRef.current);
-    }
-    photoPreviewRef.current = objectUrl;
-    setPhotoPreview(objectUrl);
-    setPhotoFileName(file.name);
-
-    setUploading(true);
-    setStatus("Subiendo la foto…");
-
-    try {
-      const presignResponse = await fetch("/api/uploads/presign", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ contentType: file.type, sizeBytes: file.size }),
-      });
-
-      if (!presignResponse.ok) {
-        const problem = await readProblem(presignResponse);
-        if (
-          presignResponse.status === 403 ||
-          presignResponse.status === 429 ||
-          problem.detail?.includes("suspendido") ||
-          problem.detail?.includes("intentos")
-        ) {
-          removePhoto();
-          setProhibitedModal({
-            open: true,
-            strikes: 3,
-            blocked: true,
-            message:
-              problem.detail ??
-              "Tu acceso quedó suspendido temporalmente por reiterados intentos. Probá de nuevo más tarde.",
-          });
-          return;
-        }
-
-        setError(problem.detail ?? "No pudimos preparar la subida de la foto.");
-        removePhoto();
-        return;
-      }
-
-      const { key, url } = (await presignResponse.json()) as {
-        key: string;
-        url: string;
-      };
-
-      let uploadSucceeded = false;
-
-      try {
-        const uploadResponse = await fetch(url, {
-          method: "PUT",
-          headers: { "content-type": file.type },
-          body: file,
-        });
-
-        if (uploadResponse.ok) {
-          uploadSucceeded = true;
-        }
-      } catch {}
-
-      if (!uploadSucceeded) {
-        try {
-          const directResponse = await fetch("/api/uploads/direct", {
-            method: "POST",
-            headers: {
-              "content-type": file.type,
-              "x-upload-key": key,
-            },
-            body: file,
-          });
-
-          if (directResponse.ok) {
-            uploadSucceeded = true;
-          } else {
-            const problem = await readProblem(directResponse);
-            if (
-              directResponse.status === 403 ||
-              directResponse.status === 429 ||
-              problem.errors?.nsfw ||
-              problem.detail?.includes("contenido no permitido") ||
-              problem.detail?.includes("contenido explícito") ||
-              problem.detail?.includes("suspendido") ||
-              problem.detail?.includes("intentos")
-            ) {
-              const strikeMsg = problem.errors?.nsfw?.[0];
-              const match = strikeMsg?.match(/Infracción (\d+) de (\d+)/);
-              const currentStrikes = match ? parseInt(match[1], 10) : 1;
-              const isBlocked = directResponse.status === 403 || directResponse.status === 429;
-
-              removePhoto();
-              setProhibitedModal({
-                open: true,
-                strikes: currentStrikes,
-                blocked: isBlocked,
-                message:
-                  directResponse.status === 429
-                    ? (problem.detail ?? "Demasiados intentos desde esta conexión. Probá de nuevo más tarde.")
-                    : null,
-              });
-              return;
-            }
-          }
-        } catch {}
-      }
-
-      if (!uploadSucceeded) {
-        setError("No pudimos subir la foto. Probá de nuevo.");
-        removePhoto();
-        return;
-      }
-
-      setPhoto({ key, contentType: file.type });
-      setStatus("Foto lista.");
-    } catch {
-      setError("Falló la subida de la foto. Revisá tu conexión.");
-      removePhoto();
-    } finally {
-      setUploading(false);
-    }
   }
 
   function advanceFromStep1() {
@@ -793,6 +642,7 @@ export function PublishForm({
           contactKind,
           photoKey: photo?.key,
           photoContentType: photo?.contentType,
+          photoReceipt: photo?.receipt,
         }),
       });
 
@@ -842,6 +692,7 @@ export function PublishForm({
                 response.status === 429
                   ? (problem.detail ?? "Demasiados intentos desde esta conexión. Probá de nuevo más tarde.")
                   : null,
+              showSecurityNotice: response.status !== 429,
             });
           } else {
             setProhibitedModal({
@@ -852,6 +703,7 @@ export function PublishForm({
                 problem.errors?.photoKey?.[0] ??
                 problem.detail ??
                 "La foto no llegó a subirse o no es válida. Volvé a intentarlo o publicá sin foto.",
+              showSecurityNotice: false,
             });
           }
           return;
@@ -921,10 +773,12 @@ export function PublishForm({
     }
   }, [isHydrated, initialSignedIn]);
 
+  useEffect(() => { formRef.current?.scrollIntoView({ block: "start", behavior: "instant" }); }, [step]);
+
   const radiusM = location.radiusM ?? DEFAULT_AREA_RADIUS_M;
 
   return (
-    <form onSubmit={submit} className="flex h-full flex-col justify-start gap-2.5 max-w-xl mx-auto w-full" noValidate>
+    <form ref={formRef} onSubmit={submit} className="flex scroll-mt-20 flex-col justify-start gap-2.5 max-w-xl mx-auto w-full" noValidate>
       <div aria-live="polite" className="sr-only">
         {status}
       </div>
@@ -935,6 +789,7 @@ export function PublishForm({
             <button
               type="button"
               onClick={() => goToStep(1)}
+              aria-current={step === 1 ? "step" : undefined}
               className="group flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary"
             >
               <span
@@ -943,7 +798,7 @@ export function PublishForm({
                     ? "bg-primary text-white shadow-xs font-bold scale-105"
                     : step > 1
                     ? "bg-primary/20 text-primary font-semibold"
-                    : "border border-borde bg-white text-texto/60"
+                    : "border border-borde bg-white text-texto/70"
                 }`}
               >
                 1
@@ -959,6 +814,7 @@ export function PublishForm({
             <button
               type="button"
               onClick={() => goToStep(2)}
+              aria-current={step === 2 ? "step" : undefined}
               className="group flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary"
             >
               <span
@@ -967,7 +823,7 @@ export function PublishForm({
                     ? "bg-primary text-white shadow-xs font-bold scale-105"
                     : step > 2
                     ? "bg-primary/20 text-primary font-semibold"
-                    : "border border-borde bg-white text-texto/60"
+                    : "border border-borde bg-white text-texto/70"
                 }`}
               >
                 2
@@ -983,13 +839,14 @@ export function PublishForm({
             <button
               type="button"
               onClick={() => goToStep(3)}
+              aria-current={step === 3 ? "step" : undefined}
               className="group flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary"
             >
               <span
                 className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs transition-all duration-200 ${
                   step === 3
                     ? "bg-primary text-white shadow-xs font-bold scale-105"
-                    : "border border-borde bg-white text-texto/60"
+                    : "border border-borde bg-white text-texto/70"
                 }`}
               >
                 3
@@ -1011,9 +868,9 @@ export function PublishForm({
         </p>
       ) : null}
 
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div className="flex flex-col">
         {step === 1 && (
-          <div className="rounded-2xl border border-borde bg-white p-4 sm:p-6 shadow-xs flex-1 min-h-0 flex flex-col justify-between overflow-hidden animate-step-enter">
+          <div className="rounded-2xl border border-borde bg-white p-4 sm:p-6 shadow-xs flex flex-col gap-4 justify-between animate-step-enter">
             <div className="flex flex-col gap-1.5 shrink-0 pb-1">
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-texto">
                 ¿Qué querés publicar?
@@ -1023,7 +880,7 @@ export function PublishForm({
               </p>
             </div>
 
-            <div className="flex-1 min-h-0 flex flex-col gap-4 sm:gap-5 overflow-y-auto pr-0.5 py-2">
+            <div className="flex flex-col gap-4 sm:gap-5 py-2">
               <fieldset className="flex flex-col gap-2 shrink-0">
                 <legend className="sr-only">Tipo de aviso</legend>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4">
@@ -1081,7 +938,7 @@ export function PublishForm({
                   <label htmlFor={`${formId}-title`} className="text-xs sm:text-sm font-semibold text-texto">
                     Título del aviso <span className="text-red-500 font-bold ml-0.5" aria-hidden="true">*</span>
                   </label>
-                  <span className="text-xs text-texto/50">{title.length}/120</span>
+                  <span className="text-xs text-texto/70">{title.length}/120</span>
                 </div>
                 <input
                   id={`${formId}-title`}
@@ -1112,7 +969,7 @@ export function PublishForm({
                   <label htmlFor={`${formId}-description`} className="text-xs sm:text-sm font-semibold text-texto">
                     Descripción y detalles <span className="text-red-500 font-bold ml-0.5" aria-hidden="true">*</span>
                   </label>
-                  <span className="text-xs text-texto/50">{description.length}/2000</span>
+                  <span className="text-xs text-texto/70">{description.length}/2000</span>
                 </div>
                 <textarea
                   id={`${formId}-description`}
@@ -1154,7 +1011,7 @@ export function PublishForm({
         )}
 
         {step === 2 && (
-          <div className="rounded-2xl border border-borde bg-white p-4 sm:p-6 shadow-xs flex-1 min-h-0 flex flex-col justify-between overflow-hidden animate-step-enter">
+          <div className="rounded-2xl border border-borde bg-white p-4 sm:p-6 shadow-xs flex flex-col gap-4 justify-between animate-step-enter">
             <div className="flex flex-col gap-1.5 shrink-0 pb-1">
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-texto">
                 ¿Dónde ocurrió? <span className="text-red-500 font-bold ml-0.5" aria-hidden="true">*</span>
@@ -1166,7 +1023,7 @@ export function PublishForm({
               </p>
             </div>
 
-            <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden py-1">
+            <div className="flex flex-col gap-3 py-1">
 
             <div className="flex flex-col gap-2 shrink-0">
               <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
@@ -1241,7 +1098,7 @@ export function PublishForm({
                         <span className="font-semibold">{preset.label}</span>
                         <span
                           className={`text-[10px] ${
-                            radiusM === preset.value ? "text-white/80" : "text-texto/50"
+                            radiusM === preset.value ? "text-white" : "text-texto/70"
                           }`}
                         >
                           {preset.hint}
@@ -1260,7 +1117,7 @@ export function PublishForm({
                   className="text-xs font-semibold text-texto flex items-center justify-between"
                 >
                   <span>Línea de colectivo</span>
-                  <span className="text-[11px] font-normal text-texto/60">
+                  <span className="text-[11px] font-normal text-texto/70">
                     Santa Fe y área metropolitana
                   </span>
                 </label>
@@ -1364,7 +1221,7 @@ export function PublishForm({
               </div>
             )}
 
-            <div className="flex-1 min-h-[200px] sm:min-h-[250px] w-full overflow-hidden rounded-2xl border border-borde shadow-2xs">
+            <div className="h-[clamp(16rem,45dvh,28rem)] min-h-64 w-full overflow-hidden rounded-2xl border border-borde shadow-2xs">
               <MapPicker
                 value={location}
                 onChange={setLocation}
@@ -1396,7 +1253,7 @@ export function PublishForm({
         )}
 
         {step === 3 && (
-          <div className="rounded-2xl border border-borde bg-white p-4 sm:p-6 shadow-xs flex-1 min-h-0 flex flex-col justify-between overflow-hidden animate-step-enter">
+          <div className="rounded-2xl border border-borde bg-white p-4 sm:p-6 shadow-xs flex flex-col gap-4 justify-between animate-step-enter">
             <div className="flex flex-col gap-1.5 shrink-0 pb-1">
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-texto">
                 Foto y cómo contactarte
@@ -1406,68 +1263,10 @@ export function PublishForm({
               </p>
             </div>
 
-            <div className="flex-1 min-h-0 flex flex-col gap-4 sm:gap-5 overflow-y-auto pr-0.5 py-2">
+            <div className="flex flex-col gap-4 sm:gap-5 py-2">
               <div className="flex flex-col gap-1.5 shrink-0">
                 <span className="text-xs sm:text-sm font-semibold text-texto">Foto (opcional)</span>
-                {photo ? (
-                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-borde bg-white p-3 shadow-2xs">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative size-14 sm:size-16 shrink-0 overflow-hidden rounded-xl border border-borde bg-neutral-100 flex items-center justify-center">
-                        {photoPreview ? (
-                          <Image
-                            src={photoPreview}
-                            alt="Vista previa de la foto"
-                            fill
-                            unoptimized
-                            sizes="(max-width: 640px) 56px, 64px"
-                            className="object-cover"
-                          />
-                        ) : (
-                          <FileText className="size-6 text-primary" />
-                        )}
-                      </div>
-                      <div className="flex flex-col min-w-0">
-                        <p className="text-xs sm:text-sm font-semibold text-texto truncate">
-                          {photoFileName ?? "Foto adjunta"}
-                        </p>
-                        <p className="text-xs text-primary font-medium">
-                          Foto lista para publicar
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={removePhoto}
-                      className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-borde bg-white px-3.5 py-2 text-xs font-semibold text-texto/80 transition hover:bg-neutral-50 hover:text-red-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    >
-                      Quitar foto
-                    </button>
-                  </div>
-                ) : (
-                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-borde bg-white p-4 text-center transition hover:border-primary/50 hover:bg-neutral-50/50 min-h-[80px]">
-                    <input
-                      ref={fileInputRef}
-                      id={`${formId}-photo`}
-                      name="photo"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      disabled={uploading}
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) {
-                          void uploadPhoto(file);
-                        }
-                      }}
-                      className="sr-only"
-                    />
-                    <span className="text-xs sm:text-sm font-semibold text-primary">
-                      {uploading ? "Subiendo foto…" : "+ Subir una foto"}
-                    </span>
-                    <span className="mt-1 text-xs text-texto/60">
-                      Sin fotos de documentos ni personas. Se publica igual sin foto.
-                    </span>
-                  </label>
-                )}
+                <PhotoReviewUpload value={photo} onChange={setPhoto} onBusy={setUploading} />
                 {fieldErrors.photoKey ? (
                   <p className="text-xs text-red-600 font-medium">{fieldErrors.photoKey}</p>
                 ) : null}
@@ -1612,6 +1411,7 @@ export function PublishForm({
         strikes={prohibitedModal.strikes}
         blocked={prohibitedModal.blocked}
         message={prohibitedModal.message}
+        showSecurityNotice={prohibitedModal.showSecurityNotice}
         onClose={() => setProhibitedModal((prev) => ({ ...prev, open: false }))}
       />
 

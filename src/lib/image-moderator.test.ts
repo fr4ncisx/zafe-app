@@ -39,6 +39,10 @@ async function imageBuffer(): Promise<Uint8Array> {
 }
 
 describe("moderateImageBuffer", () => {
+  it("blocks technical failures when the review pipeline requires a successful check", async () => {
+    const { moderateImageBuffer } = await loadModerator();
+    expect(await moderateImageBuffer(new Uint8Array([1, 2, 3]), true)).toEqual({ ok: false, reason: "unavailable" });
+  });
   beforeEach(() => {
     mocks.load.mockReset().mockImplementation(async (name) => ({
       classify: async () =>
