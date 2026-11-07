@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { signOutSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(): Promise<Response> {
-  const supabase = await createSupabaseServerClient();
-  await supabase.auth.signOut();
+  await signOutSession();
 
   return NextResponse.json(
     { ok: true },

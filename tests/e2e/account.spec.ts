@@ -160,7 +160,7 @@ test.describe("the account dialog", () => {
 
     // The screen never says whether that address has an account, because that
     // would turn this form into a way of finding out who is registered here.
-    await expect(dialog.getByText("Revisá tu correo.")).toBeVisible();
+    await expect(dialog.getByText("Buscá el enlace para entrar en tu correo.")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Usar otro correo" })).toBeVisible();
 
     // And it warns that the link only works in this browser, which is true: the
@@ -175,7 +175,7 @@ test.describe("the account dialog", () => {
 
     await field.fill(`nadie-${Date.now()}@zafe.test`);
     await dialog.getByRole("button", { name: "Recibir el enlace" }).click();
-    await expect(dialog.getByText("Revisá tu correo.")).toBeVisible();
+    await expect(dialog.getByText("Buscá el enlace para entrar en tu correo.")).toBeVisible();
 
     await dialog.getByRole("button", { name: "Usar otro correo" }).click();
 

@@ -23,14 +23,14 @@ import { mkdir } from "node:fs/promises";
  * accept.
  */
 
-/** Mailpit, where `bunx supabase start` collects everything Supabase sends. */
+/** Mailpit for testing email delivery. */
 const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
 
-/** One address for the whole run. Supabase would not care and neither do we. */
+/** One address for the whole run. */
 const DEFAULT_EMAIL = "e2e@zafe.test";
 
-/** The cookie `@supabase/ssr` writes for the session. */
-const SESSION_COOKIE = /^sb-.*-auth-token$/;
+/** The cookie written for the session. */
+const SESSION_COOKIE = /^(?:sb-.*-auth-token|zafe_dev_session|zafe_session)$/;
 
 /** Where the session is kept, shared by `global-setup.ts` and the config. */
 const DEFAULT_STATE = "tests/.auth/user.json";
@@ -94,34 +94,33 @@ async function readLink(since: number, email: string): Promise<string> {
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
 
-  throw new Error(
-    `No llegó ningún enlace a ${MAILPIT} para ${email}. ¿Está corriendo \`bunx supabase start\`?`,
-  );
+  throw new Error(`No llegó ningún enlace a ${MAILPIT} para ${email}.`);
 }
 
 async function signIn(page: Page, email: string): Promise<void> {
-  const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
-
-  // Two seconds of slack, so a message stamped marginally before the request was
-  // made still counts as new.
   const since = Date.now() - 2_000;
 
-  // Any page will do: the route only writes a cookie. `/` is the one that is
-  // already open, and it is where a visitor would start.
   await page.goto("/");
 
-  const asked = await page.request.post("/api/auth/otp", { data: { email } });
+  const asked = await page.request.post("/api/auth/otp", {
+    data: { email },
+    headers: { "x-zafe-dev-login": "1" },
+  });
+
+  if (asked.status() === 200) {
+    await page.goto("/");
+    if (!(await hasSession(page))) {
+      throw new Error("El login local no dejó ninguna cookie de sesión.");
+    }
+    return;
+  }
 
   if (asked.status() !== 202) {
     throw new Error(`El pedido del enlace respondió ${asked.status()} en vez de 202.`);
   }
 
   const link = await readLink(since, email);
-
-  // Following the link bounces through GoTrue and back into /auth/callback, which
-  // trades the code for cookies. Waiting for the landing page is what proves it
-  // worked, rather than trusting that the navigation happened.
-  await page.goto(`${supabase}/auth/v1/${link}`);
+  await page.goto(link);
   await page.waitForURL((url) => !url.searchParams.has("error"));
 
   if (!(await hasSession(page))) {
