@@ -19,13 +19,14 @@ import {
 import { publicPhotoKeyFromUrl } from "@/lib/public-photo-url";
 
 const PRESIGN_TTL_SECONDS = 120;
+export const PHOTO_CACHE_CONTROL = "public, max-age=3600, immutable";
 
 /**
  * Where the photos live.
  *
  * There is no fallback host and no region to build one from. The address is
  * configured, because every server this project talks to is an S3 compatible one
- * whose address is known: s3rver on a laptop, MinIO on a machine we choose. A
+ * whose address is known: local RustFS or a configured production service. A
  * default would only ever be right for one of them, and a default that is right
  * for one is a bug waiting for the other.
  */
@@ -39,11 +40,8 @@ export function createStorageClient(): S3Client {
       Path style addressing, which is `host/bucket/key` rather than
       `bucket.host/key`, and it is not negotiable here.
 
-      s3rver and MinIO both need it; a bucket in their host name is a bucket they
-      cannot resolve. Backblaze wanted the other one, which is the only reason this
-      used to be conditional. The provider is gone from the code, so the flag is
-      not a setting: a knob with one reachable position is a variable that will be
-      set wrongly. Putting it back is one line if a host ever needs the other style.
+      Local RustFS and the configured B2 endpoint use path-style addressing. Keep
+      it explicit so no request derives a bucket hostname from the region.
     */
     forcePathStyle: true,
     credentials: {
@@ -125,7 +123,6 @@ export async function presignPhotoUpload(input: {
     Bucket: env.OBJECT_STORAGE_BUCKET,
     Key: input.key,
     ContentType: input.contentType,
-    CacheControl: "public, max-age=31536000, immutable",
   });
 
   const url = await getSignedUrl(storageClient, command, {
@@ -133,6 +130,22 @@ export async function presignPhotoUpload(input: {
   });
 
   return { url, expiresIn: PRESIGN_TTL_SECONDS };
+}
+
+export async function storePhoto(input: {
+  key: string;
+  body: Uint8Array;
+  contentType: AllowedImageType;
+}): Promise<void> {
+  await storageClient.send(
+    new PutObjectCommand({
+      Bucket: env.OBJECT_STORAGE_BUCKET,
+      Key: input.key,
+      Body: input.body,
+      ContentType: input.contentType,
+      CacheControl: PHOTO_CACHE_CONTROL,
+    }),
+  );
 }
 
 /** Removes the object. Used when a photo is rejected and on listing delete. */

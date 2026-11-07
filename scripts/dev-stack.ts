@@ -7,71 +7,53 @@ const localEnvironment = {
   ...process.env,
   DATABASE_URL: localDatabaseUrl,
   DIRECT_URL: localDatabaseUrl,
-  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
-  SUPABASE_INTERNAL_URL: "http://127.0.0.1:54321",
   UPSTASH_REDIS_REST_URL: "http://127.0.0.1:8079",
   UPSTASH_REDIS_REST_TOKEN: "zafe-local-redis-token",
   LOCAL_REDIS_REST: "1",
-  S3RVER_ADDRESS: "127.0.0.1",
+  NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
+  OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:9000",
+  OBJECT_STORAGE_REGION: "us-east-1",
+  OBJECT_STORAGE_ACCESS_KEY_ID: "ZAFELOCAL",
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: "zafe-local-only-password",
+  OBJECT_STORAGE_BUCKET: "zafe-local",
+  OBJECT_STORAGE_PUBLIC_BASE_URL: "http://127.0.0.1:9000/zafe-local",
+  RUSTFS_ACCESS_KEY: "ZAFELOCAL",
+  RUSTFS_SECRET_KEY: "zafe-local-only-password",
+  RUSTFS_CORS_ALLOWED_ORIGINS:
+    "http://localhost:3000,http://127.0.0.1:3100",
+  ALLOW_PRIVATE_PHOTO_HOST: "1",
 };
 
-process.stdout.write("Starting Supabase local services.\n");
-const supabase = spawnSync(
-  "bunx",
-  ["--bun", "supabase", "start"],
-  { encoding: "utf8", shell },
-);
+process.stdout.write("Starting local infrastructure with Docker Compose (PostGIS, Redis, RustFS).\n");
 
-if (supabase.error) {
-  process.stderr.write(`${supabase.error.message}\n`);
-  process.exit(1);
-}
-
-if (supabase.status !== 0) {
-  process.stderr.write(supabase.stderr ?? "Supabase failed to start.\n");
-  process.exit(supabase.status ?? 1);
-}
-
-const status = spawnSync(
-  "bunx",
-  ["--bun", "supabase", "status", "-o", "env"],
-  { encoding: "utf8", shell },
-);
-
-if (status.error) {
-  process.stderr.write(`${status.error.message}\n`);
-  process.exit(1);
-}
-
-if (status.status !== 0) {
-  process.stderr.write(status.stderr ?? "Could not read Supabase local status.\n");
-  process.exit(status.status ?? 1);
-}
-
-const statusOutput = `${status.stdout ?? ""}\n${status.stderr ?? ""}`;
-const anonKey =
-  statusOutput.match(/^ANON_KEY=["']?([^"'\r\n]+)["']?$/m)?.[1] ?? "";
-
-if (anonKey.length < 20) {
-  process.stderr.write("Supabase did not return a valid anon key.\n");
-  process.exit(1);
-}
-
-process.stdout.write("Supabase local services are ready. Starting the app stack.\n");
-
-const redis = spawnSync("docker", ["compose", "up", "-d", "--wait"], {
+const compose = spawnSync("docker", ["compose", "up", "-d", "--wait"], {
   env: localEnvironment,
   shell,
   stdio: "inherit",
 });
 
-if (redis.error) {
-  process.stderr.write(`${redis.error.message}\n`);
+if (compose.error) {
+  process.stderr.write(`${compose.error.message}\n`);
   process.exit(1);
 }
 
-if (redis.status !== 0) {
-  process.exit(redis.status ?? 1);
+if (compose.status !== 0) {
+  process.exit(compose.status ?? 1);
+}
+
+const storage = spawnSync("bun", ["run", "storage:local"], {
+  env: localEnvironment,
+  shell,
+  stdio: "inherit",
+});
+
+if (storage.error) {
+  process.stderr.write(`${storage.error.message}\n`);
+  process.exit(1);
+}
+
+if (storage.status !== 0) {
+  process.exit(storage.status ?? 1);
 }
 
 for (const args of [
@@ -95,7 +77,7 @@ for (const args of [
 }
 
 const app = spawn("bun", ["run", "dev"], {
-  env: { ...localEnvironment, NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey },
+  env: localEnvironment,
   shell,
   stdio: "inherit",
 });

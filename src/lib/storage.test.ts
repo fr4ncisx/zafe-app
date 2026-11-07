@@ -7,7 +7,7 @@ const validEnv = {
   CONTACT_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
   TOKEN_SECRET: Buffer.alloc(32, 9).toString("base64"),
   OBJECT_STORAGE_REGION: "us-east-1",
-  OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:4568",
+  OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:9000",
   OBJECT_STORAGE_ACCESS_KEY_ID: "key-id",
   OBJECT_STORAGE_SECRET_ACCESS_KEY: "secret",
   OBJECT_STORAGE_BUCKET: "bucket",
@@ -75,7 +75,7 @@ describe("storage", () => {
       `.env` rather than a code change.
     */
     expect(storageEndpoint).toBe(env.OBJECT_STORAGE_ENDPOINT);
-    expect(storageEndpoint).toBe("http://127.0.0.1:4568");
+    expect(storageEndpoint).toBe("http://127.0.0.1:9000");
     expect(storageConfig.endpoint).toBe(storageEndpoint);
   });
 
@@ -83,10 +83,9 @@ describe("storage", () => {
     const { storageConfig } = await loadModule();
 
     /*
-      `host/bucket/key` rather than `bucket.host/key`. s3rver and MinIO cannot
-      resolve a bucket inside a host name, so this used to be derived from whether
-      an endpoint override was present and is now simply true: one reachable
-      position is not a setting.
+      `host/bucket/key` rather than `bucket.host/key`. Local RustFS and the B2
+      endpoint use this addressing, so it stays explicit instead of deriving
+      the mode from endpoint configuration.
     */
     expect(storageConfig.pathStyle).toBe(true);
   });
