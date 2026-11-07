@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { requireSession } from "./auth";
+import { makeTestTitle } from "../../../src/test/test-title";
 
 /**
  * Helpers for the end to end suite.
@@ -38,7 +39,7 @@ if (!existsSync(PHOTO_FIXTURE) || !existsSync(FAKE_PHOTO_FIXTURE) || !existsSync
 
 /** Unique per run, so specs never collide on a title search. */
 export function uniqueTitle(prefix: string): string {
-  return `${prefix} ${randomUUID().slice(0, 8)}`;
+  return makeTestTitle(prefix, randomUUID());
 }
 
 /** A tokenizer-friendly unique word for tests that aggregate tags globally. */
@@ -329,15 +330,16 @@ export function privateTokenFromSetCookie(setCookie: string | undefined): string
   return value.slice(value.indexOf(":") + 1);
 }
 
-/** Uploads through the real presign flow and waits for the server to answer. */
+/** Reviews and finalizes a photo through the real upload flow. */
 export async function uploadPhoto(page: Page, file: string): Promise<void> {
-  const input = page.getByLabel("Foto");
-
+  const input = page.getByLabel("Foto", { exact: true });
   await input.setInputFiles(file);
-
-  await expect(page.getByText("Foto lista para publicar", { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  if (file === FAKE_PHOTO_FIXTURE) {
+    await expect(page.getByRole("alert").filter({ hasText: "Elegí una foto" })).toBeVisible();
+    return;
+  }
+  await page.getByRole("button", { name: "Usar esta foto", exact: true }).click({ timeout: 45_000 });
+  await expect(page.getByText("Foto revisada y lista para publicar.", { exact: true })).toBeVisible({ timeout: 30_000 });
 }
 
 /**
@@ -345,8 +347,9 @@ export async function uploadPhoto(page: Page, file: string): Promise<void> {
  * fast, and click coordinates do not depend on the tiles being painted.
  */
 export async function blockMapTiles(page: Page): Promise<void> {
-  await page.route(/cartocdn\.com|basemaps\.|tile\.openstreetmap\.org/, (route) =>
-    route.abort(),
+  await page.route(
+    /cartocdn\.com|basemaps\.|tile\.openstreetmap\.org|arcgisonline\.com/,
+    (route) => route.abort(),
   );
 }
 
@@ -481,27 +484,20 @@ export async function seedListing(
       : PHOTO_FIXTURE;
 
   let photoKey: string | undefined;
-  let photoContentType: "image/jpeg" | undefined;
+  let photoContentType: "image/webp" | undefined;
+  let photoReceipt: string | undefined;
 
   if (photo) {
     const bytes = await readFile(photo);
-    const presign = await request.post("/api/uploads/presign", {
-      data: { contentType: "image/jpeg", sizeBytes: bytes.byteLength },
-    });
-
-    expect(presign.status()).toBe(201);
-
-    const { key, url } = (await presign.json()) as { key: string; url: string };
-
-    const upload = await request.put(url, {
-      headers: { "content-type": "image/jpeg" },
-      data: bytes,
-    });
-
-    expect(upload.status()).toBe(200);
-
-    photoKey = key;
-    photoContentType = "image/jpeg";
+    const analyzed = await request.post("/api/uploads/analyze", { headers: { "content-type": "image/jpeg" }, data: bytes });
+    expect(analyzed.status(), await analyzed.text()).toBe(200);
+    const analysis = await analyzed.json();
+    const finalized = await request.post("/api/uploads/finalize", { data: { image: analysis.image, receipt: analysis.receipt, boxes: [] } });
+    expect(finalized.status(), await finalized.text()).toBe(201);
+    const final = await finalized.json();
+    photoKey = final.key;
+    photoContentType = "image/webp";
+    photoReceipt = final.receipt;
   }
 
   const title = overrides.title ?? uniqueTitle("Aviso sembrado");
@@ -525,6 +521,7 @@ export async function seedListing(
       contactKind: overrides.contactKind ?? "WHATSAPP",
       photoKey,
       photoContentType,
+      photoReceipt,
     },
   });
 

@@ -15,7 +15,11 @@ import "leaflet/dist/leaflet.css";
 
 import type { LocationValue } from "@/components/publish/types";
 import { isPointInWaterBody } from "@/lib/geo-zones";
-import { MAP_ATTRIBUTION, cartoTileUrl, hasCartoApiKey } from "@/lib/map-tiles";
+import {
+  getMapAttribution,
+  getMapTileUrl,
+  type MapLayerMode,
+} from "@/lib/map-tiles";
 
 const pointIcon = L.divIcon({
   className: "zafe-pin",
@@ -121,7 +125,7 @@ export default function MapPicker({
   onPickPoint,
   className,
 }: MapPickerProps) {
-  const [usePublicFallback, setUsePublicFallback] = useState(false);
+  const [mapMode, setMapMode] = useState<MapLayerMode>("streets");
 
   const center = useMemo<[number, number]>(
     () => [value.lat, value.lng],
@@ -134,7 +138,32 @@ export default function MapPicker({
   );
 
   return (
-    <div className="flex h-full w-full flex-col gap-2">
+    <div className="relative flex h-full w-full flex-col gap-2">
+      <div className="absolute right-3 top-3 z-[400] flex overflow-hidden rounded-lg border border-borde/80 bg-white/95 p-0.5 shadow-card backdrop-blur-xs">
+        <button
+          type="button"
+          onClick={() => setMapMode("streets")}
+          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+            mapMode === "streets"
+              ? "bg-primary text-white shadow-xs"
+              : "text-texto hover:bg-neutral-100"
+          }`}
+        >
+          Calles
+        </button>
+        <button
+          type="button"
+          onClick={() => setMapMode("satellite")}
+          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+            mapMode === "satellite"
+              ? "bg-primary text-white shadow-xs"
+              : "text-texto hover:bg-neutral-100"
+          }`}
+        >
+          Satélite
+        </button>
+      </div>
+
       <MapContainer
         center={center}
         zoom={13}
@@ -150,16 +179,10 @@ export default function MapPicker({
           kind={value.kind}
         />
         <TileLayer
-          url={cartoTileUrl(usePublicFallback)}
-          attribution={MAP_ATTRIBUTION}
+          key={mapMode}
+          url={getMapTileUrl(mapMode)}
+          attribution={getMapAttribution(mapMode)}
           maxZoom={19}
-          eventHandlers={{
-            tileerror: () => {
-              if (hasCartoApiKey) {
-                setUsePublicFallback(true);
-              }
-            },
-          }}
         />
         <ClickHandler
           kind={value.kind}
@@ -173,6 +196,8 @@ export default function MapPicker({
         {value.kind === "ROUTE" ? (
           <Marker
             position={[value.lat, value.lng]}
+            title="Ubicación del recorrido"
+            keyboard={false}
             icon={pointIcon}
             interactive={false}
           />
@@ -180,6 +205,7 @@ export default function MapPicker({
           <>
             <Marker
               position={[value.lat, value.lng]}
+              title="Ubicación del aviso: arrastrá el marcador o buscá una dirección"
               icon={isWater ? errorIcon : pointIcon}
               draggable={true}
               eventHandlers={{
@@ -209,13 +235,6 @@ export default function MapPicker({
           </>
         )}
       </MapContainer>
-      {process.env.NODE_ENV !== "production" &&
-      hasCartoApiKey &&
-      usePublicFallback ? (
-        <p className="text-xs text-texto/60" role="status">
-          No se pudo validar la clave de mapas; se usa el mapa público.
-        </p>
-      ) : null}
     </div>
   );
 }

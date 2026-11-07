@@ -1,16 +1,13 @@
 "use client";
 
 import L from "leaflet";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Circle, MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
 
 import "leaflet/dist/leaflet.css";
 
 import type { ListingGeometry } from "@/services/listing-queries";
-import { cartoTileUrl, hasCartoApiKey } from "@/lib/map-tiles";
-
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+import { getMapAttribution, getMapTileUrl } from "@/lib/map-tiles";
 
 const pointIcon = L.divIcon({
   className: "zafe-pin",
@@ -31,7 +28,6 @@ function FrameShape({ geometry }: { geometry: ListingGeometry }) {
 
 export default function ReadOnlyMap({ geometry }: { geometry: ListingGeometry }) {
   const center: [number, number] = [geometry.lat, geometry.lng];
-  const [usePublicFallback, setUsePublicFallback] = useState(false);
 
   return (
     <div className="flex flex-col gap-2">
@@ -45,20 +41,13 @@ export default function ReadOnlyMap({ geometry }: { geometry: ListingGeometry })
         className="h-64 w-full overflow-hidden rounded-card border border-borde"
       >
         <TileLayer
-          url={cartoTileUrl(usePublicFallback)}
-          attribution={ATTRIBUTION}
+          url={getMapTileUrl("streets")}
+          attribution={getMapAttribution("streets")}
           maxZoom={19}
-          eventHandlers={{
-            tileerror: () => {
-              if (hasCartoApiKey) {
-                setUsePublicFallback(true);
-              }
-            },
-          }}
         />
         <FrameShape geometry={geometry} />
 
-        <Marker position={center} icon={pointIcon} />
+        <Marker position={center} icon={pointIcon} title="Ubicación del aviso" interactive={false} keyboard={false} />
         {geometry.kind === "AREA" && geometry.radiusM ? (
           <Circle
             center={center}
@@ -67,13 +56,6 @@ export default function ReadOnlyMap({ geometry }: { geometry: ListingGeometry })
           />
         ) : null}
       </MapContainer>
-      {process.env.NODE_ENV !== "production" &&
-      hasCartoApiKey &&
-      usePublicFallback ? (
-        <p className="text-xs text-texto/60" role="status">
-          No se pudo validar la clave de mapas; se usa el mapa público.
-        </p>
-      ) : null}
     </div>
   );
 }

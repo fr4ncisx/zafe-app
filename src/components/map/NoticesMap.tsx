@@ -16,7 +16,11 @@ import { Bus, Eye, MapPin, MessageCircle, Package, Search, X } from "lucide-reac
 
 import "leaflet/dist/leaflet.css";
 
-import { cartoTileUrl, hasCartoApiKey } from "@/lib/map-tiles";
+import {
+  getMapAttribution,
+  getMapTileUrl,
+  type MapLayerMode,
+} from "@/lib/map-tiles";
 import { listingPath } from "@/lib/slug";
 import {
   computeClusters,
@@ -25,8 +29,6 @@ import {
 } from "@/lib/map-clustering";
 import type { ListingPage, PublicListing } from "@/services/listing-queries";
 
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 const SANTA_FE_CENTER: [number, number] = [-31.6333, -60.7];
 const MAX_CLUSTER_EXPANSION_ZOOM = 19;
 
@@ -104,7 +106,7 @@ export function NoticesMap({ initialPage }: NoticesMapProps) {
   const [dbListings, setDbListings] = useState<ClusterableItem[]>(() =>
     initialPage.items.map(toClusterableItem),
   );
-  const [usePublicFallback, setUsePublicFallback] = useState(false);
+  const [mapMode, setMapMode] = useState<MapLayerMode>("streets");
   const [loading, setLoading] = useState(initialPage.page < initialPage.totalPages);
   const [loadError, setLoadError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -208,6 +210,31 @@ export function NoticesMap({ initialPage }: NoticesMapProps) {
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-card border border-borde bg-white shadow-card">
+      <div className="absolute right-3 top-3 z-[400] flex overflow-hidden rounded-lg border border-borde/80 bg-white/95 p-0.5 shadow-card backdrop-blur-xs">
+        <button
+          type="button"
+          onClick={() => setMapMode("streets")}
+          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+            mapMode === "streets"
+              ? "bg-primary text-white shadow-xs"
+              : "text-texto hover:bg-neutral-100"
+          }`}
+        >
+          Calles
+        </button>
+        <button
+          type="button"
+          onClick={() => setMapMode("satellite")}
+          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+            mapMode === "satellite"
+              ? "bg-primary text-white shadow-xs"
+              : "text-texto hover:bg-neutral-100"
+          }`}
+        >
+          Satélite
+        </button>
+      </div>
+
       <MapContainer
         center={SANTA_FE_CENTER}
         maxZoom={MAX_CLUSTER_EXPANSION_ZOOM}
@@ -216,16 +243,10 @@ export function NoticesMap({ initialPage }: NoticesMapProps) {
         className="h-full w-full"
       >
         <TileLayer
-          url={cartoTileUrl(usePublicFallback)}
-          attribution={ATTRIBUTION}
+          key={mapMode}
+          url={getMapTileUrl(mapMode)}
+          attribution={getMapAttribution(mapMode)}
           maxZoom={MAX_CLUSTER_EXPANSION_ZOOM}
-          eventHandlers={{
-            tileerror: () => {
-              if (hasCartoApiKey) {
-                setUsePublicFallback(true);
-              }
-            },
-          }}
         />
         <MapZoomTracker onZoomChange={handleZoomChange} />
 
@@ -245,6 +266,7 @@ export function NoticesMap({ initialPage }: NoticesMapProps) {
           return (
             <Marker
               key={item.id}
+              title={item.title}
               position={[item.lat, item.lng]}
               icon={createSingleMarkerIcon(item)}
             >
@@ -308,6 +330,7 @@ export function NoticesMap({ initialPage }: NoticesMapProps) {
 
                   <div className="flex items-center gap-2 pt-1 border-t border-borde">
                     <Link
+                  prefetch={false}
                       href={listingPath(item.id, item.title)}
                       className="zafe-map-popup-btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-primary-dark"
                     >
@@ -315,6 +338,7 @@ export function NoticesMap({ initialPage }: NoticesMapProps) {
                       <span>Ver aviso</span>
                     </Link>
                     <Link
+                  prefetch={false}
                       href={listingPath(item.id, item.title)}
                       className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-borde bg-white px-3 py-2 text-xs font-semibold text-texto shadow-sm transition-colors hover:border-primary hover:text-primary"
                     >
@@ -332,9 +356,9 @@ export function NoticesMap({ initialPage }: NoticesMapProps) {
       {selectedCluster ? (
         <section
           aria-label={`${selectedCluster.count} avisos en esta zona`}
-          className="zafe-map-cluster-panel absolute bottom-3 left-3 right-3 flex max-h-96 flex-col overflow-hidden rounded-2xl border border-borde bg-white shadow-float sm:bottom-4 sm:left-auto sm:right-4 sm:top-4 sm:w-96"
+          className="zafe-map-cluster-panel absolute bottom-3 left-3 right-3 flex max-h-[min(24rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-borde bg-white shadow-float sm:bottom-4 sm:left-auto sm:right-4 sm:top-4 sm:max-h-[min(24rem,calc(100%-2rem))] sm:w-96"
         >
-          <header className="flex items-center justify-between gap-3 border-b border-borde px-4 py-3">
+          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-borde px-4 py-3">
             <div>
               <p className="text-xs font-semibold text-texto/70">Avisos en esta zona</p>
               <h2 className="text-base font-bold text-texto">
@@ -350,10 +374,11 @@ export function NoticesMap({ initialPage }: NoticesMapProps) {
               <X aria-hidden="true" size={18} />
             </button>
           </header>
-          <ul className="flex flex-col gap-1 overflow-y-auto p-2">
+          <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto p-2">
             {selectedCluster.items.map((item) => (
               <li key={item.id}>
                 <Link
+                  prefetch={false}
                   className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-fondo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   href={listingPath(item.id, item.title)}
                 >
@@ -429,6 +454,7 @@ function ClusterMarker({
   return (
     <Marker
       position={[cluster.lat, cluster.lng]}
+      title={`${cluster.count} avisos en esta zona`}
       icon={icon}
       eventHandlers={{
         click: () => onExpand(map, cluster),

@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { buildCartoTileUrl } from "./map-tiles";
+import {
+  ESRI_WORLD_IMAGERY_TILES,
+  ESRI_WORLD_STREET_TILES,
+  getMapAttribution,
+  getMapTileUrl,
+} from "./map-tiles";
 
-describe("buildCartoTileUrl", () => {
-  it("encodes the public key in the CARTO tile URL", () => {
-    expect(buildCartoTileUrl("key with spaces")).toContain(
-      "key=key%20with%20spaces",
-    );
+describe("map tiles", () => {
+  it("provides stable Esri street tiles for street mode", () => {
+    expect(getMapTileUrl("streets")).toBe(ESRI_WORLD_STREET_TILES);
+    expect(getMapAttribution("streets")).toContain("Esri");
+    expect(getMapAttribution("streets")).toContain("OpenStreetMap");
   });
 
-  it("falls back to the public tile URL without a key", () => {
-    expect(buildCartoTileUrl(undefined)).not.toContain("api_key");
-    expect(buildCartoTileUrl("invalid", true)).not.toContain("api_key");
+  it("provides high-resolution satellite imagery tiles for satellite mode", () => {
+    expect(getMapTileUrl("satellite")).toBe(ESRI_WORLD_IMAGERY_TILES);
+    expect(getMapAttribution("satellite")).toContain("Esri");
+    expect(getMapAttribution("satellite")).toContain("Source: Esri");
   });
 });
