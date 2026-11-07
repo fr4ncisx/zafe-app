@@ -58,6 +58,7 @@ test.describe("the account, told truthfully", () => {
 
       await mine.click();
       await expect(page.getByText(listing.title)).toBeVisible();
+      expect((await page.request.get(listing.path)).status()).toBe(200);
     } finally {
       await deleteAll(page.request, [listing]);
     }

@@ -8,7 +8,6 @@ import {
   blockMapTiles,
   clickMap,
   deleteListing,
-  formAlert,
   fillPublishForm,
   mapContainer,
   privateTokenFromSetCookie,
@@ -253,15 +252,11 @@ test.describe("publish form", () => {
     await advanceToLocationStep(page);
     await advanceToContactStep(page);
 
-    const watcher = watchRequests(page, (url) => url.includes("/api/uploads/presign"));
+    const watcher = watchRequests(page, (url) => url.includes("/api/uploads/analyze"));
 
-    await page.getByLabel("Foto").setInputFiles(TEXT_FIXTURE);
+    await page.getByLabel("Foto", { exact: true }).setInputFiles(TEXT_FIXTURE);
 
-    await page.waitForTimeout(500);
-
-    await expect(formAlert(page)).toHaveText(
-      "La foto tiene que ser JPG, PNG, WebP o AVIF.",
-    );
+    await expect(page.getByRole("alert").filter({ hasText: "Elegí una foto" })).toHaveText("Elegí una foto JPG, PNG, WebP o AVIF de hasta 5 MB.");
 
     await expect(page.getByText("Foto lista para publicar", { exact: true })).toHaveCount(0);
 
@@ -281,11 +276,8 @@ test.describe("publish form", () => {
       photo: FAKE_PHOTO_FIXTURE,
     });
 
-    await page.getByRole("button", { name: "Publicar aviso" }).click();
-
-    const rejectedPhoto = page.getByRole("alertdialog");
-    await expect(rejectedPhoto).toBeVisible();
-    await expect(rejectedPhoto).toContainText("Ese archivo no es una imagen válida.");
+    await expect(page.getByRole("alert").filter({ hasText: "Elegí una foto" })).toBeVisible();
+    await expect(page.getByText("Foto revisada y lista para publicar.")).toHaveCount(0);
     await expect(page).toHaveURL(/\/publish$/);
   });
 
@@ -318,7 +310,7 @@ test.describe("publish form", () => {
       await page.getByRole("button", { name: "Listo, ya lo copié" }).click();
       await expect(page).toHaveURL(/\/published$/);
       await expect(
-        page.getByRole("heading", { name: "Aviso activo" }),
+        page.getByRole("heading", { name: "Volvé a tus avisos" }),
       ).toBeVisible();
       await expect(page.getByText(/El enlace privado ya no se muestra acá/)).toBeVisible();
       await expect(
@@ -327,7 +319,7 @@ test.describe("publish form", () => {
 
       await page.goto("/published");
       await expect(
-        page.getByRole("heading", { name: "Aviso activo" }),
+        page.getByRole("heading", { name: "Volvé a tus avisos" }),
       ).toBeVisible();
     } finally {
       await deleteListing(request, listing);

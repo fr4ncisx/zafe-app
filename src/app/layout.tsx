@@ -6,7 +6,7 @@ import { AccountProvider } from "@/components/account/AccountProvider";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { ScrollRestorer } from "@/components/layout/ScrollRestorer";
-import { readUserSummary } from "@/lib/supabase/server";
+import { readUserSummary } from "@/lib/auth";
 import { siteDescription, siteName, siteUrl } from "@/lib/site";
 
 import "./globals.css";
@@ -80,13 +80,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           One account dialog for the whole site, mounted here because the two
           gated flows are a form and a button on a notice, and neither can be the
           owner of the dialog it has to open. It renders nothing until something
-          asks for it, and the supabase client it needs is imported the moment
-          somebody presses the Google button.
+          asks for it.
         */}
         <AccountProvider>
           <ScrollRestorer />
           <SiteHeader user={user} />
-          <main className="mx-auto w-full max-w-2xl flex-1 px-3 py-4 sm:px-5 sm:py-6">
+          <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 scroll-mt-20 px-3 py-4 focus-visible:outline-2 focus-visible:outline-primary sm:px-5 sm:py-6">
             {children}
           </main>
           <SiteFooter />

@@ -10,7 +10,7 @@ import { TOKEN_COOKIE, TOKEN_COOKIE_PATH, parsePendingToken } from "@/lib/token-
 import { CopyPrivateLinkButton } from "@/app/published/CopyPrivateLinkButton";
 
 export const metadata: Metadata = {
-  title: "Aviso publicado",
+  title: "Avisos y enlace privado",
   robots: { index: false, follow: false },
 };
 
@@ -43,10 +43,10 @@ async function PublishedContent() {
     <section className="flex flex-col items-center text-center gap-6 py-6 max-w-md mx-auto w-full px-4">
       <div className="flex flex-col items-center gap-2 text-center">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-texto">
-          Tu aviso ya está publicado
+          {pending ? "Tu aviso ya está publicado" : "Encontrá tus avisos"}
         </h1>
         <p className="text-sm sm:text-base text-texto/80 max-w-sm">
-          Ya podés encontrarlo en el listado y en el mapa.
+          {pending ? "Ya podés encontrarlo en el listado y en el mapa." : "Volvé a lo que publicaste desde tu cuenta."}
         </p>
       </div>
 
@@ -86,11 +86,12 @@ async function PublishedContent() {
       ) : (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-borde bg-white p-5 sm:p-6 shadow-2xs w-full text-center">
           <h2 className="text-base font-bold text-texto">
-            Aviso activo
+            Volvé a tus avisos
           </h2>
           <p className="text-xs sm:text-sm text-texto/80 leading-relaxed max-w-sm">
-            El enlace privado ya no se muestra acá. Encontrá el aviso en «Mis avisos» para marcarlo como resuelto. Para borrarlo, necesitás el enlace que guardaste al publicar.
+            El enlace privado ya no se muestra acá. Si publicaste un aviso, encontralo en «Mis avisos» para marcarlo como resuelto. Para borrarlo, necesitás el enlace que guardaste al publicar.
           </p>
+          <Link href="/my-listings" className="mt-2 inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Ver mis avisos</Link>
         </div>
       )}
 

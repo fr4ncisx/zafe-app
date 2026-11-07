@@ -44,7 +44,7 @@ vi.mock("@/lib/rate-limit", () => ({
   },
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/lib/auth", () => ({
   readSession: mocks.readSession,
 }));
 

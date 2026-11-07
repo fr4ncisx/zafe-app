@@ -218,7 +218,7 @@ export function SearchFilters({
       <details className="group rounded-card border border-borde bg-white/70 px-3">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 font-semibold text-texto marker:hidden">
           <span>Filtros</span>
-          <span className="flex items-center gap-2 text-xs font-normal text-texto/60">
+          <span className="flex items-center gap-2 text-xs font-normal text-texto/70">
             {activeFilterCount > 0
               ? `${activeFilterCount} aplicados`
               : "Sin filtros"}
@@ -231,7 +231,7 @@ export function SearchFilters({
 
         <div className="flex flex-col gap-3 border-t border-borde py-3">
           <nav aria-label="Orden" className="flex flex-wrap items-center gap-2">
-            <span aria-hidden="true" className="text-sm text-texto/60">
+            <span aria-hidden="true" className="text-sm text-texto/70">
               Orden
             </span>
             {orders.map(({ value, label }) => (
@@ -248,7 +248,7 @@ export function SearchFilters({
           </nav>
 
           <nav aria-label="Fecha de publicación" className="flex flex-wrap items-center gap-2">
-            <span aria-hidden="true" className="text-sm text-texto/60">
+            <span aria-hidden="true" className="text-sm text-texto/70">
               Publicado
             </span>
             {dates.map(({ from, to, label }) => {
@@ -273,7 +273,7 @@ export function SearchFilters({
           </nav>
 
           <nav aria-label="Tipo de ubicación" className="flex flex-wrap items-center gap-2">
-            <span aria-hidden="true" className="text-sm text-texto/60">
+            <span aria-hidden="true" className="text-sm text-texto/70">
               Tipo de ubicación
             </span>
             {LOCATION_KIND_OPTIONS.map(({ value, label }) => (
@@ -294,7 +294,7 @@ export function SearchFilters({
 
           {tags.length > 0 ? (
             <nav aria-label="Etiquetas" className="flex flex-wrap items-center gap-2">
-              <span aria-hidden="true" className="text-sm text-texto/60">
+              <span aria-hidden="true" className="text-sm text-texto/70">
                 Etiquetas
               </span>
               {tags.map(({ tag, count }) => {
@@ -321,7 +321,7 @@ export function SearchFilters({
 
           {categories.length > 0 ? (
             <nav aria-label="Categoría" className="flex flex-wrap items-center gap-2">
-              <span aria-hidden="true" className="text-sm text-texto/60">
+              <span aria-hidden="true" className="text-sm text-texto/70">
                 {type === "LOST" ? "Qué se perdió" : "Qué encontraron"}
               </span>
               {categories.map((entry) => (
@@ -344,7 +344,7 @@ export function SearchFilters({
         </div>
       </details>
 
-      <p className="px-1 text-xs text-texto/60" aria-live="polite">
+      <p className="px-1 text-xs text-texto/70" aria-live="polite">
         {total === 1 ? "1 aviso" : `${total} avisos`}
       </p>
     </div>
@@ -367,9 +367,10 @@ export function ListingGrid({
             Todavía no hay avisos que coincidan
           </p>
           <p className="mt-1 text-texto/70">
-            Probá con otra búsqueda, o publicá el primero con el botón de abajo.
+            Probá con otra búsqueda o publicá un aviso para que puedan ayudarte.
           </p>
         </div>
+        <Link href="/publish" className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Publicar un aviso</Link>
       </div>
     );
   }

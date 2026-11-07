@@ -39,15 +39,18 @@ export function relativeTime(
 export function ListingCard({
   listing,
   eager = false,
+  imageSizes = "(max-width: 640px) 33vw, 224px",
 }: {
   listing: PublicListing;
   eager?: boolean;
+  imageSizes?: string;
 }) {
   const resolved = listing.status === "RESOLVED";
 
   return (
     <article className="group relative aspect-[239/319] min-h-36 w-full overflow-hidden rounded-lg bg-texto transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-card sm:rounded-card">
       <Link
+        prefetch={false}
         href={listingPath(listing.id, listing.title)}
         className="absolute inset-0 block focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-white"
       >
@@ -56,7 +59,7 @@ export function ListingCard({
             src={listing.photoUrl}
             alt={listing.title}
             fill
-            sizes="(max-width: 640px) 33vw, 224px"
+            sizes={imageSizes}
             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             loading={eager ? "eager" : "lazy"}
           />
@@ -73,8 +76,9 @@ export function ListingCard({
           </p>
         </div>
 
+        <div className="absolute inset-x-1.5 top-1.5 flex flex-wrap items-start justify-between gap-1 sm:inset-x-2 sm:top-2">
         <span
-          className={`absolute left-1.5 top-1.5 sm:left-2 sm:top-2 rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-semibold ${
+          className={`rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-semibold ${
             listing.type === "LOST"
               ? "bg-perdido text-white"
               : "bg-encontrado text-white"
@@ -83,10 +87,11 @@ export function ListingCard({
           {TYPE_LABEL[listing.type]}
         </span>
         {resolved ? (
-          <span className="absolute right-1.5 top-1.5 sm:right-2 sm:top-2 rounded-full bg-hoja-dark px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-white">
+          <span className="ml-auto rounded-full bg-hoja-dark px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-white">
             Resuelto
           </span>
         ) : null}
+        </div>
       </Link>
     </article>
   );

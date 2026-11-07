@@ -59,7 +59,7 @@ export function ApiDocsClient() {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
             <div className="rounded-2xl border border-borde bg-fondo p-4">
               <p className="text-2xl font-bold tracking-tight text-texto">{apiEndpoints.length}</p>
-              <p className="mt-1 text-sm font-medium text-texto/80">Endpoints disponibles</p>
+              <p className="mt-1 text-sm font-medium text-texto/80">Operaciones documentadas</p>
             </div>
             <div className="rounded-2xl border border-borde bg-fondo p-4">
               <p className="text-2xl font-bold tracking-tight text-texto">{apiTags.length}</p>
@@ -116,7 +116,7 @@ export function ApiDocsClient() {
                 Categorías
               </p>
               <div
-                className="flex items-center gap-2 overflow-x-auto pb-1"
+                className="flex flex-wrap items-center gap-2 pb-1"
                 role="group"
                 aria-label="Filtrar por categoría"
               >

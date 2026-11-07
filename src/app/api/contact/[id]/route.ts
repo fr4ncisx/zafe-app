@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { checkBlacklistedRequest, unauthorized, withRateLimit } from "@/lib/guards";
 import { getClientIp, rateLimitKey } from "@/lib/rate-limit";
 import { badRequest, notFound, tooManyRequests } from "@/lib/problem";
-import { readSession } from "@/lib/supabase/server";
+import { readSession } from "@/lib/auth";
 import { revealContact } from "@/services/listing-lifecycle";
 import { listingIdSchema } from "@/validations/listing";
 

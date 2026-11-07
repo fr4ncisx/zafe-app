@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { LifecycleActions } from "@/components/post/LifecycleActions";
-import { getPublicListing } from "@/services/listing-queries";
+import { getPublicListing } from "@/app/post/listing-data";
 import { listingIdSchema } from "@/validations/listing";
 
 export const metadata: Metadata = {

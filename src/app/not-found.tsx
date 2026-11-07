@@ -18,7 +18,7 @@ export default function NotFound() {
           No encontramos esta página
         </h1>
         <p className="max-w-2xl text-lg text-texto/80">
-          Puede que el aviso se haya resuelto o no exista.
+          Revisá el enlace o buscá el aviso que necesitás.
         </p>
       </div>
 
@@ -31,7 +31,7 @@ export default function NotFound() {
           name="q"
           type="search"
           placeholder="Buscar por nombre, objeto o mascota"
-          className="w-full rounded-md border border-borde bg-white px-4 py-2 text-texto placeholder:text-texto/50"
+          className="w-full rounded-md border border-borde bg-white px-4 py-2 text-texto placeholder:text-texto/70"
         />
         <button
           type="submit"

@@ -14,7 +14,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 import { CloverLogo } from "@/components/brand/CloverLogo";
@@ -69,6 +69,9 @@ export function PostStory({
   previous,
   next,
 }: PostStoryProps) {
+  const panelTitleId = useId();
+  const resolvedStatusId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const router = useRouter();
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -104,6 +107,7 @@ export function PostStory({
       setIsResolved(true);
       setModal(null);
       router.refresh();
+      requestAnimationFrame(() => headingRef.current?.focus());
     } catch {
       setResolveError("Falló la conexión al resolver el aviso.");
       setResolving(false);
@@ -136,7 +140,7 @@ export function PostStory({
 
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && sheetRef.current?.contains(document.activeElement)) {
         setModal(null);
       }
     }
@@ -198,6 +202,24 @@ export function PostStory({
       return runSpringMorph(sheetRef.current, originRect);
     }
   }, [modal, originRect]);
+
+  useEffect(() => {
+    if (!modal || !sheetRef.current) return;
+    const panel = sheetRef.current;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const controls = () => Array.from(panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]')).filter((node) => node.getClientRects().length > 0);
+    controls()[0]?.focus();
+    function trapFocus(event: KeyboardEvent) {
+      if (event.key !== "Tab" || !panel.contains(document.activeElement)) return;
+      const items = controls();
+      const first = items[0], last = items.at(-1);
+      if (!first || !last) { event.preventDefault(); return; }
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+    window.addEventListener("keydown", trapFocus);
+    return () => { window.removeEventListener("keydown", trapFocus); if (trigger?.isConnected) trigger.focus(); };
+  }, [modal]);
 
   function handleShare() {
     fetch(`/api/posts/${listing.id}/share`, { method: "POST" })
@@ -302,9 +324,9 @@ export function PostStory({
           }}
         />
 
-        <header className="absolute inset-x-0 top-0 z-10 flex flex-col p-4 text-white">
-          <div className="relative flex min-h-[36px] w-full items-center justify-between">
-            <div className="flex items-center gap-2">
+        <header className="absolute inset-x-0 top-0 z-10 flex flex-col bg-gradient-to-b from-black/75 to-black/60 p-4 text-white">
+          <div className="relative grid min-h-9 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span
                 className={`rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm ${
                   listing.type === "LOST"
@@ -315,13 +337,13 @@ export function PostStory({
                 {listing.type === "LOST" ? "Perdido" : "Encontrado"}
               </span>
               {isResolved ? (
-                <span className="rounded-full bg-hoja-dark px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
+                <span id={resolvedStatusId} className="rounded-full bg-hoja-dark px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
                   Resuelto
                 </span>
               ) : null}
             </div>
 
-            <div className="absolute left-1/2 -translate-x-1/2 flex items-center">
+            <div className="flex items-center justify-center">
               <Link
                 href="/"
                 aria-label="Ir al inicio"
@@ -334,7 +356,7 @@ export function PostStory({
               </Link>
             </div>
 
-            <div className="flex items-center">
+            <div className="flex items-center justify-end">
               <Link
                 href={listing.type === "FOUND" ? "/?type=FOUND" : "/"}
                 onClick={handleClose}
@@ -347,9 +369,10 @@ export function PostStory({
           </div>
 
           <div className="mt-2.5 min-w-0">
-            <h1 className="line-clamp-2 text-xl font-bold leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
+            <h1 ref={headingRef} tabIndex={-1} aria-describedby={isResolved ? resolvedStatusId : undefined} className="line-clamp-2 rounded text-xl font-bold leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               {listing.title}
             </h1>
+            {isOwner && !isResolved && <button type="button" onClick={(event) => openActionModal("details", event)} className="mt-1 min-h-6 rounded text-left text-xs font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ver detalles del aviso</button>}
             <div className="mt-1 flex items-center gap-3 text-xs text-white/90 drop-shadow-sm">
               <span>{relativeTime(listing.createdAt)}</span>
               <span className="inline-flex items-center gap-1">
@@ -415,7 +438,7 @@ export function PostStory({
         ) : null}
 
         <div className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-center p-4">
-          <nav aria-label="Acciones de la publicación" className="grid w-full max-w-sm grid-cols-4 gap-2">
+          <nav aria-label="Acciones de la publicación" className={`grid w-full max-w-sm gap-2 ${isResolved ? "grid-cols-3" : "grid-cols-4"}`}>
             <StoryAction
               icon={<MapPin aria-hidden="true" size={19} />}
               label="Mapa"
@@ -433,13 +456,7 @@ export function PostStory({
                 label="Ver contacto"
                 onClick={(e) => openActionModal("contact", e)}
               />
-            ) : (
-              <StoryAction
-                icon={<Info aria-hidden="true" size={19} />}
-                label="Detalles"
-                onClick={(e) => openActionModal("details", e)}
-              />
-            )}
+            ) : null}
             <ShareButton
               title={listing.title}
               url={url}
@@ -455,7 +472,7 @@ export function PostStory({
             ) : (
               <StoryAction
                 icon={<Info aria-hidden="true" size={19} />}
-                label="Info"
+                label="Detalles"
                 onClick={(e) => openActionModal("details", e)}
               />
             )}
@@ -465,6 +482,7 @@ export function PostStory({
         {modal ? (
           <div
             aria-modal="true"
+            aria-labelledby={panelTitleId}
             className="absolute inset-0 z-20 flex items-end bg-black/45 p-3 backdrop-blur-[2px]"
             role="dialog"
             onMouseDown={(event) => {
@@ -478,7 +496,7 @@ export function PostStory({
               className="max-h-[82%] w-full overflow-y-auto rounded-card bg-fondo p-4 text-texto shadow-float"
             >
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold">
+                <h2 id={panelTitleId} className="text-lg font-semibold">
                   {modal === "map"
                     ? "Dónde buscarlo"
                     : modal === "contact"
@@ -529,7 +547,7 @@ export function PostStory({
                   </p>
 
                   {resolveError ? (
-                    <div className="rounded-lg bg-alerta/10 p-3 text-xs font-medium text-alerta">
+                    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
                       {resolveError}
                     </div>
                   ) : null}
@@ -539,7 +557,7 @@ export function PostStory({
                       type="button"
                       disabled={resolving}
                       onClick={() => handleResolveOwner("RECOVERED")}
-                      className="flex-1 rounded-full bg-hoja-dark py-3 text-sm font-semibold text-white shadow-card transition-colors hover:bg-hoja disabled:opacity-50"
+                      className="flex-1 rounded-full bg-hoja-dark py-3 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-dark disabled:opacity-50"
                     >
                       {resolving
                         ? "Actualizando..."
@@ -571,7 +589,7 @@ export function PostStory({
                     autoReveal
                   />
                   {!isOwner ? (
-                    <p className="text-xs text-texto/60 mt-2">
+                    <p className="text-xs text-texto/70 mt-2">
                       Pedir el contacto no resuelve el aviso ni cambia sus fechas: sólo le avisa a quien lo publicó que hay alguien interesado. El aviso lo cierra su dueño.
                     </p>
                   ) : null}
@@ -580,6 +598,7 @@ export function PostStory({
 
               {modal === "details" ? (
                 <div className="flex flex-col gap-4">
+                  <p className="break-words font-semibold">{listing.title}</p>
                   <p className="whitespace-pre-line leading-relaxed text-texto/85">
                     {listing.description}
                   </p>

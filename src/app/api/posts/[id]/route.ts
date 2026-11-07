@@ -1,5 +1,5 @@
 import { badRequest, notFound, problemResponse } from "@/lib/problem";
-import { readSession } from "@/lib/supabase/server";
+import { readSession } from "@/lib/auth";
 import { deleteListing } from "@/services/listing-lifecycle";
 import { listingIdSchema } from "@/validations/listing";
 

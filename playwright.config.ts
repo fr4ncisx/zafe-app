@@ -4,7 +4,6 @@ import { assertDisposableE2EDatabase } from "./src/test/e2e-database-safety";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const STORAGE_PORT = Number(process.env.S3RVER_PORT ?? 4568);
 const isCI = Boolean(process.env.CI);
 
 assertDisposableE2EDatabase({
@@ -28,9 +27,9 @@ const AUTH_STATE = "tests/.auth/user.json";
  * End to end tests exercise what an ordinary visitor does: browse, search,
  * publish, reveal a contact, and manage a notice through the private link.
  *
- * Two extra servers are started alongside the app:
- *   - a local S3 server, so the presigned upload path is real
- *   - the Next.js production build, so the tests run what Vercel would run
+ * The local RustFS container must be healthy and its bucket initialized before
+ * the tests start. Playwright starts the production build so it exercises the
+ * same application mode used after deployment.
  *
  * The database is expected to be a PostGIS instance reachable through
  * DATABASE_URL, and the image fixtures come from `bun run fixtures:images`.
@@ -71,19 +70,11 @@ export default defineConfig({
       name: "mobile-chromium",
       // Pixel 5 viewport with touch, which is how most visitors will read it.
       use: { ...devices["Pixel 5"] },
-      testMatch: /responsive\.spec\.ts/,
+      testMatch: /(?:responsive|photo-review|layout-consistency)\.spec\.ts/,
     },
   ],
 
   webServer: [
-    {
-      command: "bun run storage:local",
-      url: `http://127.0.0.1:${STORAGE_PORT}`,
-      reuseExistingServer: false,
-      stdout: "ignore",
-      stderr: "pipe",
-      timeout: 60_000,
-    },
     {
       command: `bun run build && bun run start --port ${PORT}`,
       url: BASE_URL,
@@ -99,6 +90,7 @@ export default defineConfig({
         RATE_LIMIT_RELAXED: "1",
         // Photos live in the local object storage, on a private host.
         ALLOW_PRIVATE_PHOTO_HOST: "1",
+        ENABLE_API_DOCS: "true",
       },
       stdout: "pipe",
       stderr: "pipe",

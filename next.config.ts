@@ -78,7 +78,7 @@ const nextConfig: NextConfig = {
   // Never advertise the framework.
   poweredByHeader: false,
   // sharp ships native binaries and must not be bundled.
-  serverExternalPackages: ["sharp"],
+  serverExternalPackages: ["sharp", "tesseract.js", "zxing-wasm", "@tesseract.js-data/eng", "@tesseract.js-data/spa"],
   experimental: {
     // Integrity hashes on every bundle, on top of the nonce based policy.
     sri: { algorithm: "sha256" },
@@ -86,12 +86,13 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: imagePatterns,
     formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 3600,
     /**
      * The optimizer refuses to fetch an image from a private address, because it
      * would turn the site into a proxy for whatever the server can reach. Local
-     * development stores photos in s3rver on 127.0.0.1, so the switch is
+     * development stores photos in local RustFS on 127.0.0.1, so the switch is
      * available there and only there: it needs both a private photo host and an
-     * explicit flag, and in production the host is the public Backblaze CDN.
+     * explicit flag, and in production the host is the configured public storage URL.
      */
     dangerouslyAllowLocalIP:
       photoIsPrivate && process.env.ALLOW_PRIVATE_PHOTO_HOST === "1",

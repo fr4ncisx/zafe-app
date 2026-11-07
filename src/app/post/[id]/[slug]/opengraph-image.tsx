@@ -5,7 +5,7 @@ import { ImageResponse } from "next/og";
 import { cloverDataUri } from "@/components/brand/clover-og";
 import { siteName } from "@/lib/site";
 import { readPublicPhoto } from "@/lib/storage";
-import { getPublicListing } from "@/services/listing-queries";
+import { getPublicListing } from "@/app/post/listing-data";
 import { listingIdSchema } from "@/validations/listing";
 import { listingPath } from "@/lib/slug";
 

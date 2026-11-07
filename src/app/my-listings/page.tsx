@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { SignInPrompt } from "@/components/account/SignInPrompt";
 import { CloverLogo } from "@/components/brand/CloverLogo";
 import { ListingCard } from "@/components/listings/ListingCard";
-import { readSession } from "@/lib/supabase/server";
+import { readSession } from "@/lib/auth";
 import { runMyListings } from "@/services/listing-queries";
 
 export const metadata: Metadata = {
@@ -69,11 +69,11 @@ export default async function MyListingsPage() {
           </div>
         </div>
       ) : (
-        <ul aria-label="Mis avisos publicados" className="grid grid-cols-1 gap-4">
+        <ul aria-label="Mis avisos publicados" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
           {listings.map((listing) => (
             <li key={listing.id} className="flex">
               <div className="flex w-full">
-                <ListingCard listing={listing} />
+                <ListingCard listing={listing} imageSizes="(max-width: 640px) 50vw, 224px" />
               </div>
             </li>
           ))}

@@ -70,8 +70,8 @@ export function SiteFooter() {
           </ul>
         </nav>
 
-        <div className="flex flex-col gap-3 border-t border-borde pt-4 text-texto/60">
-          <p>Made in Santa Fe</p>
+        <div className="flex flex-col gap-3 border-t border-borde pt-4 text-texto/70">
+          <p>Hecho en Santa Fe</p>
           <p className="flex flex-col gap-2">
             <a
               href={INSTAGRAM_URL}

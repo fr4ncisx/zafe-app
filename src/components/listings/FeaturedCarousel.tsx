@@ -228,6 +228,7 @@ export function FeaturedCarousel({ items }: FeaturedCarouselProps) {
               }}
             >
               <Link
+                prefetch={false}
                 className="relative block h-full w-full focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-white"
                 href={isCurrent ? item.href : "#"}
                 onClick={(e) => {
@@ -284,22 +285,20 @@ export function FeaturedCarousel({ items }: FeaturedCarouselProps) {
       {total > 1 ? (
         <div
           aria-label="Selector de destacados"
-          className="mt-2 flex items-center justify-center gap-1.5"
+          className="mt-2 flex flex-wrap items-center justify-center gap-1.5"
           role="group"
         >
           {items.map((item, i) => (
             <button
               aria-label={`Mostrar destacado: ${item.title}`}
               aria-pressed={i === activeIndex}
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                i === activeIndex
-                  ? "w-6 bg-primary"
-                  : "w-1.5 bg-borde hover:bg-texto/30"
-              }`}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               key={item.id}
               onClick={() => setActiveIndex(i)}
               type="button"
-            />
+            >
+              <span aria-hidden="true" className={`h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none ${i === activeIndex ? "w-6 bg-primary" : "w-1.5 bg-borde"}`} />
+            </button>
           ))}
         </div>
       ) : null}

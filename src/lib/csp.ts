@@ -31,8 +31,8 @@ function photoOrigin(): string[] {
   }
 
   if (isDev) {
-    origins.add("http://127.0.0.1:4568");
-    origins.add("http://localhost:4568");
+    origins.add("http://127.0.0.1:9000");
+    origins.add("http://localhost:9000");
   }
 
   return [...origins];
@@ -40,16 +40,6 @@ function photoOrigin(): string[] {
 
 function sentryOrigins(): string[] {
   return process.env.NEXT_PUBLIC_SENTRY_DSN ? ["https://*.ingest.sentry.io"] : [];
-}
-
-function supabaseOrigin(): string[] {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!url) return [];
-  try {
-    return [new URL(url).origin];
-  } catch {
-    return [];
-  }
 }
 
 /**
@@ -85,7 +75,6 @@ export function buildCsp(nonce: string): string {
       // presigned url, so the photo host has to be reachable from the page.
       "connect-src 'self'",
       ...photoOrigin(),
-      ...supabaseOrigin(),
       ...(isDev ? ["ws:", "wss:"] : []),
       ...sentryOrigins(),
     ].join(" "),

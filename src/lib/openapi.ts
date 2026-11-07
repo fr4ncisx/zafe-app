@@ -3,12 +3,12 @@ import packageJson from "../../package.json";
 export const openApiSpec = {
   openapi: "3.1.0",
   info: {
-    title: "Zafe API",
+    title: "Zafé API",
     version: packageJson.version,
     description:
-      "API REST oficial de Zafe para la búsqueda, publicación y gestión de objetos perdidos y encontrados en Santa Fe Capital y área metropolitana (Santo Tomé, Sauce Viejo, La Costa, Recreo, Monte Vera).",
+      "API REST de Zafé para buscar, publicar y gestionar objetos perdidos y encontrados en Santa Fe y el área metropolitana (Santo Tomé, Sauce Viejo, La Costa, Recreo, Monte Vera).",
     contact: {
-      name: "Zafe Santa Fe",
+      name: "Zafé Santa Fe",
     },
   },
   servers: [
@@ -495,62 +495,27 @@ export const openApiSpec = {
         },
       },
     },
-    "/api/uploads/presign": {
+    "/api/uploads/analyze": {
       post: {
-        tags: ["Imágenes"],
-        summary: "Generar URL prefirmada para subida de fotos",
-        description:
-          "Devuelve una URL firmada de S3/Object Storage para subir una imagen directamente desde el navegador con expiración controlada.",
-        requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              example: {
-                contentType: "image/jpeg",
-                sizeBytes: 102400,
-              },
-              schema: {
-                type: "object",
-                required: ["contentType"],
-                properties: {
-                  contentType: {
-                    type: "string",
-                    enum: ["image/jpeg", "image/png", "image/webp", "image/avif"],
-                  },
-                  sizeBytes: { type: "integer", maximum: 5242880 },
-                },
-              },
-            },
-          },
-        },
+        tags: ["Imágenes"], summary: "Revisar una foto antes de guardarla", security: [{ cookieAuth: [] }],
+        description: "Requiere iniciar sesión. Analiza texto y códigos de forma local, con límite de solicitudes. El original permanece en memoria. Devuelve una foto WebP censurada y un comprobante ligado a la cuenta, válido por 15 minutos. Se procesa una foto por instancia; si está ocupada o falla el análisis, devuelve 503.",
+        requestBody: { required: true, content: Object.fromEntries(["image/jpeg", "image/png", "image/webp", "image/avif"].map((type) => [type, { schema: { type: "string", format: "binary", maxLength: 5242880 } }])) },
         responses: {
-          "201": {
-            description: "URL prefirmada generada con éxito.",
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  properties: {
-                    key: { type: "string" },
-                    url: { type: "string" },
-                    expiresIn: { type: "integer" },
-                    contentType: { type: "string" },
-                  },
-                },
-              },
-            },
-          },
-          "400": {
-            description: "Tipo de imagen no permitido o supera el tamaño máximo.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/ProblemDetails" },
-              },
-            },
-          },
+          "200": { description: "Foto censurada para revisar", content: { "application/json": { schema: { type: "object", required: ["image", "receipt", "width", "height", "redactionCount"], properties: { image: { type: "string", contentEncoding: "base64" }, receipt: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, redactionCount: { type: "integer" }, automaticBoxes: { type: "array", description: "Coordenadas de los bloques automáticos para mostrar sus bordes durante la revisión.", items: { type: "object", properties: { x: { type: "integer" }, y: { type: "integer" }, width: { type: "integer" }, height: { type: "integer" } } } } } } } } },
+          "400": { description: "Foto inválida o no permitida" }, "401": { description: "Es necesario iniciar sesión" }, "403": { description: "Acceso suspendido temporalmente" }, "413": { description: "La foto supera los 5 MB" }, "429": { description: "Se alcanzó el límite de solicitudes" }, "503": { description: "Servicio ocupado, sin respuesta o no disponible" },
         },
       },
     },
+    "/api/uploads/finalize": {
+      post: {
+        tags: ["Imágenes"], summary: "Confirmar y guardar una foto revisada", security: [{ cookieAuth: [] }],
+        description: "Verifica el comprobante y la integridad de la foto, aplica hasta 100 bloques blancos adicionales y guarda únicamente el WebP final. El comprobante para publicar está ligado a la cuenta y vence a los siete días.",
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["image", "receipt", "boxes"], properties: { image: { type: "string", contentEncoding: "base64" }, receipt: { type: "string" }, boxes: { type: "array", maxItems: 100, items: { type: "object", required: ["x", "y", "width", "height"], properties: { x: { type: "integer", minimum: 0 }, y: { type: "integer", minimum: 0 }, width: { type: "integer", minimum: 1 }, height: { type: "integer", minimum: 1 } } } } } } } } },
+        responses: { "201": { description: "Foto final y comprobante para publicar", content: { "application/json": { schema: { type: "object", properties: { key: { type: "string" }, contentType: { type: "string", const: "image/webp" }, receipt: { type: "string" }, image: { type: "string", contentEncoding: "base64", description: "Finalized preview; do not persist this value in drafts." } } } } } }, "400": { description: "Bloques inválidos, comprobante vencido o foto modificada" }, "401": { description: "Es necesario iniciar sesión" }, "413": { description: "La solicitud supera el tamaño permitido" }, "429": { description: "Se alcanzó el límite de solicitudes" }, "503": { description: "No se pudo guardar la foto" } },
+      },
+    },
+    "/api/uploads/presign": { post: { deprecated: true, tags: ["Imágenes"], summary: "Subida directa retirada", responses: { "410": { description: "Usá las rutas de revisión y confirmación" } } } },
+    "/api/uploads/direct": { post: { deprecated: true, tags: ["Imágenes"], summary: "Subida directa retirada", responses: { "410": { description: "Usá las rutas de revisión y confirmación" } } } },
     "/api/auth/otp": {
       post: {
         tags: ["Autenticación"],
@@ -600,6 +565,7 @@ export const openApiSpec = {
     },
   },
   components: {
+    securitySchemes: { cookieAuth: { type: "apiKey", in: "cookie", name: "sb-<project-ref>-auth-token", description: "Verified sign-in session. Cookie names and chunk suffixes depend on the authentication project." } },
     schemas: {
       PublicListing: {
         type: "object",
@@ -655,6 +621,7 @@ export const openApiSpec = {
           contact: { type: "string", minLength: 5, maxLength: 120 },
           contactKind: { type: "string", enum: ["WHATSAPP", "INSTAGRAM", "EMAIL"] },
           photoKey: { type: "string" },
+          photoReceipt: { type: "string", description: "Required with a photo. User-bound publication receipt from /api/uploads/finalize." },
           photoContentType: {
             type: "string",
             enum: ["image/jpeg", "image/png", "image/webp", "image/avif"],

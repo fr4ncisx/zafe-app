@@ -250,6 +250,8 @@ async function counterText(page: Page): Promise<number | null> {
     return null;
   }
 
-  const match = (await line.innerText()).match(/\d+/);
-  return match ? Number.parseInt(match[0], 10) : null;
+  const accessibleValue = line.locator('span[aria-live="polite"][aria-atomic="true"]');
+  const text = await accessibleValue.textContent();
+  const digits = text?.replace(/\D/gu, "");
+  return digits ? Number.parseInt(digits, 10) : null;
 }

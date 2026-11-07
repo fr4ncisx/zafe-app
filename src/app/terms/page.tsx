@@ -20,7 +20,7 @@ export default function TermsPage() {
           Términos y condiciones
         </h1>
         <p className="text-sm text-texto/80">
-          Última actualización: 11 de octubre de 2026
+          Última actualización: 3 de noviembre de 2026
         </p>
       </header>
 
@@ -48,14 +48,14 @@ export default function TermsPage() {
           </li>
           <li>
             Subí fotos relacionadas con el objeto y que tengas derecho a
-            compartir. No subas fotos de personas ni documentos.
+            compartir. No subas fotos de personas. Si el objeto es un documento o una tarjeta, revisá que sus datos sensibles queden tapados antes de confirmar la foto.
           </li>
           <li>
             No publiques imágenes con desnudez, actos sexuales, situaciones
             íntimas ni violencia.
           </li>
           <li>
-            No incluyas datos personales de otras personas ni uses el aviso para
+            No publiques números de documentos o tarjetas, domicilios, códigos de seguridad ni otros datos sensibles. Podés conservar visible el nombre del titular para facilitar la devolución. No uses el aviso para
             difundir contenido engañoso o ajeno a su propósito.
           </li>
           <li>
@@ -67,9 +67,12 @@ export default function TermsPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Fotos rechazadas</h2>
         <p>
-          Las fotos que no cumplan estas reglas pueden ser rechazadas. Si se
-          registran tres rechazos en 24 horas, la posibilidad de publicar se
-          suspende durante seis horas.
+          El filtro automático puede rechazar algunas fotos con desnudez o
+          contenido sexual o sugerente, pero no comprueba de forma confiable
+          todas las reglas de la lista. Las demás reglas también aplican aunque
+          el filtro no las detecte. Si desde una misma conexión se registran
+          tres rechazos en 24 horas, la posibilidad de publicar se suspende
+          durante seis horas.
         </p>
       </section>
 

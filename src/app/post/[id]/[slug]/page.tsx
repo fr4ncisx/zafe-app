@@ -11,9 +11,9 @@ import {
   getListingGeometry,
   getListingOwnerId,
   getListingOwnerContact,
-  getPublicListing,
 } from "@/services/listing-queries";
-import { readSession } from "@/lib/supabase/server";
+import { getPublicListing } from "@/app/post/listing-data";
+import { readSession } from "@/lib/auth";
 
 type PageProps = {
   params: Promise<{ id: string; slug: string }>;

@@ -168,7 +168,7 @@ export function ContactReveal({
             <a
               href={href}
               {...(kind === "EMAIL" ? {} : { target: "_blank", rel: "noopener noreferrer" })}
-              className="rounded-full bg-hoja-dark px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-hoja focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hoja-dark"
+              className="rounded-full bg-hoja-dark px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hoja-dark"
             >
               {action}
             </a>

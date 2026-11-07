@@ -92,6 +92,7 @@ export function SiteHeader({
 
   return (
     <>
+      <a href="#main-content" className="sr-only rounded-lg bg-white px-4 py-3 font-semibold text-primary-dark shadow-float focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:outline-2 focus:outline-offset-2 focus:outline-primary">Saltar al contenido</a>
       <div
         aria-hidden="true"
         className={`${isHomePage ? "h-24" : "h-[52px]"} w-full shrink-0`}
@@ -202,11 +203,6 @@ function UserMenu({ user }: { user: UserSummary }) {
 
   async function handleSignOut() {
     setSigningOut(true);
-    try {
-      const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
-      await createSupabaseBrowserClient().auth.signOut();
-    } catch {}
-
     try {
       await fetch("/api/auth/signout", { method: "POST" });
     } catch {}

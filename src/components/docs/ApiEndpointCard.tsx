@@ -28,12 +28,12 @@ const METHOD_STYLES = {
     background: "bg-blue-50/50",
   },
   post: {
-    badge: "bg-emerald-600 text-white",
+    badge: "bg-emerald-700 text-white",
     border: "border-emerald-200",
     background: "bg-emerald-50/50",
   },
   patch: {
-    badge: "bg-amber-600 text-white",
+    badge: "bg-amber-700 text-white",
     border: "border-amber-200",
     background: "bg-amber-50/50",
   },
@@ -50,11 +50,13 @@ export function ApiEndpointCard({ endpoint }: { endpoint: EndpointItem }) {
   const [requestBody, setRequestBody] = useState(() => getInitialRequestBody(endpoint));
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [isTesting, setIsTesting] = useState(false);
+  const [requestFile, setRequestFile] = useState<File | undefined>();
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedback>(null);
   const [copyMessage, setCopyMessage] = useState("");
   const panelId = useId();
   const fieldId = useId();
   const methodStyle = METHOD_STYLES[endpoint.method];
+  const binaryBody = Boolean(endpoint.requestBody && !endpoint.requestBody.content?.["application/json"]);
 
   useEffect(() => {
     if (!copyFeedback) return;
@@ -69,6 +71,7 @@ export function ApiEndpointCard({ endpoint }: { endpoint: EndpointItem }) {
       parameterValues,
       requestBody,
       window.location.origin,
+      requestFile,
     );
 
     if (!result.ok) {
@@ -120,6 +123,7 @@ export function ApiEndpointCard({ endpoint }: { endpoint: EndpointItem }) {
       parameterValues,
       requestBody,
       window.location.origin,
+      requestFile,
     );
 
     if (!result.ok) {
@@ -171,9 +175,10 @@ export function ApiEndpointCard({ endpoint }: { endpoint: EndpointItem }) {
             <span className="break-all font-mono text-xs font-bold text-texto sm:text-sm">
               {endpoint.path}
             </span>
-            <span className="line-clamp-1 text-xs font-medium text-texto/80">
+            <span className="text-xs font-medium leading-relaxed text-texto/80">
               {endpoint.summary}
             </span>
+            {endpoint.deprecated && <span className="rounded border border-borde px-2 py-0.5 text-xs font-medium text-texto/80">Retirada</span>}
           </span>
 
           <span className="flex shrink-0 items-center gap-2">
@@ -273,9 +278,10 @@ export function ApiEndpointCard({ endpoint }: { endpoint: EndpointItem }) {
                   id={fieldId + "-body"}
                   className="text-xs font-bold uppercase tracking-wider text-texto/80"
                 >
-                  Cuerpo de la solicitud (JSON)
+                  {binaryBody ? "Archivo de imagen" : "Cuerpo de la solicitud (JSON)"}
                   {endpoint.requestBody.required && " · obligatorio"}
                 </h4>
+                {binaryBody ? <div className="flex flex-col gap-2 text-sm"><label htmlFor={fieldId + "-request-file"}>Imagen para {endpoint.method.toUpperCase()} {endpoint.path}</label><input id={fieldId + "-request-file"} type="file" aria-describedby={fieldId + "-file-hint"} accept={Object.keys(endpoint.requestBody.content ?? {}).join(",")} onChange={(event) => setRequestFile(event.currentTarget.files?.[0])} className="min-h-11 w-full min-w-0 rounded-lg border border-borde p-2 text-xs" /><p id={fieldId + "-file-hint"} className="text-xs text-texto/80">Se envía el archivo seleccionado. Para revisar fotos de documentos, usá solo imágenes ficticias en las pruebas.</p></div> : <>
                 <label className="sr-only" htmlFor={fieldId + "-request-body"}>
                   Cuerpo de la solicitud en formato JSON para {endpoint.method.toUpperCase()}{" "}
                   {endpoint.path}
@@ -287,6 +293,7 @@ export function ApiEndpointCard({ endpoint }: { endpoint: EndpointItem }) {
                   onChange={(event) => setRequestBody(event.target.value)}
                   className="rounded-xl border border-borde bg-neutral-900 p-3 font-mono text-xs leading-relaxed text-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 />
+                </>}
               </section>
             )}
 
@@ -365,9 +372,9 @@ export function ApiEndpointCard({ endpoint }: { endpoint: EndpointItem }) {
                     role="status"
                     aria-live="polite"
                     aria-atomic="true"
-                    className="flex items-center justify-between border-b border-neutral-700 pb-2"
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-700 pb-2"
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-neutral-300">
                         {testResult.status === 0
                           ? "No se pudo completar la solicitud."
@@ -391,6 +398,8 @@ export function ApiEndpointCard({ endpoint }: { endpoint: EndpointItem }) {
                   </div>
                   <pre
                     aria-label="Respuesta del endpoint"
+                    role="region"
+                    tabIndex={0}
                     className="max-h-64 overflow-x-auto overflow-y-auto pt-1 text-xs leading-relaxed text-emerald-200"
                   >
                     {formattedResponse}

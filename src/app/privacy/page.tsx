@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Privacidad",
@@ -18,7 +17,7 @@ export default function PrivacyPage() {
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Privacidad</h1>
         <p className="text-sm text-texto/80">
-          Última actualización: 11 de octubre de 2026
+          Última actualización: 3 de noviembre de 2026
         </p>
       </header>
 
@@ -83,16 +82,17 @@ export default function PrivacyPage() {
           dónde se tomó.
         </p>
         <p>
-          Un filtro automático revisa si las fotos cumplen las reglas de
-          publicación. Puede equivocarse y no detectar todos los casos. Podés
-          consultar las{" "}
-          <Link
-            href="/terms#reglas-para-publicar"
-            className={externalLinkClass}
-          >
-            reglas para publicar
-          </Link>
-          .
+          Antes de guardar la foto, nuestro servidor la analiza temporalmente en memoria
+          para intentar detectar contenido sexual y datos sensibles. No guardamos la
+          imagen original ni el texto reconocido. Los datos detectados se tapan con
+          <strong> bloques blancos</strong> incorporados a la imagen.
+        </p>
+        <p>
+          La revisión puede omitir información o tapar datos incorrectamente.
+          <strong> Revisá el resultado antes de confirmar</strong> y agregá bloques
+          si quedó algún dato visible. Solo guardamos la versión final que confirmaste,
+          sin los metadatos de la foto. Si el análisis falla, la foto no se guarda.
+          El nombre del titular y el tipo de documento pueden permanecer visibles.
         </p>
         <p>
           <strong>Las fotos son públicas:</strong> cualquiera que abra el aviso

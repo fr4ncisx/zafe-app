@@ -125,7 +125,7 @@ export function ListingPlaceholder({
       className={`flex h-full w-full flex-col items-center justify-center pb-8 gap-1.5 sm:gap-2 ${typeClasses}`}
     >
       <PlaceholderIcon kind={placeholderKind(category)} />
-      <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide opacity-80">
+      <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide">
         Sin foto
       </span>
     </div>
