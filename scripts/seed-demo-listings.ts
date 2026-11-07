@@ -385,7 +385,11 @@ async function main() {
         })
       : null;
 
-    const createdAt = new Date(Date.now() - demo.ageMs);
+    const anchorTime =
+      process.env.SEED_FIXED_DATES === "1"
+        ? new Date("2026-11-01T12:00:00.000Z").getTime()
+        : Date.now();
+    const createdAt = new Date(anchorTime - demo.ageMs);
     const resolvedAt = demo.resolved ? new Date(createdAt.getTime() + 12 * HOUR) : null;
 
     const created = await prisma.listing.create({
@@ -406,7 +410,7 @@ async function main() {
         photoKey: null,
         photoUrl: demo.photoUrl,
         deletionTokenHash: demoTokenHash(),
-        expiresAt: new Date(createdAt.getTime() + 60 * DAY),
+        expiresAt: null,
         resolvedAt,
         resolvedReason: demo.resolvedReason,
         createdAt,

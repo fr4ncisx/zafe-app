@@ -7,6 +7,7 @@ export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
+    seed: "bun run scripts/seed-demo-listings.ts",
   },
   datasource: {
     url: process.env["DATABASE_URL"],

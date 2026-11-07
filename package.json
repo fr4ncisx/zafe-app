@@ -75,5 +75,8 @@
     "busboy": "1.6.0",
     "deepmerge-ts": "8.0.2",
     "mysql2": "3.24.5"
+  },
+  "prisma": {
+    "seed": "bun run scripts/seed-demo-listings.ts"
   }
 }

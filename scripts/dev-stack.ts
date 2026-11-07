@@ -76,6 +76,29 @@ for (const args of [
   }
 }
 
+const checkSeed = spawnSync(
+  "bun",
+  [
+    "-e",
+    `import { PrismaClient } from "./src/generated/prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: "${localDatabaseUrl}" }) });
+const count = await prisma.listing.count();
+await prisma.$disconnect();
+process.exit(count === 0 ? 10 : 0);`,
+  ],
+  { env: localEnvironment, shell },
+);
+
+if (checkSeed.status === 10) {
+  process.stdout.write("Database has no listings. Seeding demo notices...\n");
+  spawnSync("bun", ["run", "scripts/seed-demo-listings.ts"], {
+    env: localEnvironment,
+    shell,
+    stdio: "inherit",
+  });
+}
+
 const app = spawn("bun", ["run", "dev"], {
   env: localEnvironment,
   shell,
