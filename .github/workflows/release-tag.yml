@@ -38,16 +38,6 @@ jobs:
           parent_version="$(git show "${parent_sha}:package.json" | jq -er '.version | strings')"
           tag_name="v${current_version}"
 
-          if git show-ref --verify --quiet "refs/tags/${tag_name}"; then
-            existing_commit="$(git rev-list -n 1 "${tag_name}")"
-            if [[ "${existing_commit}" == "${RELEASE_SHA}" ]]; then
-              echo "${tag_name} already points to the successful main commit."
-              exit 0
-            fi
-            echo "::error::${tag_name} already exists on a different commit."
-            exit 1
-          fi
-
           latest_tag=""
           while IFS= read -r candidate; do
             if [[ "${candidate}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -63,6 +53,16 @@ jobs:
             fi
             echo "No package.json version change in this main commit; skipping tag creation."
             exit 0
+          fi
+
+          if git show-ref --verify --quiet "refs/tags/${tag_name}"; then
+            existing_commit="$(git rev-list -n 1 "${tag_name}")"
+            if [[ "${existing_commit}" == "${RELEASE_SHA}" ]]; then
+              echo "${tag_name} already points to the successful main commit."
+              exit 0
+            fi
+            echo "::error::${tag_name} already exists on a different commit."
+            exit 1
           fi
 
           if [[ ! "${parent_version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
