@@ -5,7 +5,7 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  output   = "../services/api/src/generated/prisma"
 }
 
 datasource db {
@@ -124,11 +124,8 @@ model Listing {
   /// HMAC-SHA256 of the private token. The token itself is shown once.
   deletionTokenHash String @unique @db.VarChar(128)
 
-  /// The account that published the notice, taken from the session and never
-  /// from the client body. Nullable because rows written before accounts owned
-  /// notices have no owner, and those rows are managed by the private link.
-  /// No relation: accounts live in `auth.users`, which Prisma does not manage.
   userId String? @db.Uuid @map("user_id")
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   /// How many times a visitor asked for the contact. One integer, no IP,
   /// no cookie, no identity. Drives the carousel order.
@@ -157,6 +154,7 @@ model Listing {
   @@index([revealCount])
   @@index([viewCount])
   @@index([expiresAt])
+  @@index([photoKey])
   @@map("listings")
 }
 
@@ -181,6 +179,59 @@ model Category {
 }
 
 /// Durable, private-free lifecycle signal consumed by the SSE stream.
+enum ListingPhotoState {
+  UPLOADING
+  PENDING
+  ATTACHED
+  DELETING
+
+  @@map("listing_photo_state")
+}
+
+model ListingPhoto {
+  key     String            @id @db.VarChar(255)
+  ownerId String?           @map("owner_id")
+  state   ListingPhotoState
+  dueAt   DateTime?         @map("due_at") @db.Timestamptz(3)
+
+  @@index([dueAt, key])
+  @@map("listing_photos")
+}
+
+enum PhotoModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+
+  @@map("photo_moderation_status")
+}
+
+model PhotoModerationReview {
+  id        String                @id @db.Uuid
+  ownerId   String                @map("owner_id")
+  status    PhotoModerationStatus @default(PENDING)
+  payload   Bytes?
+  width     Int
+  height    Int
+  createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime              @map("expires_at") @db.Timestamptz(3)
+
+  @@index([status, expiresAt])
+  @@map("photo_moderation_reviews")
+}
+
+model PhotoModerationEvent {
+  id        String   @id @db.Uuid
+  reviewId  String   @map("review_id") @db.Uuid
+  actorId   String   @map("actor_id")
+  action    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("photo_moderation_events")
+}
+
 model ListingChange {
   id          String            @id @default(uuid()) @db.Uuid
   listingId   String?           @map("listing_id") @db.Uuid
@@ -192,4 +243,55 @@ model ListingChange {
   @@index([occurredAt, id])
   @@index([listingType, occurredAt, id])
   @@map("listing_changes")
+}
+
+enum UserRole {
+  USER
+  MODERATOR
+  ADMIN
+
+  @@map("user_role")
+}
+
+model User {
+  id             String        @id @default(uuid()) @db.Uuid
+  email          String        @unique @db.VarChar(320)
+  name           String?       @db.VarChar(120)
+  role           UserRole      @default(USER)
+  suspendedUntil DateTime?     @map("suspended_until") @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions       UserSession[]
+  listings       Listing[]
+
+  @@map("users")
+}
+
+model UserSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  provider  String    @db.VarChar(20)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model MagicLinkToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String    @db.VarChar(320)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  nextPath   String?   @map("next_path") @db.VarChar(512)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([email])
+  @@index([expiresAt])
+  @@map("magic_link_tokens")
 }
