@@ -29,8 +29,8 @@ Publish lost or found objects and pets in seconds, browse on an interactive map,
 
 <p>
   <a href="DEPLOY.md"><strong>Deploy Guide</strong></a> ·
-  <a href="src/app/privacy/page.tsx"><strong>Privacy</strong></a> ·
-  <a href="src/app/terms/page.tsx"><strong>Terms</strong></a>
+  <a href="#privacy"><strong>Privacy</strong></a> ·
+  <a href="#terms"><strong>Terms</strong></a>
 </p>
 </div>
 
@@ -124,3 +124,19 @@ docker compose down -v
 | AI Media Guard lint & tests | `cd services/media-guard && uv run ruff check . && uv run pytest -v` |
 | Full-stack Playwright E2E | `E2E_ALLOW_DISPOSABLE_DATABASE=1 bun run test:e2e` |
 | Production deployment guide | See [DEPLOY.md](DEPLOY.md) |
+
+---
+
+## Privacy
+
+- **Encrypted contacts:** contact details (WhatsApp, Instagram, or email) are encrypted at rest with AES-256-GCM and never appear in public HTML, API feeds, or sitemaps. Only signed-in users can reveal a contact, subject to rate limiting.
+- **Photo protection:** uploaded photos are stripped of EXIF/GPS metadata, converted to WebP, screened for NSFW content, and automatically redacted for sensitive text (DNI/CUIL, bank cards) and QR/barcodes.
+- **Minimal data retention:** passwordless sign-in stores only the email/session hash needed to authenticate; notices can be marked as resolved or permanently deleted at any time via the owner account or private link.
+
+---
+
+## Terms
+
+- **Community purpose:** Zafé is a free lost-and-found board for the Santa Fe and Paraná metro areas. Notices must describe genuine lost or found objects or pets.
+- **Prohibited content:** commercial spam, abusive language, explicit/NSFW imagery, and unredacted personal documents or financial cards are prohibited and blocked.
+- **No custody or warranty:** Zafé connects neighbors directly and does not take custody of items, verify ownership, or mediate exchanges. Verify identity and ownership safely before handing over any item.
