@@ -23,10 +23,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      code: ${{ steps.filter.outputs.code }}
+      web: ${{ steps.filter.outputs.web }}
+      api: ${{ steps.filter.outputs.api }}
+      media_guard: ${{ steps.filter.outputs.media_guard }}
+      e2e: ${{ steps.filter.outputs.e2e }}
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'workflow_dispatch'
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -34,26 +37,72 @@ jobs:
       - name: Classify changed files
         id: filter
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+          emit_all() {
+            echo "web=$1" >> "$GITHUB_OUTPUT"
+            echo "api=$1" >> "$GITHUB_OUTPUT"
+            echo "media_guard=$1" >> "$GITHUB_OUTPUT"
+            echo "e2e=$1" >> "$GITHUB_OUTPUT"
             exit 0
+          }
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            emit_all true
           fi
-          git fetch origin "${{ github.base_ref }}" --depth=1
-          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
-          if [ -z "$CHANGED" ]; then
-            echo "code=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if echo "$CHANGED" | grep -Evq '^(README\.md|DEPLOY\.md|DESIGN\.md|\.gitignore|public/brand/readme-bento\.webp)$'; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.base_ref }}" --depth=1
+            CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           else
-            echo "code=false" >> "$GITHUB_OUTPUT"
+            BEFORE="${{ github.event.before }}"
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              emit_all true
+            fi
+            CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
           fi
+
+          CODE_FILES=$(printf '%s\n' "$CHANGED" | grep -Ev '^(|README\.md|DEPLOY\.md|\.gitignore|public/brand/readme-bento\.webp)$' || true)
+          if [ -z "$CODE_FILES" ]; then
+            emit_all false
+          fi
+
+          WEB=false
+          API=false
+          MEDIA_GUARD=false
+          E2E=false
+
+          if printf '%s\n' "$CODE_FILES" | grep -Eq '^(\.github/workflows/ci\.yml|docker-compose.*\.ya?ml)$'; then
+            emit_all true
+          fi
+
+          if printf '%s\n' "$CODE_FILES" | grep -Eq '^(src/|public/|next\.config\.|tsconfig\.json|eslint\.config\.|postcss\.config\.|vitest\.config\.|package\.json|bun\.lock|prisma/|prisma7\.config\.ts)'; then
+            WEB=true
+          fi
+
+          if printf '%s\n' "$CODE_FILES" | grep -Eq '^(services/api/|prisma/|prisma7\.config\.ts)'; then
+            API=true
+          fi
+
+          if printf '%s\n' "$CODE_FILES" | grep -Eq '^(services/media-guard/)'; then
+            MEDIA_GUARD=true
+          fi
+
+          if [ "$WEB" = "true" ] || [ "$API" = "true" ] || [ "$MEDIA_GUARD" = "true" ] || printf '%s\n' "$CODE_FILES" | grep -Eq '^(tests/e2e/|playwright\.config\.|scripts/)'; then
+            E2E=true
+          fi
+
+          if [ "$WEB" = "false" ] && [ "$API" = "false" ] && [ "$MEDIA_GUARD" = "false" ] && [ "$E2E" = "false" ]; then
+            emit_all true
+          fi
+
+          echo "web=$WEB" >> "$GITHUB_OUTPUT"
+          echo "api=$API" >> "$GITHUB_OUTPUT"
+          echo "media_guard=$MEDIA_GUARD" >> "$GITHUB_OUTPUT"
+          echo "e2e=$E2E" >> "$GITHUB_OUTPUT"
 
   verify:
     name: Lint, types and unit tests
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -100,7 +149,7 @@ jobs:
   api-nestjs:
     name: NestJS Fastify API checks
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -111,6 +160,14 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
+
+      - name: Cache Bun packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-1.5.0-${{ hashFiles('bun.lock', 'services/api/bun.lock') }}-api
+          restore-keys: |
+            bun-${{ runner.os }}-1.5.0-
 
       - name: Install root dependencies for Prisma client generation
         run: bun install --frozen-lockfile
@@ -135,7 +192,7 @@ jobs:
   media-guard-python:
     name: FastAPI Media Guard checks
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.media_guard == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -162,7 +219,7 @@ jobs:
   e2e:
     name: End to end tests (${{ matrix.shard }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
