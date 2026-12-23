@@ -363,9 +363,12 @@ test.describe("search and pagination", () => {
 
     try {
       await page.goto("/");
-      const summary = page.locator("summary", { hasText: "Filtros" });
-      if (await summary.isVisible()) {
-        await summary.click();
+      const filters = page.locator("details").filter({
+        has: page.locator("summary", { hasText: "Filtros" }),
+      });
+      await expect(filters).toBeVisible();
+      if ((await filters.getAttribute("open")) === null) {
+        await filters.locator("summary").click();
       }
       await page.getByRole("navigation", { name: "Tipo de ubicación" }).getByRole("link", { name: "Rango aproximado" }).click();
 
