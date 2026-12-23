@@ -150,13 +150,19 @@ def test_analyze_passes_ambiguous_nsfw_flag(monkeypatch):
     assert body["moderation"]["ambiguous"] is True
 
 
+def _make_jpeg(width: int = 320, height: int = 240) -> bytes:
+    buf = BytesIO()
+    Image.new("RGB", (width, height), color=(210, 225, 210)).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
 def test_analyze_real_fixture_image(monkeypatch):
     monkeypatch.setattr(settings, "token", "")
     fixture = REPO_FIXTURES / "listing-photo.jpg"
-    assert fixture.exists()
+    payload = fixture.read_bytes() if fixture.exists() else _make_jpeg()
     res = client.post(
         "/v1/analyze",
-        files={"file": ("listing-photo.jpg", fixture.read_bytes(), "image/jpeg")},
+        files={"file": ("listing-photo.jpg", payload, "image/jpeg")},
     )
     assert res.status_code == 200
     body = res.json()

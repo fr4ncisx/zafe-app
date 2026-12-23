@@ -228,8 +228,8 @@ test.describe("search and pagination", () => {
 
     const historyBefore = await page.evaluate(() => window.history.length);
 
-    // Ten keystrokes in about a quarter of a second, which is faster than the
-    // 400 ms the field waits.
+    await expect(resultCount(page)).toBeVisible();
+    await input.click();
     await input.pressSequentially("termometro", { delay: 20 });
 
     // The letters are already in the field: the visitor sees their own typing.
