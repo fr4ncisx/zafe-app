@@ -6,8 +6,8 @@ import { AccountProvider } from "@/components/account/AccountProvider";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { ScrollRestorer } from "@/components/layout/ScrollRestorer";
-import { readUserSummary } from "@/lib/auth";
-import { siteDescription, siteName, siteUrl } from "@/lib/site";
+import { fetchUserSummary } from "@/lib/api-client";
+import { defaultPageRobots, siteDescription, siteName, siteUrl } from "@/lib/site";
 
 import "./globals.css";
 
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
     title: TITLE,
     description: siteDescription,
   },
-  robots: { index: true, follow: true },
+  robots: defaultPageRobots(),
   alternates: { canonical: "/" },
 };
 
@@ -68,14 +68,14 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     network call to the auth server on every render of a page that does not need an
     account would be a price paid by every visitor to label one button.
   */
-  const user = await readUserSummary();
+  const user = await fetchUserSummary();
 
   return (
     <html lang="es-AR" className={`${figtree.variable} ${script.variable} h-full`}>
       {/* Phone first: the content column is capped at phone width and centred on a
           desktop screen. The padding is the footer's own, not a reservation for a
           fixed control: there is no longer one covering the bottom of the viewport. */}
-      <body className="flex min-h-full flex-col bg-fondo antialiased">
+      <body className="flex min-h-full flex-col bg-background antialiased">
         {/*
           One account dialog for the whole site, mounted here because the two
           gated flows are a form and a button on a notice, and neither can be the

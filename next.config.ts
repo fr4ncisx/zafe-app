@@ -75,10 +75,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // Never advertise the framework.
   poweredByHeader: false,
-  // sharp ships native binaries and must not be bundled.
-  serverExternalPackages: ["sharp", "tesseract.js", "zxing-wasm", "@tesseract.js-data/eng", "@tesseract.js-data/spa"],
   experimental: {
     // Integrity hashes on every bundle, on top of the nonce based policy.
     sri: { algorithm: "sha256" },
@@ -111,6 +108,23 @@ const nextConfig: NextConfig = {
    * because only the config can answer 308: a `redirect()` in a page is a 307,
    * which tells a browser or a crawler the move is temporary and keeps looking.
    */
+  async rewrites() {
+    const apiInternalUrl = (process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000")
+      .trim()
+      .replace(/\/+$/, "");
+    return {
+      beforeFiles: [
+        {
+          source: "/api/:path*",
+          destination: `${apiInternalUrl}/api/:path*`,
+        },
+        {
+          source: "/auth/callback",
+          destination: `${apiInternalUrl}/api/auth/callback`,
+        },
+      ],
+    };
+  },
   async redirects() {
     return [
       {
@@ -144,8 +158,10 @@ const sentryDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
  * they have to be declared here.
  */
 if (sentryDsn) {
-  process.env.NEXT_PUBLIC_VERCEL_ENV = process.env.VERCEL_ENV;
-  process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA = process.env.VERCEL_GIT_COMMIT_SHA;
+  process.env.NEXT_PUBLIC_APP_ENV =
+    process.env.NEXT_PUBLIC_APP_ENV ?? process.env.APP_ENV;
+  process.env.NEXT_PUBLIC_APP_RELEASE =
+    process.env.NEXT_PUBLIC_APP_RELEASE ?? process.env.APP_RELEASE;
 }
 
 export default withSentryConfig(nextConfig, {

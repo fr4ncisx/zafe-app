@@ -13,8 +13,8 @@ interface WordmarkProps {
 const SIZES: Record<WordmarkSize, { text: string; clover: number; gap: string }> = {
   sm: { text: "text-2xl", clover: 28, gap: "gap-1" },
   md: { text: "text-3xl", clover: 36, gap: "gap-1.5" },
-  lg: { text: "text-[3.625rem]", clover: 72.5, gap: "gap-2" },
-  fluid: { text: "text-[clamp(2.5rem,7vw,3.625rem)]", clover: 72.5, gap: "gap-2" },
+  lg: { text: "zafe-wordmark-lg", clover: 72.5, gap: "gap-2" },
+  fluid: { text: "zafe-wordmark-fluid", clover: 72.5, gap: "gap-2" },
 };
 
 export function Wordmark({
@@ -25,7 +25,7 @@ export function Wordmark({
 }: Readonly<WordmarkProps>) {
   const scale = SIZES[size];
   const sparkleSize = Math.round(scale.clover * 0.48);
-  const isLightSurface = className.includes("text-texto");
+  const isLightSurface = className.includes("text-foreground");
   const resolvedSparkleVariant: SparkleVariant =
     sparkleVariant ?? (isLightSurface ? "on-light" : "on-dark");
 
@@ -41,7 +41,7 @@ export function Wordmark({
         />
       )}
       <span
-        className={`font-marca leading-none tracking-normal drop-shadow-sm ${scale.text}`}
+        className={`font-brand leading-none tracking-normal drop-shadow-sm ${scale.text}`}
       >
         zafé
       </span>

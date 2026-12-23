@@ -1,18 +1,19 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 type Action = "delete" | "resolve";
 
 const COPY: Record<Action, { idle: string; busy: string; done: string }> = {
   delete: {
-    idle: "Sí, borrar el aviso",
+    idle: "Borrar aviso",
     busy: "Borrando…",
     done: "Aviso borrado.",
   },
   resolve: {
-    idle: "Marcar como resuelto",
+    idle: "Cerrar aviso",
     busy: "Marcando…",
     done: "Marcado como resuelto.",
   },
@@ -42,10 +43,21 @@ export function LifecycleActions({
   type?: "LOST" | "FOUND";
 }) {
   const router = useRouter();
+  const deleteDialogRef = useRef<HTMLDialogElement>(null);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+  const deleteTitleId = useId();
+  const deleteDescriptionId = useId();
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [askWhy, setAskWhy] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [reason, setReason] = useState<"RECOVERED" | "GAVE_UP" | null>(null);
+
+  useLayoutEffect(() => {
+    if (!confirmDeleteOpen) return;
+    deleteDialogRef.current?.showModal();
+    cancelDeleteRef.current?.focus();
+  }, [confirmDeleteOpen]);
 
   async function run(why?: "RECOVERED" | "GAVE_UP") {
     setState("busy");
@@ -83,6 +95,7 @@ export function LifecycleActions({
       setMessage(COPY[action].done);
 
       if (action === "delete") {
+        deleteDialogRef.current?.close();
         router.push("/");
 
         return;
@@ -95,22 +108,24 @@ export function LifecycleActions({
     }
   }
 
-  const asksWhy = action === "resolve" && type === "LOST" && askWhy && state === "idle";
+  const confirmsClose = action === "resolve" && askWhy && state !== "done";
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col">
       {/*
         The question replaces the button rather than appearing under it. Two
         controls that both lead to the same request, one of which asks something
         first, is how people end up pressing the wrong one.
       */}
-      {asksWhy ? (
-        <fieldset className="flex flex-col gap-3 rounded-card border border-borde bg-white p-4">
-          <legend className="px-1 text-sm font-semibold text-texto">
-            ¿Cómo terminó esto?
+      {confirmsClose ? (
+        <fieldset className="flex flex-col gap-3 rounded-card border border-border bg-white p-4">
+          <legend className="px-1 text-sm font-semibold text-foreground">
+            ¿Querés cerrar este aviso?
           </legend>
 
-          <label className="flex items-start gap-3 text-sm text-texto/90">
+          {type === "LOST" && (
+            <>
+          <label className="flex items-start gap-3 text-sm text-foreground/90">
             <input
               type="radio"
               name="resolve-reason"
@@ -119,12 +134,11 @@ export function LifecycleActions({
               onChange={() => setReason("RECOVERED")}
             />
             <span>
-              <span className="font-medium">Lo recuperé.</span> Alguien lo tenía y ya lo
-              tengo yo.
+              Lo recuperé
             </span>
           </label>
 
-          <label className="flex items-start gap-3 text-sm text-texto/90">
+          <label className="flex items-start gap-3 text-sm text-foreground/90">
             <input
               type="radio"
               name="resolve-reason"
@@ -133,28 +147,30 @@ export function LifecycleActions({
               onChange={() => setReason("GAVE_UP")}
             />
             <span>
-              <span className="font-medium">Dejé de buscar.</span> Ya no lo necesito o
-              me rendí.
+              Ya no lo busco
             </span>
           </label>
 
-          <p className="mt-1 text-xs text-texto/70">
-            Deja de aparecer en las búsquedas y en el mapa, y hoy no se puede deshacer. Tu enlace privado sigue funcionando.
+            </>
+          )}
+          <p className="mt-1 text-xs text-foreground/80">
+            El aviso deja de aparecer en la búsqueda y en el mapa, y el contacto deja de mostrarse. No se puede deshacer. Tu enlace privado sigue funcionando.
           </p>
 
           <div className="mt-2 flex gap-2">
             <button
               type="button"
-              disabled={reason === null}
-              onClick={() => reason && run(reason)}
+              disabled={state === "busy" || (type === "LOST" && reason === null)}
+              onClick={() => void run(reason ?? "RECOVERED")}
               className="flex-1 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
             >
-              Marcar como resuelto
+              {state === "busy" ? COPY.resolve.busy : type === "FOUND" ? "Ya lo devolví" : "Confirmar cierre"}
             </button>
             <button
               type="button"
+              disabled={state === "busy"}
               onClick={() => setAskWhy(false)}
-              className="rounded-full border border-borde px-4 py-2.5 text-sm font-semibold text-texto transition-colors hover:bg-durazno/10"
+              className="rounded-full border border-border px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-clover-accent/10"
             >
               Cancelar
             </button>
@@ -164,27 +180,77 @@ export function LifecycleActions({
         <button
           type="button"
           onClick={() => {
-            if (action === "resolve" && type === "LOST") {
+            if (action === "resolve") {
               setAskWhy(true);
 
               return;
             }
 
-            void run();
+            setConfirmDeleteOpen(true);
           }}
           disabled={state === "busy"}
           aria-busy={state === "busy"}
-          className={`w-full rounded-full px-6 py-3 font-semibold transition-colors disabled:opacity-70 ${
+          className={`inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-6 py-3 font-semibold transition-colors disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 ${
             action === "delete"
-              ? "bg-primary text-white hover:bg-primary-dark"
-              : "border border-borde bg-white text-texto hover:bg-durazno/10"
+              ? "bg-lost-dark text-white hover:bg-lost focus-visible:outline-lost"
+              : "border border-border-control bg-white text-foreground hover:bg-clover-accent/10 focus-visible:outline-primary"
           }`}
         >
+          {action === "delete" && <Trash2 className="size-4 shrink-0" aria-hidden="true" />}
           {state === "busy" ? COPY[action].busy : COPY[action].idle}
         </button>
       )}
 
-      <p aria-live="polite" className="text-sm text-texto/70">
+      {action === "delete" && (
+        <dialog
+          ref={deleteDialogRef}
+          role="alertdialog"
+          aria-labelledby={deleteTitleId}
+          aria-describedby={deleteDescriptionId}
+          onCancel={(event) => {
+            if (state === "busy") event.preventDefault();
+          }}
+          onClose={() => setConfirmDeleteOpen(false)}
+          className="m-auto max-h-dvh w-11/12 max-w-sm rounded-card border border-border bg-white p-6 text-foreground shadow-float backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+        >
+          <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-lost-soft text-lost-dark">
+            <Trash2 className="size-5" aria-hidden="true" />
+          </div>
+          <h2 id={deleteTitleId} className="text-lg font-bold text-foreground">
+            ¿Querés borrar este aviso?
+          </h2>
+          <p id={deleteDescriptionId} className="mt-2 text-sm leading-relaxed text-foreground/80">
+            El aviso se borrará definitivamente junto con sus datos y no vas a poder recuperarlo.
+          </p>
+          {state === "error" && message ? (
+            <p role="alert" className="mt-3 text-sm text-lost-dark">
+              {message}
+            </p>
+          ) : null}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button
+              ref={cancelDeleteRef}
+              type="button"
+              disabled={state === "busy"}
+              onClick={() => deleteDialogRef.current?.close()}
+              className="min-h-11 rounded-full border border-border-control bg-white px-4 font-semibold text-foreground transition-colors hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={state === "busy"}
+              onClick={() => void run()}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-lost-dark px-4 font-semibold text-white transition-colors hover:bg-lost disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lost"
+            >
+              <Trash2 className="size-4 shrink-0" aria-hidden="true" />
+              {state === "busy" ? COPY.delete.busy : "Sí, borrar el aviso"}
+            </button>
+          </div>
+        </dialog>
+      )}
+
+      <p aria-live="polite" className={message ? "mt-2 text-sm text-foreground/80" : "sr-only"}>
         {message}
       </p>
     </div>

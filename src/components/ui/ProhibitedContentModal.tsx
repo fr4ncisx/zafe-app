@@ -65,22 +65,22 @@ export function ProhibitedContentModal({
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={descId}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-hidden border-0 bg-transparent p-0 backdrop:bg-neutral-900/40 backdrop:backdrop-blur-xs"
+      className="zafe-dialog-frame fixed inset-0 m-auto max-w-sm overflow-hidden border-0 bg-transparent p-0 backdrop:bg-black/50"
     >
-      <div className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-perdido/20 bg-white shadow-float animate-step-enter">
+      <div className="zafe-dialog-frame relative flex w-full max-w-sm flex-col overflow-hidden rounded-card border border-lost/30 bg-white shadow-float animate-step-enter">
         <div tabIndex={0} role="region" aria-label="Detalle de la solicitud" className="flex min-h-0 flex-col items-center overflow-y-auto p-4 text-center sm:p-6">
-          <div className="hidden size-14 shrink-0 items-center justify-center sm:flex rounded-full bg-perdido/10 text-perdido ring-8 ring-perdido/5">
+          <div className="hidden size-14 shrink-0 items-center justify-center sm:flex rounded-full bg-lost/10 text-lost ring-8 ring-lost/5">
             {showSecurityNotice ? <Ban aria-hidden="true" className="size-7" strokeWidth={2.2} /> : <CircleAlert aria-hidden="true" className="size-7" strokeWidth={2.2} />}
           </div>
 
           <h3
             id={titleId}
-            className="text-lg font-bold tracking-tight text-perdido sm:mt-4"
+            className="text-lg font-bold tracking-tight text-lost sm:mt-4"
           >
             {!showSecurityNotice ? "No pudimos continuar" : blocked ? "Acceso temporalmente suspendido" : "Imagen rechazada"}
           </h3>
 
-          <div id={descId} className="mt-2.5 flex flex-col gap-3 text-xs leading-relaxed text-texto/80 sm:text-sm">
+          <div id={descId} className="mt-2.5 flex flex-col gap-3 text-xs leading-relaxed text-foreground/80 sm:text-sm">
             <p>
               {message
                 ? message
@@ -95,16 +95,16 @@ export function ProhibitedContentModal({
                   {Array.from({ length: maxStrikes }).map((_, index) => (
                     <span
                       key={index}
-                      className={`h-1.5 w-6 rounded-full transition-all duration-200 ${
+                      className={`h-1.5 w-6 rounded-full transition-colors duration-200 ${
                         index < strikes
-                          ? "bg-perdido"
-                          : "bg-borde"
+                          ? "bg-lost"
+                          : "bg-border"
                       }`}
                     />
                   ))}
                 </div>
 
-                <p className="text-xs font-semibold text-perdido">
+                <p className="text-xs font-semibold text-lost">
                   {strikesLeft === 1
                     ? "Último intento disponible. Una nueva infracción suspenderá tu acceso por 6 horas."
                     : `Registro de seguridad: intento ${strikes} de ${maxStrikes}. Al tercer intento se suspenderá el acceso por 6 horas.`}
@@ -113,19 +113,19 @@ export function ProhibitedContentModal({
             )}
 
             {showSecurityNotice && blocked && (
-              <p className="font-semibold text-perdido">
+              <p className="font-semibold text-lost">
                 Tu conexión quedó inhabilitada para operar por 6 horas.
               </p>
             )}
           </div>
 
           </div>
-          <div className="w-full shrink-0 border-t border-borde p-4 sm:px-6">
+          <div className="w-full shrink-0 border-t border-border p-4 sm:px-6">
             <button
               ref={buttonRef}
               type="button"
               onClick={onClose}
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-perdido px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-perdido/90 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-perdido"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-lost px-4 text-sm font-semibold text-white transition-colors hover:bg-lost/90 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lost"
             >
               Entendido
             </button>

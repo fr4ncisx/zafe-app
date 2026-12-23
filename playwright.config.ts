@@ -76,19 +76,44 @@ export default defineConfig({
 
   webServer: [
     {
+      command: "uv run uvicorn app.main:app --host 127.0.0.1 --port 8000",
+      cwd: "./services/media-guard",
+      url: "http://127.0.0.1:8000/health",
+      reuseExistingServer: !isCI,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 120_000,
+    },
+    {
+      command: "bun run start",
+      cwd: "./services/api",
+      url: "http://127.0.0.1:4000/api/health",
+      reuseExistingServer: !isCI,
+      env: {
+        NODE_ENV: "production",
+        APP_ENV: "test",
+        API_PORT: "4000",
+        API_HOST: "127.0.0.1",
+        NEXT_PUBLIC_SITE_URL: BASE_URL,
+        MEDIA_GUARD_URL: "http://127.0.0.1:8000",
+        ENABLE_API_DOCS: "true",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 120_000,
+    },
+    {
       command: `bun run build && bun run start --port ${PORT}`,
       url: BASE_URL,
       reuseExistingServer: false,
       env: {
         NODE_ENV: "production",
+        APP_ENV: "test",
+        NEXT_PUBLIC_APP_ENV: "test",
         PORT: String(PORT),
-        // The absolute urls the interface shows have to point at the server the
-        // suite is driving, so the private link is the one a visitor would use.
         NEXT_PUBLIC_SITE_URL: BASE_URL,
-        // The suite publishes many notices in a few minutes. The production
-        // limits are the ones a visitor meets, not the ones a test needs.
+        API_INTERNAL_URL: "http://127.0.0.1:4000",
         RATE_LIMIT_RELAXED: "1",
-        // Photos live in the local object storage, on a private host.
         ALLOW_PRIVATE_PHOTO_HOST: "1",
         ENABLE_API_DOCS: "true",
       },

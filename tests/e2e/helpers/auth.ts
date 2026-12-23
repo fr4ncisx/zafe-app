@@ -1,125 +1,52 @@
 import "dotenv/config";
 
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
-import { chromium, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
+import { chromium, type APIRequestContext, type Page } from "@playwright/test";
 
-/**
- * Signing the browser suite in, once for the whole run.
- *
- * Publishing is behind an account, so every test that seeds a notice needs a
- * session. Asking for a link per test meant a hundred round trips through the
- * catcher and, worse, fought the provider's own limit: GoTrue allows one magic
- * link every `max_frequency` per address, five seconds in the local stack, so the
- * suite throttled itself into failing its own seeds with "you can only request
- * this after 0 seconds". So the session is created once in `global-setup.ts`,
- * written to a state file, and every context in every project starts from it.
- *
- * The sign in still goes through the real route and the real link. There is no
- * shortcut that mints a session directly, because a shortcut would stop testing
- * the one thing that matters here: that the link arrives, that the callback
- * exchanges the code, and that the cookies it leaves are the ones the gates
- * accept.
- */
+import { assertDisposableE2EDatabase } from "../../../src/test/e2e-database-safety";
 
-/** Mailpit for testing email delivery. */
-const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
-
-/** One address for the whole run. */
 const DEFAULT_EMAIL = "e2e@zafe.test";
-
-/** The cookie written for the session. */
-const SESSION_COOKIE = /^(?:sb-.*-auth-token|zafe_dev_session|zafe_session)$/;
-
-/** Where the session is kept, shared by `global-setup.ts` and the config. */
+const SESSION_COOKIE = /^zafe_session$/;
 const DEFAULT_STATE = "tests/.auth/user.json";
 
-/**
- * The suite drives the server the config started, which is never the one in
- * `.env`. Reading `NEXT_PUBLIC_SITE_URL` here would point the sign in at the dev
- * server instead, and the callback would land on a port that is not listening.
- */
 function baseUrl(): string {
   return `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 3100)}`;
 }
 
 async function hasSession(page: Page): Promise<boolean> {
   const cookies = await page.context().cookies();
-
   return cookies.some((cookie) => SESSION_COOKIE.test(cookie.name));
 }
 
-type MailpitMessage = { ID: string; Created?: string; To?: { Address: string }[] };
-
-/**
- * Waits for the link addressed to the suite's account.
- *
- * `since` matters more than it looks. The catcher keeps every message it has
- * ever received, so a poll that finds nothing new yet would happily return the
- * link from the previous run. That code has already been spent, the callback
- * comes back with an error, and the failure points at the auth code instead of at
- * a stale message.
- */
-async function readLink(since: number, email: string): Promise<string> {
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    const list = (await (
-      await fetch(`${MAILPIT}/api/v1/messages?limit=10`)
-    ).json()) as { messages?: MailpitMessage[] };
-
-    for (const message of list.messages ?? []) {
-      if (!message.To?.some((to) => to.Address === email)) {
-        continue;
-      }
-
-      const created = Date.parse(message.Created ?? "");
-
-      // A message without a readable timestamp is taken rather than discarded:
-      // dropping it would turn a quirk of the catcher into a hung test.
-      if (Number.isFinite(created) && created < since) {
-        continue;
-      }
-
-      const full = (await (
-        await fetch(`${MAILPIT}/api/v1/message/${message.ID}`)
-      ).json()) as { Text?: string };
-
-      const link = /verify\?[^)\s]+/.exec(full.Text ?? "")?.[0];
-
-      if (link) {
-        return link;
-      }
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-
-  throw new Error(`No llegó ningún enlace a ${MAILPIT} para ${email}.`);
-}
-
-async function signIn(page: Page, email: string): Promise<void> {
-  const since = Date.now() - 2_000;
-
-  await page.goto("/");
-
-  const asked = await page.request.post("/api/auth/otp", {
-    data: { email },
-    headers: { "x-zafe-dev-login": "1" },
+export async function mintE2EMagicLink(email: string, next?: string): Promise<string> {
+  assertDisposableE2EDatabase({
+    allowDisposableDatabase: process.env.E2E_ALLOW_DISPOSABLE_DATABASE,
+    databaseUrl: process.env.DATABASE_URL,
   });
 
-  if (asked.status() === 200) {
-    await page.goto("/");
-    if (!(await hasSession(page))) {
-      throw new Error("El login local no dejó ninguna cookie de sesión.");
-    }
-    return;
+  const response = await fetch(`${baseUrl()}/api/auth/otp`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: email.toLowerCase().trim(), next }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`POST /api/auth/otp failed with HTTP ${response.status}`);
   }
 
-  if (asked.status() !== 202) {
-    throw new Error(`El pedido del enlace respondió ${asked.status()} en vez de 202.`);
+  const payload = (await response.json()) as { devMagicLink?: string };
+  if (!payload.devMagicLink) {
+    throw new Error("POST /api/auth/otp did not return devMagicLink in test mode.");
   }
 
-  const link = await readLink(since, email);
+  const parsed = new URL(payload.devMagicLink, baseUrl());
+  return `${parsed.pathname}${parsed.search}`;
+}
+
+export async function signInPage(page: Page, email: string, next?: string): Promise<void> {
+  const link = await mintE2EMagicLink(email, next);
   await page.goto(link);
   await page.waitForURL((url) => !url.searchParams.has("error"));
 
@@ -128,13 +55,17 @@ async function signIn(page: Page, email: string): Promise<void> {
   }
 }
 
-/**
- * Signs the suite in once and leaves the state on disk for every context.
- *
- * It drives a real browser rather than the api fixture because the code exchange
- * happens through navigation, and a request context cannot follow the redirect the
- * way a visitor's browser does.
- */
+export async function signInRequestContext(
+  request: APIRequestContext,
+  email: string,
+): Promise<void> {
+  const link = await mintE2EMagicLink(email);
+  const response = await request.get(link);
+  if (!response.ok()) {
+    throw new Error(`El callback E2E respondió ${response.status()}.`);
+  }
+}
+
 export async function writeSessionState(
   target = DEFAULT_STATE,
   email = DEFAULT_EMAIL,
@@ -147,7 +78,7 @@ export async function writeSessionState(
   const context = await browser.newContext({ baseURL: baseUrl() });
 
   try {
-    await signIn(await context.newPage(), email);
+    await signInPage(await context.newPage(), email);
     await context.storageState({ path: resolved });
   } finally {
     await context.close();
@@ -155,13 +86,6 @@ export async function writeSessionState(
   }
 }
 
-/**
- * Fails loudly when a context has no session.
- *
- * There is no signing in here on purpose. If the state file is missing or stale,
- * the honest failure is this one, which says where to look, rather than a hundred
- * anonymous seeds that each report a 401 nobody can explain.
- */
 export async function requireSession(page: Page): Promise<void> {
   if (await hasSession(page)) {
     return;

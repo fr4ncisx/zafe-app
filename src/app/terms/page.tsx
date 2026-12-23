@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { defaultPageRobots } from "@/lib/site";
+
 export const metadata: Metadata = {
   title: "Términos y condiciones",
   description:
     "Reglas para usar Zafé y publicar avisos de objetos perdidos o encontrados.",
   alternates: { canonical: "/terms" },
-  robots: { index: true, follow: true },
+  robots: defaultPageRobots(),
 };
 
 const linkClass =
@@ -14,12 +16,12 @@ const linkClass =
 
 export default function TermsPage() {
   return (
-    <article className="flex flex-col gap-8 text-texto">
+    <article className="flex flex-col gap-8 text-foreground">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">
           Términos y condiciones
         </h1>
-        <p className="text-sm text-texto/80">
+        <p className="text-sm text-foreground/80">
           Última actualización: 3 de noviembre de 2026
         </p>
       </header>
@@ -71,8 +73,14 @@ export default function TermsPage() {
           contenido sexual o sugerente, pero no comprueba de forma confiable
           todas las reglas de la lista. Las demás reglas también aplican aunque
           el filtro no las detecte. Si desde una misma conexión se registran
-          tres rechazos en 24 horas, la posibilidad de publicar se suspende
-          durante seis horas.
+          tres rechazos automáticos por contenido en 24 horas, la posibilidad de
+          publicar se suspende durante seis horas.
+        </p>
+        <p>
+          Si la revisión humana está habilitada y necesitamos revisar tu foto,
+          podés esperar la decisión o publicar el aviso sin ella. El resultado
+          aparece en «Consultar revisión». Si vence o te pedimos otra foto,
+          podés elegir una nueva.
         </p>
       </section>
 

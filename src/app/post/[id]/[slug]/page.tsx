@@ -2,18 +2,12 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { PostStory } from "@/components/post/PostStory";
+import { fetchPostDetail } from "@/lib/api-client";
 import { absoluteUrl, siteName } from "@/lib/site";
 import { buildSlug, listingPath } from "@/lib/slug";
 import { truncate } from "@/lib/text";
 import { listingIdSchema } from "@/validations/listing";
-import {
-  runAdjacentListingQuery,
-  getListingGeometry,
-  getListingOwnerId,
-  getListingOwnerContact,
-} from "@/services/listing-queries";
 import { getPublicListing } from "@/app/post/listing-data";
-import { readSession } from "@/lib/auth";
 
 type PageProps = {
   params: Promise<{ id: string; slug: string }>;
@@ -68,32 +62,20 @@ export default async function PostPage({ params }: PageProps) {
     notFound();
   }
 
-  const listing = await getPublicListing(parsedId.data, {
-    includeResolved: true,
-  });
+  const detail = await fetchPostDetail(parsedId.data);
 
-  if (!listing) {
+  if (!detail) {
     notFound();
   }
 
+  const { listing, geometry, adjacent, isOwner, ownerContact } = detail;
   const canonicalSlug = buildSlug(listing.title);
 
   if (slug !== canonicalSlug) {
     redirect(listingPath(listing.id, listing.title));
   }
 
-  const [geometry, adjacent, ownerId, session] = await Promise.all([
-    getListingGeometry(listing.id),
-    runAdjacentListingQuery(listing),
-    getListingOwnerId(listing.id),
-    readSession(),
-  ]);
   const resolved = listing.status === "RESOLVED";
-  const isOwner = Boolean(session?.userId && ownerId && session.userId === ownerId);
-  const ownerContact =
-    isOwner && session?.userId
-      ? await getListingOwnerContact(listing.id, session.userId)
-      : null;
 
   return (
     <PostStory

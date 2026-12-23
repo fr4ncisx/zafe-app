@@ -13,37 +13,44 @@ export function CopyPrivateLinkButton({ link }: { link: string }) {
       await navigator.clipboard.writeText(link);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-    } catch { setCopied(false); setError(true); }
+    } catch {
+      setCopied(false);
+      setError(true);
+    }
   }
 
   return (
-    <div className="relative flex flex-col gap-2">
-      <div className="flex min-w-0 flex-col gap-2 rounded-2xl border border-borde bg-white p-2 shadow-2xs sm:flex-row sm:items-center">
-        <code tabIndex={0} onFocus={(event) => { const selection = window.getSelection(); const range = document.createRange(); range.selectNodeContents(event.currentTarget); selection?.removeAllRanges(); selection?.addRange(range); }} className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap px-2 py-2 text-xs font-mono text-texto select-all focus-visible:outline-2 focus-visible:outline-primary">
-          {link}
-        </code>
+    <div className="relative flex flex-col gap-2 text-left">
+      <div className="flex min-w-0 items-center gap-1 rounded-xl border border-border-control bg-white p-1.5">
+        <input
+          type="text"
+          readOnly
+          value={link}
+          aria-label="Enlace privado"
+          onFocus={(event) => event.currentTarget.select()}
+          className="min-h-11 min-w-0 flex-1 bg-transparent px-2.5 text-xs font-mono text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+        />
         <button
           type="button"
           onClick={handleCopy}
           aria-label="Copiar enlace privado"
-          className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-primary-dark active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto"
+          title="Copiar enlace privado"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-primary text-white transition-colors hover:bg-primary-dark active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           {copied ? (
-            <>
-              <Check className="size-4" aria-hidden="true" />
-              <span>Copiado</span>
-            </>
+            <Check className="size-4" aria-hidden="true" />
           ) : (
-            <>
-              <Copy className="size-4" aria-hidden="true" />
-              <span>Copiar</span>
-            </>
+            <Copy className="size-4" aria-hidden="true" />
           )}
         </button>
       </div>
-      {error && <p role="alert" className="text-sm text-red-700">No pudimos copiar el enlace. Podés seleccionarlo y copiarlo manualmente.</p>}
+      {error && (
+        <p role="alert" className="text-sm text-lost-dark">
+          No pudimos copiar el enlace. Podés seleccionarlo y copiarlo manualmente.
+        </p>
+      )}
       {copied ? (
-        <p className="text-xs font-semibold text-primary-dark animate-fade-in text-center">
+        <p role="status" className="text-center text-xs font-semibold text-primary-dark">
           Enlace copiado al portapapeles.
         </p>
       ) : null}

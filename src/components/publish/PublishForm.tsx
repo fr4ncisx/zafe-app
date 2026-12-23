@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import {
   DEFAULT_AREA_RADIUS_M,
@@ -46,11 +46,11 @@ const MapPicker = dynamic(() => import("@/components/map/MapPicker"), {
     <div
       aria-busy="true"
       aria-label="Cargando el mapa"
-      className="relative flex h-56 items-center justify-center overflow-hidden rounded-xl border border-borde sm:h-72"
+      className="relative flex h-56 items-center justify-center overflow-hidden rounded-xl border border-border sm:h-72"
       role="status"
     >
       <Skeleton className="absolute inset-0 rounded-xl" />
-      <span className="relative text-xs text-texto/80">Cargando el mapa…</span>
+      <span className="relative text-sm text-foreground/80">Cargando el mapa…</span>
     </div>
   ),
 });
@@ -73,7 +73,8 @@ async function readProblem(response: Response): Promise<ProblemResponse> {
 
 export function PublishForm({
   initialSignedIn = false,
-}: Readonly<{ initialSignedIn?: boolean }>) {
+  photoModerationPilot = false,
+}: Readonly<{ initialSignedIn?: boolean; photoModerationPilot?: boolean }>) {
   const router = useRouter();
   const formId = useId();
   const { openAccount } = useAccount();
@@ -82,6 +83,7 @@ export function PublishForm({
   const [type, setType] = useState<"LOST" | "FOUND">("LOST");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [locationConfirmed, setLocationConfirmed] = useState(false);
   const [locationLabel, setLocationLabel] = useState("");
   const [contact, setContact] = useState("");
   const [contactKind, setContactKind] = useState<"WHATSAPP" | "INSTAGRAM" | "EMAIL">("WHATSAPP");
@@ -112,6 +114,11 @@ export function PublishForm({
   const [searching, setSearching] = useState(false);
   const [reverseGeocoding, setReverseGeocoding] = useState(false);
   const [isUserTyping, setIsUserTyping] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
+  const focusValidationError = useRef(false);
+  const validationAnnouncement = useRef<HTMLParagraphElement>(null);
+  const previousStep = useRef(step);
   const [suggestions, setSuggestions] = useState<
     { label: string; lat: number; lng: number }[]
   >([]);
@@ -122,6 +129,7 @@ export function PublishForm({
   const [isHydrated, setIsHydrated] = useState(false);
   const [pendingDraft, setPendingDraft] = useState<StoredDraftData | null>(null);
   const [showResumeModal, setShowResumeModal] = useState(false);
+  const [expiredDraftPhoto, setExpiredDraftPhoto] = useState(false);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -170,9 +178,18 @@ export function PublishForm({
     if (pendingDraft.location) setLocation(pendingDraft.location as LocationValue);
     if (pendingDraft.contact) setContact(pendingDraft.contact);
     if (pendingDraft.contactKind) setContactKind(pendingDraft.contactKind);
-    if (pendingDraft.step) setStep(pendingDraft.step);
-    if (pendingDraft.photo && (pendingDraft.photo as PhotoUpload).receipt) setPhoto(pendingDraft.photo as PhotoUpload);
-    if (pendingDraft.photoFileName) setPhotoFileName(pendingDraft.photoFileName);
+    const confirmed = pendingDraft.locationConfirmed === true;
+    setLocationConfirmed(confirmed);
+    if (pendingDraft.step) setStep(pendingDraft.step === 3 && !confirmed ? 2 : pendingDraft.step);
+    const draftPhoto = pendingDraft.photo as PhotoUpload | null | undefined;
+    if (draftPhoto?.receipt) {
+      if (!draftPhoto.expiresAt || !(Date.parse(draftPhoto.expiresAt) > Date.now())) {
+        setExpiredDraftPhoto(true);
+      } else {
+        setPhoto(draftPhoto);
+        if (pendingDraft.photoFileName) setPhotoFileName(pendingDraft.photoFileName);
+      }
+    }
 
     setPendingDraft(null);
     setShowResumeModal(false);
@@ -209,6 +226,7 @@ export function PublishForm({
             description,
             locationLabel,
             location,
+            locationConfirmed,
             contact,
             contactKind,
             step,
@@ -226,6 +244,7 @@ export function PublishForm({
     description,
     locationLabel,
     location,
+    locationConfirmed,
     contact,
     contactKind,
     step,
@@ -290,6 +309,7 @@ export function PublishForm({
           description,
           locationLabel,
           location,
+          locationConfirmed,
           contact,
           contactKind,
           step: targetStep,
@@ -306,19 +326,54 @@ export function PublishForm({
     setFieldErrors({});
   }
 
+  function cancelReverseLookup() {
+    reverseRequestIdRef.current += 1;
+    reverseAbortRef.current?.abort();
+    reverseAbortRef.current = null;
+    setReverseGeocoding(false);
+  }
+
   function handleLocationInputChange(value: string) {
+    cancelReverseLookup();
+    setLocationConfirmed(false);
     setIsUserTyping(true);
     setQuery(value);
     setLocationLabel(value);
-    if (value.trim().length < 3) {
-      setSuggestions([]);
-    }
+    setSuggestions([]);
+    setActiveSuggestion(-1);
+    setSuggestionsDismissed(false);
+    setSearching(false);
     if (fieldErrors.locationLabel) {
       setFieldErrors((prev) => ({ ...prev, locationLabel: "" }));
     }
   }
 
+  function dismissSuggestions() {
+    setSuggestionsDismissed(true);
+    setActiveSuggestion(-1);
+  }
+
+  function onLocationKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || suggestions.length === 0) return;
+    if (event.key === "Escape" && !suggestionsDismissed) {
+      event.preventDefault();
+      dismissSuggestions();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setSuggestionsDismissed(false);
+      const index = event.key === "ArrowDown"
+        ? Math.min(activeSuggestion + 1, suggestions.length - 1)
+        : activeSuggestion < 0 ? suggestions.length - 1 : Math.max(0, activeSuggestion - 1);
+      setActiveSuggestion(index);
+    } else if (event.key === "Enter" && !suggestionsDismissed && suggestions[activeSuggestion]) {
+      event.preventDefault();
+      applySuggestion(suggestions[activeSuggestion]);
+    }
+  }
+
   function applySuggestion(suggestion: { label: string; lat: number; lng: number }) {
+    cancelReverseLookup();
+    setLocationConfirmed(true);
     setIsUserTyping(false);
     setLocation((current) => ({
       ...current,
@@ -328,6 +383,8 @@ export function PublishForm({
     setLocationLabel(suggestion.label);
     setQuery(suggestion.label);
     setSuggestions([]);
+    setSearching(false);
+    dismissSuggestions();
     if (fieldErrors.locationLabel) {
       setFieldErrors((prev) => ({ ...prev, locationLabel: "" }));
     }
@@ -335,7 +392,14 @@ export function PublishForm({
 
   function handleSelectBusRoute(routeId: string) {
     const route = findRouteById(routeId);
-    if (!route) return;
+    cancelReverseLookup();
+    setLocationConfirmed(Boolean(route));
+    if (!route) {
+      setLocation({ ...DEFAULT_LOCATION, kind: "ROUTE" });
+      setLocationLabel("");
+      setQuery("");
+      return;
+    }
 
     const centroid = getRouteCentroid(route);
     const label = route.name;
@@ -359,13 +423,7 @@ export function PublishForm({
   }
 
   async function handleMapPick(lat: number, lng: number) {
-    if (reverseAbortRef.current) {
-      try {
-        reverseAbortRef.current.abort();
-      } catch {}
-      reverseAbortRef.current = null;
-    }
-
+    cancelReverseLookup();
     const requestId = ++reverseRequestIdRef.current;
     const controller = new AbortController();
     reverseAbortRef.current = controller;
@@ -378,6 +436,7 @@ export function PublishForm({
       lng,
     }));
     if (isPointInWaterBody(lat, lng)) {
+      setLocationConfirmed(false);
       setReverseGeocoding(false);
       setLocationLabel("");
       setQuery("");
@@ -388,6 +447,9 @@ export function PublishForm({
       }));
       return;
     }
+    setLocationConfirmed(true);
+    setLocationLabel("Ubicación marcada en el mapa");
+    setQuery("Ubicación marcada en el mapa");
     setReverseGeocoding(true);
     if (fieldErrors.locationLabel) {
       setFieldErrors((prev) => ({ ...prev, locationLabel: "" }));
@@ -417,6 +479,11 @@ export function PublishForm({
     setPhoto(null);
   }
 
+  function showFieldErrors(errors: Record<string, string>) {
+    focusValidationError.current = true;
+    setFieldErrors(errors);
+  }
+
   function advanceFromStep1() {
     clearFeedback();
     let hasError = false;
@@ -433,56 +500,37 @@ export function PublishForm({
     }
 
     if (hasError) {
-      setFieldErrors(errors);
+      showFieldErrors(errors);
       return;
     }
 
     setStep(2);
-    if (!locationLabel.trim()) {
-      handleMapPick(location.lat, location.lng);
+  }
+
+  function getLocationErrors(): Record<string, string> {
+    if (location.kind === "ROUTE") {
+      return locationConfirmed && location.routeId ? {} : { routeId: "Elegí la línea de colectivo donde ocurrió." };
     }
+    if (!locationConfirmed || locationLabel.trim().length < 3) {
+      return { locationLabel: "Elegí una dirección de la lista o marcá la ubicación en el mapa." };
+    }
+    if (isPointInWaterBody(location.lat, location.lng)) {
+      return { locationLabel: "Marcá el punto sobre tierra firme." };
+    }
+    if (location.kind === "AREA" && !location.radiusM) {
+      return { radiusM: "Indicá el radio de la zona." };
+    }
+    return {};
   }
 
   function advanceFromStep2() {
     clearFeedback();
-    let hasError = false;
-    const errors: Record<string, string> = {};
-
-    if (location.kind === "ROUTE") {
-      if (!location.routeId) {
-        errors.routeId = "Elegí la línea de colectivo donde ocurrió.";
-        hasError = true;
-      }
-    } else {
-      if (isPointInWaterBody(location.lat, location.lng)) {
-        errors.locationLabel =
-          "Esa ubicación está en una zona de agua o no habitable (río, laguna o bañado). Marcá el punto sobre tierra firme.";
-        hasError = true;
-      }
-
-      let resolvedLabel = locationLabel.trim();
-      if (resolvedLabel.length < 3) {
-        if (location.lat && location.lng) {
-          resolvedLabel = "Ubicación en Santa Fe";
-          setLocationLabel(resolvedLabel);
-          setQuery(resolvedLabel);
-        } else {
-          errors.locationLabel = "Escribí una calle o tocá el mapa para ubicar el aviso.";
-          hasError = true;
-        }
-      }
-
-      if (location.kind === "AREA" && !location.radiusM) {
-        errors.radiusM = "Indicá el radio de la zona.";
-        hasError = true;
-      }
-    }
-
-    if (hasError) {
-      setFieldErrors(errors);
+    const errors = getLocationErrors();
+    if (Object.keys(errors).length > 0) {
+      setStep(2);
+      showFieldErrors(errors);
       return;
     }
-
     setStep(3);
   }
 
@@ -501,18 +549,7 @@ export function PublishForm({
         advanceFromStep1();
         return;
       }
-      if (location.kind === "ROUTE") {
-        if (!location.routeId) {
-          setStep(2);
-          advanceFromStep2();
-          return;
-        }
-      } else if (locationLabel.trim().length < 3) {
-        setStep(2);
-        advanceFromStep2();
-        return;
-      }
-      setStep(3);
+      advanceFromStep2();
     }
   }
 
@@ -529,43 +566,20 @@ export function PublishForm({
 
     if (errors.title || errors.description) {
       setStep(1);
-      setFieldErrors(errors);
+      showFieldErrors(errors);
       return false;
     }
 
-    if (location.kind === "AREA" && !location.radiusM) {
+    const locationErrors = getLocationErrors();
+    if (Object.keys(locationErrors).length > 0) {
       setStep(2);
-      setFieldErrors({ radiusM: "Indicá el radio de la zona." });
+      showFieldErrors(locationErrors);
       return false;
-    }
-
-    if (location.kind === "ROUTE") {
-      if (!location.routeId) {
-        setStep(2);
-        setFieldErrors({ routeId: "Elegí la línea de colectivo donde ocurrió." });
-        return false;
-      }
-    } else {
-      if (isPointInWaterBody(location.lat, location.lng)) {
-        setStep(2);
-        setFieldErrors({
-          locationLabel:
-            "Esa ubicación está en una zona de agua o no habitable (río, laguna o bañado). Marcá el punto sobre tierra firme.",
-        });
-        return false;
-      }
-      if (locationLabel.trim().length < 3) {
-        setStep(2);
-        setFieldErrors({
-          locationLabel: "Escribí una calle o tocá el mapa para ubicar el aviso.",
-        });
-        return false;
-      }
     }
 
     if (!contact.trim()) {
       setStep(3);
-      setFieldErrors({
+      showFieldErrors({
         contact: "Completá el dato de contacto para que puedan comunicarse con vos.",
       });
       return false;
@@ -575,7 +589,7 @@ export function PublishForm({
       const parsed = instagramSchema.safeParse(contact);
       if (!parsed.success) {
         setStep(3);
-        setFieldErrors({
+        showFieldErrors({
           contact:
             parsed.error.issues[0]?.message ??
             "El usuario de Instagram solo puede tener letras, números, puntos y guiones bajos.",
@@ -586,7 +600,7 @@ export function PublishForm({
       const parsed = whatsappSchema.safeParse(contact);
       if (!parsed.success) {
         setStep(3);
-        setFieldErrors({
+        showFieldErrors({
           contact:
             parsed.error.issues[0]?.message ??
             "Escribí solo números para el WhatsApp.",
@@ -601,7 +615,7 @@ export function PublishForm({
         .safeParse(contact);
       if (!parsed.success) {
         setStep(3);
-        setFieldErrors({
+        showFieldErrors({
           contact: "Escribí un correo electrónico válido (ej. nombre@ejemplo.com).",
         });
         return false;
@@ -718,7 +732,7 @@ export function PublishForm({
           }
         }
 
-        setFieldErrors(flattened);
+        showFieldErrors(flattened);
         return;
       }
 
@@ -753,6 +767,10 @@ export function PublishForm({
     let shouldAutoPublish = false;
     try {
       const searchParams = new URLSearchParams(window.location.search);
+      if (searchParams.get("resume") === "1") {
+        sessionStorage.removeItem("zafe_auto_publish");
+        return;
+      }
       const hasParam = searchParams.get("autoPublish") === "1";
       const hasStorage = sessionStorage.getItem("zafe_auto_publish") === "true";
       shouldAutoPublish = hasParam || hasStorage;
@@ -773,12 +791,40 @@ export function PublishForm({
     }
   }, [isHydrated, initialSignedIn]);
 
-  useEffect(() => { formRef.current?.scrollIntoView({ block: "start", behavior: "instant" }); }, [step]);
+  const suggestionsId = formId + "-location-suggestions";
+  const suggestionsOpen = !suggestionsDismissed && suggestions.length > 0;
+
+  useEffect(() => {
+    const stepChanged = previousStep.current !== step;
+    previousStep.current = step;
+    const form = formRef.current;
+    const announcement = validationAnnouncement.current;
+    announcement?.replaceChildren();
+    if (!form || (!stepChanged && !focusValidationError.current)) return;
+    const invalid = focusValidationError.current
+      ? form.querySelector<HTMLElement>('[aria-invalid="true"], [data-publish-error]')
+      : null;
+    focusValidationError.current = false;
+    (invalid ?? form.querySelector<HTMLElement>("h2"))?.focus();
+
+    const errorId = invalid?.getAttribute("aria-describedby");
+    const message = errorId ? document.getElementById(errorId)?.textContent : invalid?.textContent;
+    if (!announcement || !message?.trim()) return;
+
+    const timer = window.setTimeout(() => { announcement.textContent = message.trim(); }, 500);
+    return () => window.clearTimeout(timer);
+  }, [step, fieldErrors]);
+
+  useEffect(() => {
+    if (!suggestionsOpen || activeSuggestion < 0) return;
+    document.getElementById(suggestionsId + "-" + activeSuggestion)?.scrollIntoView({ block: "nearest" });
+  }, [activeSuggestion, suggestionsId, suggestionsOpen]);
 
   const radiusM = location.radiusM ?? DEFAULT_AREA_RADIUS_M;
 
   return (
     <form ref={formRef} onSubmit={submit} className="flex scroll-mt-20 flex-col justify-start gap-2.5 max-w-xl mx-auto w-full" noValidate>
+      <p ref={validationAnnouncement} role="alert" aria-atomic="true" className="sr-only" />
       <div aria-live="polite" className="sr-only">
         {status}
       </div>
@@ -790,24 +836,24 @@ export function PublishForm({
               type="button"
               onClick={() => goToStep(1)}
               aria-current={step === 1 ? "step" : undefined}
-              className="group flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary"
+              className="group flex min-h-11 items-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary"
             >
               <span
                 className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs transition-all duration-200 ${
                   step === 1
-                    ? "bg-primary text-white shadow-xs font-bold scale-105"
+                    ? "bg-primary-dark text-white shadow-xs font-bold scale-105"
                     : step > 1
-                    ? "bg-primary/20 text-primary font-semibold"
-                    : "border border-borde bg-white text-texto/70"
+                    ? "bg-primary/20 text-primary-dark font-semibold"
+                    : "border border-border bg-white text-foreground/80"
                 }`}
               >
                 1
               </span>
-              <span className={`transition-colors duration-200 ${step === 1 ? "text-primary font-bold" : "text-texto/70 group-hover:text-texto"}`}>
+              <span className={`transition-colors duration-200 ${step === 1 ? "text-primary-dark font-bold" : "text-foreground/80 group-hover:text-foreground"}`}>
                 Aviso
               </span>
             </button>
-            <span className={`h-0.5 flex-1 rounded-full transition-colors duration-300 ${step > 1 ? "bg-primary" : "bg-borde"}`} aria-hidden="true" />
+            <span className={`h-0.5 flex-1 rounded-full transition-colors duration-300 ${step > 1 ? "bg-primary" : "bg-border"}`} aria-hidden="true" />
           </li>
 
           <li className="flex-1 flex items-center gap-1.5">
@@ -815,24 +861,24 @@ export function PublishForm({
               type="button"
               onClick={() => goToStep(2)}
               aria-current={step === 2 ? "step" : undefined}
-              className="group flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary"
+              className="group flex min-h-11 items-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary"
             >
               <span
                 className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs transition-all duration-200 ${
                   step === 2
-                    ? "bg-primary text-white shadow-xs font-bold scale-105"
+                    ? "bg-primary-dark text-white shadow-xs font-bold scale-105"
                     : step > 2
-                    ? "bg-primary/20 text-primary font-semibold"
-                    : "border border-borde bg-white text-texto/70"
+                    ? "bg-primary/20 text-primary-dark font-semibold"
+                    : "border border-border bg-white text-foreground/80"
                 }`}
               >
                 2
               </span>
-              <span className={`transition-colors duration-200 ${step === 2 ? "text-primary font-bold" : "text-texto/70 group-hover:text-texto"}`}>
+              <span className={`transition-colors duration-200 ${step === 2 ? "text-primary-dark font-bold" : "text-foreground/80 group-hover:text-foreground"}`}>
                 Ubicación
               </span>
             </button>
-            <span className={`h-0.5 flex-1 rounded-full transition-colors duration-300 ${step > 2 ? "bg-primary" : "bg-borde"}`} aria-hidden="true" />
+            <span className={`h-0.5 flex-1 rounded-full transition-colors duration-300 ${step > 2 ? "bg-primary" : "bg-border"}`} aria-hidden="true" />
           </li>
 
           <li className="flex items-center">
@@ -840,18 +886,18 @@ export function PublishForm({
               type="button"
               onClick={() => goToStep(3)}
               aria-current={step === 3 ? "step" : undefined}
-              className="group flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary"
+              className="group flex min-h-11 items-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary"
             >
               <span
                 className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs transition-all duration-200 ${
                   step === 3
-                    ? "bg-primary text-white shadow-xs font-bold scale-105"
-                    : "border border-borde bg-white text-texto/70"
+                    ? "bg-primary-dark text-white shadow-xs font-bold scale-105"
+                    : "border border-border bg-white text-foreground/80"
                 }`}
               >
                 3
               </span>
-              <span className={`transition-colors duration-200 ${step === 3 ? "text-primary font-bold" : "text-texto/70 group-hover:text-texto"}`}>
+              <span className={`transition-colors duration-200 ${step === 3 ? "text-primary-dark font-bold" : "text-foreground/80 group-hover:text-foreground"}`}>
                 Contacto
               </span>
             </button>
@@ -862,7 +908,7 @@ export function PublishForm({
       {error && !fieldErrors.photoKey ? (
         <p
           role="alert"
-          className="shrink-0 rounded-xl border border-red-200 bg-red-50/70 px-3.5 py-2 text-xs text-red-700 font-medium"
+          className="shrink-0 rounded-xl border border-red-200 bg-red-50/70 px-3.5 py-2 text-xs text-lost-dark font-medium"
         >
           {error}
         </p>
@@ -870,12 +916,12 @@ export function PublishForm({
 
       <div className="flex flex-col">
         {step === 1 && (
-          <div className="rounded-2xl border border-borde bg-white p-4 sm:p-6 shadow-xs flex flex-col gap-4 justify-between animate-step-enter">
+          <div className="flex flex-col justify-between gap-4 rounded-card border border-border bg-white p-4 shadow-card animate-step-enter sm:p-6">
             <div className="flex flex-col gap-1.5 shrink-0 pb-1">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-texto">
+              <h2 tabIndex={-1} className="scroll-mt-24 text-xl sm:text-2xl font-bold tracking-tight text-foreground">
                 ¿Qué querés publicar?
               </h2>
-              <p className="text-xs sm:text-sm text-texto/70">
+              <p className="text-sm sm:text-base text-foreground/80">
                 Elegí si lo perdiste o lo encontraste y contanos los detalles para identificarlo.
               </p>
             </div>
@@ -885,10 +931,10 @@ export function PublishForm({
                 <legend className="sr-only">Tipo de aviso</legend>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4">
                   <label
-                    className={`flex min-h-[68px] sm:min-h-[76px] cursor-pointer items-start gap-3 rounded-2xl border p-3.5 sm:p-4 transition-all focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${
+                    className={`flex min-h-16 cursor-pointer items-start gap-3 rounded-card border p-3.5 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary sm:min-h-20 sm:p-4 ${
                       type === "LOST"
-                        ? "border-perdido bg-perdido/10 text-perdido shadow-xs ring-2 ring-perdido/20"
-                        : "border-borde bg-white text-texto/80 hover:bg-neutral-50 hover:border-neutral-300"
+                        ? "border-lost bg-lost/10 text-lost ring-2 ring-lost/20"
+                        : "border-border-control bg-white text-foreground/80 hover:bg-neutral-50"
                     }`}
                   >
                     <input
@@ -899,19 +945,19 @@ export function PublishForm({
                       onChange={() => setType("LOST")}
                       className="sr-only"
                     />
-                    <span className="mt-1 size-2.5 shrink-0 rounded-full bg-perdido" aria-hidden="true" />
+                    <span className="mt-1 size-2.5 shrink-0 rounded-full bg-lost" aria-hidden="true" />
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-sm sm:text-base font-bold text-texto">Lo perdí</span>
-                      <span className="text-xs leading-normal text-texto/65">
+                      <span className="text-sm sm:text-base font-bold text-foreground">Lo perdí</span>
+                      <span className="text-sm leading-normal text-foreground/80">
                         Mascota, llaves, mochila o billetera
                       </span>
                     </div>
                   </label>
                   <label
-                    className={`flex min-h-[68px] sm:min-h-[76px] cursor-pointer items-start gap-3 rounded-2xl border p-3.5 sm:p-4 transition-all focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${
+                    className={`flex min-h-16 cursor-pointer items-start gap-3 rounded-card border p-3.5 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary sm:min-h-20 sm:p-4 ${
                       type === "FOUND"
-                        ? "border-encontrado bg-encontrado/10 text-encontrado shadow-xs ring-2 ring-encontrado/20"
-                        : "border-borde bg-white text-texto/80 hover:bg-neutral-50 hover:border-neutral-300"
+                        ? "border-found bg-found/10 text-found ring-2 ring-found/20"
+                        : "border-border-control bg-white text-foreground/80 hover:bg-neutral-50"
                     }`}
                   >
                     <input
@@ -922,10 +968,10 @@ export function PublishForm({
                       onChange={() => setType("FOUND")}
                       className="sr-only"
                     />
-                    <span className="mt-1 size-2.5 shrink-0 rounded-full bg-encontrado" aria-hidden="true" />
+                    <span className="mt-1 size-2.5 shrink-0 rounded-full bg-found" aria-hidden="true" />
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-sm sm:text-base font-bold text-texto">Lo encontré</span>
-                      <span className="text-xs leading-normal text-texto/65">
+                      <span className="text-sm sm:text-base font-bold text-foreground">Lo encontré</span>
+                      <span className="text-sm leading-normal text-foreground/80">
                         En la vía pública o transporte
                       </span>
                     </div>
@@ -935,10 +981,10 @@ export function PublishForm({
 
               <div className="flex flex-col gap-1.5 shrink-0">
                 <div className="flex items-center justify-between">
-                  <label htmlFor={`${formId}-title`} className="text-xs sm:text-sm font-semibold text-texto">
+                  <label htmlFor={`${formId}-title`} className="text-sm sm:text-base font-semibold text-foreground">
                     Título del aviso <span className="text-red-500 font-bold ml-0.5" aria-hidden="true">*</span>
                   </label>
-                  <span className="text-xs text-texto/70">{title.length}/120</span>
+                  <span className="text-sm text-foreground/80">{title.length}/120</span>
                 </div>
                 <input
                   id={`${formId}-title`}
@@ -952,13 +998,13 @@ export function PublishForm({
                   }}
                   required
                   maxLength={120}
-                  placeholder="Ej. Billetera de cuero marrón, Perro caniche blanco"
+                  placeholder="Ej. Billetera marrón, perro caniche"
                   aria-invalid={Boolean(fieldErrors.title)}
                   aria-describedby={fieldErrors.title ? `${formId}-title-error` : undefined}
-                  className="rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
+                  className="min-h-11 rounded-xl border border-border-control bg-white px-3.5 py-2.5 text-sm text-foreground transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
                 />
                 {fieldErrors.title ? (
-                  <p id={`${formId}-title-error`} className="text-xs text-red-600 font-medium">
+                  <p id={`${formId}-title-error`} className="text-xs text-lost-dark font-medium">
                     {fieldErrors.title}
                   </p>
                 ) : null}
@@ -966,10 +1012,10 @@ export function PublishForm({
 
               <div className="flex flex-1 min-h-0 flex-col gap-1.5">
                 <div className="flex items-center justify-between shrink-0">
-                  <label htmlFor={`${formId}-description`} className="text-xs sm:text-sm font-semibold text-texto">
+                  <label htmlFor={`${formId}-description`} className="text-sm sm:text-base font-semibold text-foreground">
                     Descripción y detalles <span className="text-red-500 font-bold ml-0.5" aria-hidden="true">*</span>
                   </label>
-                  <span className="text-xs text-texto/70">{description.length}/2000</span>
+                  <span className="text-sm text-foreground/80">{description.length}/2000</span>
                 </div>
                 <textarea
                   id={`${formId}-description`}
@@ -987,36 +1033,36 @@ export function PublishForm({
                   placeholder="Detalles para reconocerlo: marcas, color, señas o qué tenía adentro."
                   aria-invalid={Boolean(fieldErrors.description)}
                   aria-describedby={fieldErrors.description ? `${formId}-description-error` : undefined}
-                  className="flex-1 min-h-[140px] sm:min-h-[180px] resize-none rounded-xl border border-borde bg-white p-3.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200 leading-relaxed"
+                  className="min-h-36 flex-1 resize-none rounded-xl border border-border-control bg-white p-3.5 text-sm leading-relaxed text-foreground transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200 sm:min-h-44"
                 />
                 {fieldErrors.description ? (
-                  <p id={`${formId}-description-error`} className="text-xs text-red-600 font-medium shrink-0">
+                  <p id={`${formId}-description-error`} className="text-xs text-lost-dark font-medium shrink-0">
                     {fieldErrors.description}
                   </p>
                 ) : null}
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center justify-between gap-3 pt-3 sm:pt-4 border-t border-borde/70 mt-auto">
+            <div className="flex shrink-0 items-center justify-between gap-3 pt-3 sm:pt-4 border-t border-border/70 mt-auto">
               <div />
               <button
                 type="button"
                 onClick={advanceFromStep1}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-white shadow-xs transition hover:bg-primary-dark active:scale-95"
+                className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary-dark px-6 text-sm font-semibold text-white transition-colors hover:bg-primary-dark active:scale-95"
               >
-                Continuar a Ubicación →
+                Continuar a Ubicación
               </button>
             </div>
           </div>
         )}
 
         {step === 2 && (
-          <div className="rounded-2xl border border-borde bg-white p-4 sm:p-6 shadow-xs flex flex-col gap-4 justify-between animate-step-enter">
+          <div className="flex flex-col justify-between gap-4 rounded-card border border-border bg-white p-4 shadow-card animate-step-enter sm:p-6">
             <div className="flex flex-col gap-1.5 shrink-0 pb-1">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-texto">
+              <h2 tabIndex={-1} className="scroll-mt-24 text-xl sm:text-2xl font-bold tracking-tight text-foreground">
                 ¿Dónde ocurrió? <span className="text-red-500 font-bold ml-0.5" aria-hidden="true">*</span>
               </h2>
-              <p className="text-xs sm:text-sm text-texto/70">
+              <p className="text-sm sm:text-base text-foreground/80">
                 {location.kind === "ROUTE"
                   ? "Elegí la línea urbana o interurbana donde perdiste o encontraste el objeto."
                   : "Buscá la calle o tocá directamente en el mapa para ubicar el lugar."}
@@ -1035,25 +1081,23 @@ export function PublishForm({
                       key={value}
                       type="button"
                       onClick={() => {
-                        if (value === "ROUTE") {
-                          if (location.kind !== "ROUTE") {
-                            setLocation((current) => withLocationKind(current, value));
-                          }
-                          return;
+                        if (value === location.kind) return;
+                        if (value === "ROUTE" || location.kind === "ROUTE") {
+                          cancelReverseLookup();
+                          setLocationConfirmed(false);
+                          setLocationLabel("");
+                          setQuery("");
+                          setSuggestions([]);
                         }
-
                         setLocation((current) => withLocationKind(current, value));
-                        if (!locationLabel.trim() || location.kind === "ROUTE") {
-                          handleMapPick(location.lat, location.lng);
-                        }
                       }}
                       aria-pressed={active}
-                      className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-all ${
+                      className={`min-h-11 rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
                         value === "ROUTE" ? "flex items-center justify-center gap-1" : ""
                       } ${
                         active
-                          ? "border-primary bg-primary text-white shadow-xs font-bold"
-                          : "border-borde bg-white text-texto/80 hover:bg-neutral-50"
+                          ? "border-primary bg-primary-dark font-bold text-white"
+                          : "border-border-control bg-white text-foreground/80 hover:bg-neutral-50"
                       }`}
                     >
                       {value === "ROUTE" ? (
@@ -1070,9 +1114,9 @@ export function PublishForm({
               </div>
 
               {location.kind === "AREA" ? (
-                <div className="flex flex-col gap-1.5 rounded-xl border border-borde bg-neutral-50/70 p-2.5">
+                <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-neutral-50/70 p-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-texto">Rango de búsqueda</span>
+                    <span className="font-semibold text-foreground">Rango de búsqueda</span>
                     <span className="font-bold text-primary">
                       {radiusM >= 1000 ? `${radiusM / 1000} km` : `${radiusM} m`}
                     </span>
@@ -1087,18 +1131,23 @@ export function PublishForm({
                       <button
                         key={preset.value}
                         type="button"
-                        onClick={() => setLocation((cur) => ({ ...cur, radiusM: preset.value }))}
+                        onClick={() => {
+                          setLocation((cur) => ({ ...cur, radiusM: preset.value }));
+                          if (fieldErrors.radiusM) setFieldErrors((current) => ({ ...current, radiusM: "" }));
+                        }}
+                        data-publish-error={fieldErrors.radiusM && preset.value === 100 ? "" : undefined}
+                        aria-describedby={fieldErrors.radiusM ? formId + "-radius-error" : undefined}
                         aria-pressed={radiusM === preset.value}
-                        className={`flex flex-col items-center justify-center min-h-[42px] py-1 px-1 rounded-lg border text-xs transition-all ${
+                        className={`flex min-h-11 flex-col items-center justify-center rounded-xl border px-1 py-1 text-xs transition-colors ${
                           radiusM === preset.value
-                            ? "border-primary bg-primary text-white shadow-xs font-bold"
-                            : "border-borde bg-white text-texto/80 hover:bg-neutral-50"
+                            ? "border-primary bg-primary-dark font-bold text-white"
+                            : "border-border-control bg-white text-foreground/80 hover:bg-neutral-50"
                         }`}
                       >
                         <span className="font-semibold">{preset.label}</span>
                         <span
-                          className={`text-[10px] ${
-                            radiusM === preset.value ? "text-white" : "text-texto/70"
+                          className={`text-xs ${
+                            radiusM === preset.value ? "text-white" : "text-foreground/80"
                           }`}
                         >
                           {preset.hint}
@@ -1106,6 +1155,9 @@ export function PublishForm({
                       </button>
                     ))}
                   </div>
+                  {fieldErrors.radiusM && (
+                    <p id={formId + "-radius-error"} className="text-xs text-lost-dark">{fieldErrors.radiusM}</p>
+                  )}
                 </div>
               ) : null}
             </div>
@@ -1114,10 +1166,10 @@ export function PublishForm({
               <div className="flex flex-col gap-1 shrink-0">
                 <label
                   htmlFor={`${formId}-bus-route`}
-                  className="text-xs font-semibold text-texto flex items-center justify-between"
+                  className="text-xs font-semibold text-foreground flex items-center justify-between"
                 >
                   <span>Línea de colectivo</span>
-                  <span className="text-[11px] font-normal text-texto/70">
+                  <span className="text-xs font-normal text-foreground/80">
                     Santa Fe y área metropolitana
                   </span>
                 </label>
@@ -1129,7 +1181,7 @@ export function PublishForm({
                     onChange={(event) => handleSelectBusRoute(event.target.value)}
                     aria-invalid={Boolean(fieldErrors.routeId)}
                     aria-describedby={fieldErrors.routeId ? `${formId}-route-error` : undefined}
-                    className="w-full rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
+                    className="min-h-11 w-full rounded-xl border border-border-control bg-white px-3.5 py-2.5 text-sm text-foreground transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
                   >
                     <option value="" disabled>
                       Seleccioná una línea de colectivo...
@@ -1149,7 +1201,7 @@ export function PublishForm({
                   </select>
                 </div>
                 {fieldErrors.routeId ? (
-                  <p id={`${formId}-route-error`} className="text-xs text-red-600 font-medium">
+                  <p id={`${formId}-route-error`} className="text-xs text-lost-dark font-medium">
                     {fieldErrors.routeId}
                   </p>
                 ) : null}
@@ -1165,13 +1217,17 @@ export function PublishForm({
                     aria-label="Ubicación (texto)"
                     value={locationLabel}
                     onChange={(event) => handleLocationInputChange(event.target.value)}
+                    onKeyDown={onLocationKeyDown}
+                    onBlur={dismissSuggestions}
                     required
                     maxLength={160}
                     placeholder="Buscá calle o altura (ej. San Martín 1800, Bv. Gálvez)"
                     aria-invalid={Boolean(fieldErrors.locationLabel)}
-                    aria-controls={suggestions.length > 0 ? "location-suggestions" : undefined}
-                    aria-expanded={suggestions.length > 0}
-                    className="w-full rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 pr-9 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
+                    aria-describedby={fieldErrors.locationLabel ? formId + "-location-error" : undefined}
+                    aria-controls={suggestionsOpen ? suggestionsId : undefined}
+                    aria-expanded={suggestionsOpen}
+                    aria-activedescendant={suggestionsOpen && suggestions[activeSuggestion] ? suggestionsId + "-" + activeSuggestion : undefined}
+                    className="min-h-11 w-full rounded-xl border border-border-control bg-white px-3.5 py-2.5 pr-12 text-sm text-foreground transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
                   />
                   {searching || reverseGeocoding ? (
                     <span
@@ -1182,13 +1238,11 @@ export function PublishForm({
                     <button
                       type="button"
                       onClick={() => {
-                        setIsUserTyping(false);
-                        setLocationLabel("");
-                        setQuery("");
-                        setSuggestions([]);
+                        handleLocationInputChange("");
+                        document.getElementById(formId + "-location")?.focus();
                       }}
                       aria-label="Borrar texto de ubicación"
-                      className="absolute right-2.5 flex size-5 items-center justify-center rounded-full text-texto/40 hover:text-texto hover:bg-neutral-100"
+                      className="absolute right-0 flex size-11 items-center justify-center rounded-full text-foreground hover:text-foreground hover:bg-neutral-100"
                     >
                       ✕
                     </button>
@@ -1196,32 +1250,36 @@ export function PublishForm({
                 </div>
 
                 {fieldErrors.locationLabel ? (
-                  <p className="text-xs text-red-600 font-medium">{fieldErrors.locationLabel}</p>
+                  <p id={formId + "-location-error"} className="text-xs text-lost-dark font-medium">{fieldErrors.locationLabel}</p>
                 ) : null}
 
-                {suggestions.length > 0 ? (
+                {suggestionsOpen && (
                   <ul
-                    id="location-suggestions"
-                    className="absolute top-full left-0 right-0 z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-borde bg-white p-1.5 shadow-float"
+                    id={suggestionsId}
+                    role="listbox"
+                    aria-label="Sugerencias de ubicación"
+                    className="absolute top-full left-0 right-0 z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-border bg-white p-1.5 shadow-float"
                   >
-                    {suggestions.map((suggestion) => (
-                      <li key={`${suggestion.lat}-${suggestion.lng}-${suggestion.label}`}>
-                        <button
-                          type="button"
-                          onClick={() => applySuggestion(suggestion)}
-                          className="group flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-texto hover:bg-primary/10 transition"
-                        >
-                          <PinIcon size={14} className="shrink-0 text-muted group-hover:text-primary transition-colors" />
-                          <span className="line-clamp-1">{suggestion.label}</span>
-                        </button>
+                    {suggestions.map((suggestion, index) => (
+                      <li
+                        id={suggestionsId + "-" + index}
+                        key={index}
+                        role="option"
+                        aria-selected={activeSuggestion === index}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => applySuggestion(suggestion)}
+                        className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-foreground hover:bg-primary/10 aria-selected:bg-primary/10 aria-selected:font-bold"
+                      >
+                        <PinIcon size={14} className="shrink-0 text-primary-dark" />
+                        <span>{suggestion.label}</span>
                       </li>
                     ))}
                   </ul>
-                ) : null}
+                )}
               </div>
             )}
 
-            <div className="h-[clamp(16rem,45dvh,28rem)] min-h-64 w-full overflow-hidden rounded-2xl border border-borde shadow-2xs">
+            <div className="zafe-map-picker-frame min-h-64 w-full overflow-hidden rounded-card border border-border">
               <MapPicker
                 value={location}
                 onChange={setLocation}
@@ -1232,48 +1290,56 @@ export function PublishForm({
 
             </div>
 
-            <div className="flex shrink-0 items-center justify-between gap-3 pt-3 sm:pt-4 border-t border-borde/70 mt-auto">
+            <div className="flex shrink-0 items-center justify-between gap-3 pt-3 sm:pt-4 border-t border-border/70 mt-auto">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-borde bg-white px-5 text-sm font-semibold text-texto transition hover:bg-neutral-50 active:scale-95"
+                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border-control bg-white px-5 text-sm font-semibold text-foreground transition-colors hover:bg-neutral-50 active:scale-95"
               >
-                ← Volver
+                Volver
               </button>
 
               <button
                 type="button"
                 onClick={advanceFromStep2}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-white shadow-xs transition hover:bg-primary-dark active:scale-95"
+                className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary-dark px-6 text-sm font-semibold text-white transition-colors hover:bg-primary-dark active:scale-95"
               >
-                Continuar a Contacto →
+                Continuar a Contacto
               </button>
             </div>
           </div>
         )}
 
         {step === 3 && (
-          <div className="rounded-2xl border border-borde bg-white p-4 sm:p-6 shadow-xs flex flex-col gap-4 justify-between animate-step-enter">
+          <div className="flex flex-col justify-between gap-4 rounded-card border border-border bg-white p-4 shadow-card animate-step-enter sm:p-6">
             <div className="flex flex-col gap-1.5 shrink-0 pb-1">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-texto">
+              <h2 tabIndex={-1} className="scroll-mt-24 text-xl sm:text-2xl font-bold tracking-tight text-foreground">
                 Foto y cómo contactarte
               </h2>
-              <p className="text-xs sm:text-sm text-texto/70">
-                Dejá un medio de contacto para que puedan comunicarse con vos. Tu aviso permanecerá activo hasta que confirmes que fue recuperado o resuelto.
+              <p className="text-sm sm:text-base text-foreground/80">
+                Dejá un medio de contacto para que puedan comunicarse con vos. Tu aviso estará activo durante 60 días o hasta que lo marques como resuelto.
               </p>
             </div>
 
             <div className="flex flex-col gap-4 sm:gap-5 py-2">
               <div className="flex flex-col gap-1.5 shrink-0">
-                <span className="text-xs sm:text-sm font-semibold text-texto">Foto (opcional)</span>
-                <PhotoReviewUpload value={photo} onChange={setPhoto} onBusy={setUploading} />
+                <span className="text-sm sm:text-base font-semibold text-foreground">Foto (opcional)</span>
+                {expiredDraftPhoto && (
+                  <p role="status" className="text-sm text-foreground/80">
+                    La foto del borrador venció. Elegí otra foto o publicá sin ella.
+                  </p>
+                )}
+                <PhotoReviewUpload pilot={photoModerationPilot} value={photo} onChange={(value) => {
+                  setPhoto(value);
+                  if (value) setExpiredDraftPhoto(false);
+                }} onBusy={setUploading} />
                 {fieldErrors.photoKey ? (
-                  <p className="text-xs text-red-600 font-medium">{fieldErrors.photoKey}</p>
+                  <p data-publish-error tabIndex={-1} className="text-xs text-lost-dark font-medium">{fieldErrors.photoKey}</p>
                 ) : null}
               </div>
 
               <fieldset className="flex flex-col gap-2 shrink-0">
-                <legend className="text-xs sm:text-sm font-semibold text-texto">
+                <legend className="text-sm sm:text-base font-semibold text-foreground">
                   Cómo te contactan <span className="text-red-500 font-bold ml-0.5" aria-hidden="true">*</span>
                 </legend>
                 <div className="grid grid-cols-3 gap-2">
@@ -1286,10 +1352,10 @@ export function PublishForm({
                         setContact("");
                       }}
                       aria-pressed={contactKind === option}
-                      className={`min-h-[40px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-all ${
+                      className={`min-h-11 rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
                         contactKind === option
-                          ? "border-primary bg-primary text-white shadow-xs font-bold"
-                          : "border-borde bg-white text-texto/80 hover:bg-neutral-50"
+                          ? "border-primary bg-primary-dark font-bold text-white"
+                          : "border-border-control bg-white text-foreground/80 hover:bg-neutral-50"
                       }`}
                     >
                       {CONTACT_LABEL[option]}
@@ -1332,24 +1398,25 @@ export function PublishForm({
                     placeholder={CONTACT_PLACEHOLDER[contactKind]}
                     aria-label={CONTACT_LABEL[contactKind]}
                     aria-invalid={Boolean(fieldErrors.contact)}
-                className="rounded-xl border border-borde bg-white px-3.5 py-2.5 text-sm text-texto transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
+                    aria-describedby={fieldErrors.contact ? formId + "-contact-error" : undefined}
+                className="min-h-11 rounded-xl border border-border bg-white px-3.5 py-2.5 text-sm text-foreground transition focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-red-500 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-200"
                   />
                   {fieldErrors.contact ? (
-                    <p className="text-xs text-red-600 font-medium">{fieldErrors.contact}</p>
+                    <p id={formId + "-contact-error"} className="text-xs text-lost-dark font-medium">{fieldErrors.contact}</p>
                   ) : null}
                 </div>
 
-                <p className="text-xs text-texto/65 leading-relaxed">
-                  Tus datos quedan protegidos y solo se muestran a quien quiera ayudarte mediante un botón seguro.
+                <p className="text-sm text-foreground/80 leading-relaxed">
+                  Tu contacto no aparece en el listado. Mientras el aviso esté activo, cualquier persona con cuenta puede verlo.
                 </p>
               </fieldset>
 
               {!initialSignedIn ? (
-                <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 sm:p-4 text-xs text-texto/80 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 sm:p-4 text-sm text-foreground/80 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex flex-col gap-0.5">
-                    <p className="font-semibold text-primary text-sm">Publicá en un toque, sin contraseñas</p>
-                    <p className="leading-relaxed text-texto/70 text-xs">
-                      Al publicar, iniciás sesión con Google o por correo. Después podés encontrar el aviso en «Mis avisos» y marcarlo como resuelto. Para borrarlo, guardá el enlace privado que aparece al publicar.
+                    <p className="font-semibold text-primary-dark text-sm">Publicá en un toque, sin contraseñas</p>
+                    <p className="leading-relaxed text-foreground/80 text-xs">
+                      Al publicar, iniciás sesión con Google o por correo. Podés borrar tu aviso desde «Mis avisos» o abrirlo para marcarlo como resuelto.
                     </p>
                   </div>
                   <button
@@ -1358,7 +1425,7 @@ export function PublishForm({
                       saveDraft(3);
                       openAccount("Iniciá sesión para publicar tu aviso.");
                     }}
-                    className="inline-flex min-h-[38px] items-center justify-center shrink-0 rounded-xl border border-primary/30 bg-white px-3.5 py-1.5 text-xs font-semibold text-primary shadow-2xs hover:bg-primary/5 transition active:scale-95"
+                    className="inline-flex min-h-11 items-center justify-center shrink-0 rounded-xl border border-primary/30 bg-white px-3.5 py-1.5 text-xs font-semibold text-primary-dark shadow-2xs hover:bg-primary/5 transition active:scale-95"
                   >
                     ¿Ya tenés cuenta? Entrá acá
                   </button>
@@ -1366,7 +1433,7 @@ export function PublishForm({
               ) : null}
             </div>
 
-            <p className="text-sm leading-relaxed text-texto/80">
+            <p className="text-sm leading-relaxed text-foreground/80">
               Antes de publicar, revisá las{" "}
               <Link
                 href="/terms#reglas-para-publicar"
@@ -1384,11 +1451,11 @@ export function PublishForm({
               .
             </p>
 
-            <div className="flex shrink-0 items-center justify-between gap-3 pt-3 sm:pt-4 border-t border-borde/70 mt-auto">
+            <div className="flex shrink-0 items-center justify-between gap-3 pt-3 sm:pt-4 border-t border-border/70 mt-auto">
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-borde bg-white px-5 text-sm font-semibold text-texto transition hover:bg-neutral-50 active:scale-95"
+                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-white px-5 text-sm font-semibold text-foreground transition hover:bg-neutral-50 active:scale-95"
               >
                 ← Volver
               </button>
@@ -1397,7 +1464,7 @@ export function PublishForm({
                 type="submit"
                 disabled={submitting || uploading}
                 aria-busy={submitting || uploading}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-white shadow-xs transition hover:bg-primary-dark disabled:opacity-60 active:scale-95"
+                className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary-dark px-6 text-sm font-semibold text-white shadow-xs transition hover:bg-primary-dark disabled:opacity-60 active:scale-95"
               >
                 {submitting ? "Publicando…" : "Publicar aviso"}
               </button>

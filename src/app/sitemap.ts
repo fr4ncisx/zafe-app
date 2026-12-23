@@ -1,8 +1,8 @@
 import type { MetadataRoute } from "next";
 
+import { fetchSitemapListings } from "@/lib/api-client";
 import { absoluteUrl } from "@/lib/site";
 import { listingPath } from "@/lib/slug";
-import { getSitemapListings } from "@/services/listing-queries";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,12 @@ const STATIC_ROUTES: StaticRoute[] = [
  * sitemap is exactly the canonical url a visitor gets, with no redirect needed.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [listings] = await Promise.all([getSitemapListings()]);
+  let listings: { id: string; title: string; updatedAt: string }[] = [];
+  try {
+    listings = await fetchSitemapListings();
+  } catch {
+    listings = [];
+  }
   const now = new Date();
 
   const staticEntries: MetadataRoute.Sitemap = STATIC_ROUTES.map((route) => ({
@@ -41,7 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const listingEntries: MetadataRoute.Sitemap = listings.map((listing) => ({
     url: absoluteUrl(listingPath(listing.id, listing.title)),
-    lastModified: listing.createdAt,
+    lastModified: new Date(listing.updatedAt),
     changeFrequency: "weekly",
     priority: 0.7,
   }));

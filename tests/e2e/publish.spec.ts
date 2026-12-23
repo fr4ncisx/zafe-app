@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { TOKEN_COOKIE } from "../../src/lib/token-cookie";
 
 import {
   FAKE_PHOTO_FIXTURE,
@@ -23,6 +24,56 @@ import {
  * control, a map and a real upload. This suite goes through every one of them.
  */
 test.describe("publish form", () => {
+  test("validation focuses the first error and the next step heading", async ({ page }) => {
+    await blockMapTiles(page);
+    await page.goto("/publish");
+    const title = page.getByLabel("Título del aviso");
+    const description = page.getByLabel("Descripción y detalles");
+    const next = page.getByRole("button", { name: "Continuar a Ubicación" });
+    const announcement = page.locator("form").getByRole("alert", { includeHidden: true });
+    await expect(announcement).toBeEmpty();
+    await next.click();
+    await expect(title).toBeFocused();
+    await expect(title).toHaveAccessibleDescription(/al menos 4 caracteres/);
+    const titleError = "Escribí un título de al menos 4 caracteres.";
+    await expect(announcement).toHaveText(titleError);
+    const previousMessage = await announcement.evaluateHandle((element) => element.firstChild);
+    await next.click();
+    await expect.poll(() => announcement.evaluate(
+      (element, previous) => element.firstChild !== previous && element.textContent,
+      previousMessage,
+    )).toBe(titleError);
+
+    await title.fill("Mochila roja");
+    await expect(announcement).toBeEmpty();
+    await next.click();
+    await expect(description).toBeFocused();
+    await expect(announcement).toHaveText("Escribí una descripción de al menos 4 caracteres.");
+    await description.fill("Perdida en la plaza.");
+    await advanceToLocationStep(page);
+    await expect(page.getByRole("heading", { name: "¿Dónde ocurrió?" })).toBeFocused();
+    await expect(announcement).toBeEmpty();
+  });
+
+  test("the default pin and edited address do not confirm a location", async ({ page }) => {
+    await stubGeocoder(page);
+    await blockMapTiles(page);
+    await page.goto("/publish");
+    await page.getByLabel("Título del aviso").fill("Mochila roja");
+    await page.getByLabel("Descripción y detalles").fill("Perdida en la plaza.");
+    await advanceToLocationStep(page);
+    const field = page.getByRole("combobox", { name: "Ubicación (texto)" });
+    const next = page.getByRole("button", { name: "Continuar a Contacto" });
+    await next.click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAccessibleDescription(/Elegí una dirección/);
+    await field.fill("San Martin");
+    await page.getByRole("option", { name: "San Martin 1450, Santa Fe" }).click();
+    await field.fill("Otra dirección");
+    await next.click();
+    await expect(field).toHaveAccessibleDescription(/Elegí una dirección/);
+  });
+
   test("every control answers before anything is submitted", async ({ page }) => {
     const geocodeCalls = await stubGeocoder(page);
 
@@ -59,12 +110,19 @@ test.describe("publish form", () => {
     await address.fill("Sa");
     await address.fill("San Martin");
 
-    const suggestion = page.getByRole("button", { name: "San Martin 1450, Santa Fe" });
+    const suggestion = page.getByRole("option", { name: "San Martin 1450, Santa Fe" });
 
     await expect(suggestion).toBeVisible();
     expect(geocodeCalls()).toBe(1);
 
-    await suggestion.click();
+    await address.press("ArrowDown");
+    await expect(suggestion).toHaveAttribute("aria-selected", "true");
+    await address.press("Escape");
+    await expect(address).toHaveValue("San Martin");
+    await expect(address).toHaveAttribute("aria-expanded", "false");
+    await address.press("ArrowDown");
+    await address.press("Enter");
+    await expect(address).toBeFocused();
     await expect(address).toHaveValue("San Martin 1450, Santa Fe");
 
     /*
@@ -281,7 +339,7 @@ test.describe("publish form", () => {
     await expect(page).toHaveURL(/\/publish$/);
   });
 
-  test("a complete publish shows the private link once", async ({ page, request }) => {
+  test("the private link stays available until the temporary cookie expires", async ({ page, request }) => {
     const listing = await publishListing(page, {
       title: uniqueTitle("Mochila azul"),
       type: "LOST",
@@ -293,28 +351,30 @@ test.describe("publish form", () => {
         page.getByRole("heading", { name: "Enlace privado de tu aviso" }),
       ).toBeVisible();
       await expect(
-        page.getByText(/Encontralo en «Mis avisos» y marcalo como resuelto/),
+        page.getByText(/Podés resolverlo o borrarlo desde «Mis avisos»/),
       ).toBeVisible();
       await expect(
-        page.getByText(/permite resolverlo o borrarlo sin iniciar sesión/),
+        page.getByText(/permite resolver o borrar el aviso sin iniciar sesión/),
       ).toBeVisible();
-      await expect(page.locator("code")).toContainText(`/post/${listing.id}/delete?token=`);
+      await expect(page.getByRole("textbox", { name: "Enlace privado", exact: true })).toHaveValue(
+        new RegExp(`/post/${listing.id}/delete\\?token=`),
+      );
 
-      // The link reaches the listing.
-      await page.getByRole("link", { name: "Ver mi aviso publicado" }).click();
+      await page.getByRole("link", { name: "Ver mi aviso" }).click();
       await expect(page).toHaveURL(new RegExp(`${listing.path.replace(/\//g, "\\/")}$`));
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
 
-      // Asking again hides it forever.
       await page.goto("/published");
-      await page.getByRole("button", { name: "Listo, ya lo copié" }).click();
-      await expect(page).toHaveURL(/\/published$/);
+      await expect(page.getByRole("textbox", { name: "Enlace privado", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Ir a Mis avisos" })).toBeVisible();
+      await page.context().clearCookies({ name: TOKEN_COOKIE });
+      await page.reload();
       await expect(
         page.getByRole("heading", { name: "Volvé a tus avisos" }),
       ).toBeVisible();
       await expect(page.getByText(/El enlace privado ya no se muestra acá/)).toBeVisible();
       await expect(
-        page.getByText(/Para borrarlo, necesitás el enlace que guardaste al publicar/),
+        page.getByText(/para resolverlo o borrarlo/),
       ).toBeVisible();
 
       await page.goto("/published");

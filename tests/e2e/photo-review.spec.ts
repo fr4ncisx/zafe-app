@@ -5,6 +5,68 @@ import path from "node:path";
 import { fillPublishForm, PHOTO_FIXTURE } from "./helpers/listing";
 
 test.describe("sensitive photo review", () => {
+  test("lets the author continue without the photo while moderation is pending", async ({ page }) => {
+    await page.route("**/api/uploads/analyze", (route) => route.fulfill({
+      status: 202, json: { decision: "review", reviewId: "test-review", expiresAt: "2099-01-01T00:00:00Z" },
+    }));
+    await page.route("**/api/uploads/reviews/test-review", (route) => route.fulfill({
+      json: { status: "PENDING" },
+    }));
+
+    await fillPublishForm(page, {
+      title: "Documento pendiente de revisión",
+      description: "Documento ficticio, sin datos reales.",
+      contact: "3415550100",
+    });
+    await page.getByLabel("Foto", { exact: true }).setInputFiles(PHOTO_FIXTURE);
+    await expect(page.getByText(/Si publicás ahora, el aviso saldrá sin foto/)).toBeVisible();
+    const review = page.getByRole("button", { name: "Consultar revisión" });
+    await review.click();
+    await expect(page.getByRole("status").filter({ hasText: "La foto sigue en revisión." })).toBeVisible();
+    await expect(review).toBeFocused();
+    await expect(page.getByRole("button", { name: "Publicar aviso", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Usar esta foto" })).toHaveCount(0);
+  });
+  test("restores an expired draft without the photo and can still publish it", async ({ page }) => {
+    const draft = {
+      title: "Valija del borrador vencido",
+      description: "Una valija de prueba que todavía se puede publicar.",
+      locationLabel: "Centro de Santa Fe",
+      locationConfirmed: true,
+      location: { kind: "POINT", lat: -31.6333, lng: -60.7 },
+      type: "LOST",
+      contact: "3415550100",
+      contactKind: "WHATSAPP",
+      step: 3,
+      photo: { key: "expired.webp", contentType: "image/webp", receipt: "expired", expiresAt: "2000-01-01T00:00:00.000Z" },
+    };
+    await page.addInitScript((fixture) => {
+      if (location.pathname === "/publish") {
+        localStorage.setItem("zafe_publish_draft", JSON.stringify(fixture));
+      }
+    }, draft);
+
+    await page.goto("/publish");
+    await page.getByRole("button", { name: "Continuar mi aviso" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "La foto del borrador venció." })).toBeVisible();
+    await expect(page.getByText("Foto revisada y lista para publicar.")).toHaveCount(0);
+    const posted = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === "/api/posts" && response.request().method() === "POST");
+    await page.getByRole("button", { name: "Publicar aviso", exact: true }).click();
+    const response = await posted;
+    expect(response.status()).toBe(201);
+    const listing = (await response.json()) as { id: string; path: string; photoUrl: string | null };
+    try {
+      expect(response.request().postDataJSON()).toMatchObject({
+        title: draft.title, description: draft.description, contact: draft.contact,
+      });
+      expect(listing.photoUrl).toBeNull();
+      await expect(page.getByRole("heading", { name: "Tu aviso ya está publicado" })).toBeVisible();
+    } finally {
+      const cleanup = await page.request.delete(`/api/posts/${listing.id}`);
+      expect(cleanup.ok()).toBe(true);
+    }
+  });
   test("shows real analysis progress and requires confirmation with editable masks", async ({ page }, testInfo) => {
     let pending: Route | undefined;
     const image = (await readFile(PHOTO_FIXTURE)).toString("base64");

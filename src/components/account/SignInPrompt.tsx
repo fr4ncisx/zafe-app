@@ -17,7 +17,7 @@ export function SignInPrompt({ reason }: { reason: string }) {
     <button
       type="button"
       onClick={() => openAccount(reason)}
-      className="inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       Entrar
     </button>

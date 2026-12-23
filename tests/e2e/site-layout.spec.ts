@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import sharp from "sharp";
 import { PHOTO_FIXTURE, blockMapTiles, deleteListing, seedListing, type PublishedListing } from "./helpers/listing";
 
 let notices: PublishedListing[] = [];
@@ -9,7 +10,7 @@ test.beforeAll(async ({ browser }) => {
   const page = await context.newPage();
   notices = [
     await seedListing(page, { title: "Mochila de revisión adaptable", photo: PHOTO_FIXTURE }),
-    await seedListing(page, { title: "Llaves de revisión adaptable", type: "FOUND" }),
+    await seedListing(page, { title: "Llaves de revisión adaptable", type: "FOUND", photo: PHOTO_FIXTURE }),
     await seedListing(page, { title: "Cuaderno de revisión adaptable" }),
   ];
   expect((await page.request.patch(`/api/posts/${notices[2].id}/resolved`, { data: { reason: "RECOVERED" }, headers: { "x-delete-token": notices[2].token } })).ok()).toBe(true);
@@ -90,7 +91,7 @@ async function contrast(page: Page, text: string, pseudo?: string) {
 
 test("small footer text, placeholders and method badges meet text contrast", async ({ page }) => {
   await page.goto("/");
-  expect(await contrast(page, "Buscar por nombre, objeto o mascota", "::placeholder")).toBeGreaterThanOrEqual(4.5);
+  expect(await contrast(page, "Buscar objeto, mascota o zona", "::placeholder")).toBeGreaterThanOrEqual(4.5);
   await page.goto("/terms");
   expect(await contrast(page, "Hecho en Santa Fe")).toBeGreaterThanOrEqual(4.5);
   await page.goto("/docs");
@@ -98,11 +99,19 @@ test("small footer text, placeholders and method badges meet text contrast", asy
   expect(await contrast(page, "patch")).toBeGreaterThanOrEqual(4.5);
 });
 
-test("featured notice selectors have usable click targets", async ({ page }) => {
+test("featured notices only advance on request and have usable click targets", async ({ page }) => {
+  await page.clock.install();
   await page.goto("/");
   const controls = page.getByRole("group", { name: "Selector de destacados" }).getByRole("button");
   await expect(controls.first()).toBeVisible();
-  for (const control of await controls.all()) { const bounds = (await control.boundingBox())!; expect(bounds.width).toBeGreaterThanOrEqual(24); expect(bounds.height).toBeGreaterThanOrEqual(24); }
+  for (const control of await controls.all()) { const bounds = (await control.boundingBox())!; expect(bounds.width).toBeGreaterThanOrEqual(44); expect(bounds.height).toBeGreaterThanOrEqual(44); }
+  await page.clock.runFor(4500);
+  await expect(controls.first()).toHaveAttribute("aria-pressed", "true");
+  const next = page.getByRole("button", { name: "Destacado siguiente" });
+  await next.focus();
+  await next.press("Enter");
+  await expect(controls.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(next).toBeFocused();
 });
 
 test("owned notices use a compact grid without overlapping status badges", async ({ page }) => {
@@ -170,14 +179,65 @@ test("Escape closes only the top sign-in dialog over a contact panel", async ({ 
 
 test("resolving an owned notice returns focus to its updated heading", async ({ page }) => {
   await page.goto(notices[0].path);
-  await page.getByRole("button", { name: "Lo encontré", exact: true }).click();
-  await page.getByRole("button", { name: "¡Sí, lo recuperé!", exact: true }).click();
+  const close = page.getByRole("button", { name: "Cerrar aviso", exact: true });
+  await close.click();
+  await expect(page.getByRole("dialog")).toContainText("No se puede deshacer.");
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(close).toBeFocused();
+  await expect(page.getByText("Resuelto", { exact: true })).toHaveCount(0);
+  await close.click();
+  await page.getByRole("button", { name: "Lo recuperé", exact: true }).click();
   await expect(page.getByText("Resuelto", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
-test("empty search results offer a direct publishing action", async ({ page }) => {
+test("empty search results offer to clear the search", async ({ page }) => {
   await page.goto("/?q=sincoincidenciasficticias");
-  await page.getByRole("link", { name: "Publicar un aviso", exact: true }).click();
-  await expect(page).toHaveURL(/\/publish$/);
+  await page.getByRole("link", { name: "Limpiar búsqueda y filtros", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("the header remains reachable with double sized text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/privacy");
+  await page.evaluate(() => document.documentElement.style.fontSize = "200%");
+  const header = page.getByRole("banner");
+  for (const control of await header.locator("a,button").all()) {
+    await expect(control).toBeVisible();
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(321);
+  }
+});
+
+test("failed map tiles explain recovery without removing the notices", async ({ page }) => {
+  await page.route("https://server.arcgisonline.com/**", (route) => route.abort());
+  await page.goto("/map");
+  await expect(page.getByRole("alert").filter({ hasText: "No pudimos cargar el fondo del mapa." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reintentar fondo del mapa" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver avisos en el listado" })).toBeVisible();
+  await page.unroute("https://server.arcgisonline.com/**");
+  const tile = await sharp({ create: { width: 256, height: 256, channels: 3, background: "#edf7ef" } }).png().toBuffer();
+  await page.route("https://server.arcgisonline.com/**", (route) => route.fulfill({ contentType: "image/png", body: tile }));
+  await page.getByRole("button", { name: "Reintentar fondo del mapa" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "No pudimos cargar el fondo del mapa." })).toHaveCount(0);
+});
+
+test("a notice without a photo exposes its full description", async ({ page }) => {
+  await page.goto(notices[2].path);
+  await expect(page.getByRole("region", { name: "Información del aviso" })).toContainText("Creado por la suite");
+  await expect(page.getByRole("region", { name: "Información del aviso" })).toContainText("Centro, Santa Fe");
+});
+
+test("search precedes featured notices and the brand keeps its original typeface", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto("/");
+  const search = (await page.getByRole("search").boundingBox())!;
+  const featured = (await page.getByRole("heading", { name: "Destacados", exact: true }).boundingBox())!;
+  expect(search.y).toBeLessThan(featured.y);
+  const font = await page.getByRole("banner").locator(".font-brand").evaluate((node) => getComputedStyle(node).fontFamily);
+  expect(font.toLowerCase()).toContain("pacifico");
+  const count = page.locator("p").filter({ hasText: /avisos? recuperados?/ }).first();
+  const value = Number.parseInt((await count.innerText()).trim(), 10);
+  await expect(count).toContainText(value === 1 ? "aviso recuperado" : "avisos recuperados");
 });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ListingCard } from "@/components/listings/ListingCard";
-import type { ListingPage, PublicListing } from "@/services/listing-queries";
+import type { ListingPage, PublicListing } from "@/types/listing";
 
 const LOAD_AHEAD_PX = 480;
 
@@ -169,7 +169,7 @@ export function InfiniteListingGrid({
     <>
       <ul
         aria-label="Avisos publicados"
-        className="grid grid-cols-3 gap-2 sm:gap-3"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
       >
         {items.map((listing, index) => (
           <li key={listing.id} className="flex">
@@ -184,15 +184,15 @@ export function InfiniteListingGrid({
         <>
           <div aria-hidden="true" className="h-1" ref={loadMoreRef} />
           {loading ? (
-            <p aria-live="polite" className="py-3 text-center text-sm text-texto/70" role="status">
+            <p aria-live="polite" className="py-3 text-center text-sm text-foreground/80" role="status">
               Cargando más avisos…
             </p>
           ) : null}
           {loadError ? (
             <div className="flex flex-col items-center gap-2 py-3 text-center">
-              <p className="text-sm text-texto/80">No pudimos cargar más avisos.</p>
+              <p className="text-sm text-foreground/80">No pudimos cargar más avisos.</p>
               <button
-                className="rounded-full border border-borde bg-white px-4 py-2 text-sm font-medium text-texto hover:bg-borde/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="rounded-full border border-border bg-white px-4 py-2 text-sm font-medium text-foreground hover:bg-border/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 onClick={() => void loadNextPage(true)}
                 type="button"
               >

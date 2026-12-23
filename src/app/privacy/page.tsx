@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 
+import { defaultPageRobots } from "@/lib/site";
+
 export const metadata: Metadata = {
   title: "Privacidad",
   description:
     "Qué datos usamos, cómo tratamos las fotos y cuánto tiempo conservamos los avisos.",
   alternates: { canonical: "/privacy" },
-  robots: { index: true, follow: true },
+  robots: defaultPageRobots(),
 };
 
 const externalLinkClass =
@@ -13,10 +15,10 @@ const externalLinkClass =
 
 export default function PrivacyPage() {
   return (
-    <article className="flex flex-col gap-8 text-texto">
+    <article className="flex flex-col gap-8 text-foreground">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Privacidad</h1>
-        <p className="text-sm text-texto/80">
+        <p className="text-sm text-foreground/80">
           Última actualización: 3 de noviembre de 2026
         </p>
       </header>
@@ -56,8 +58,8 @@ export default function PrivacyPage() {
         </h2>
         <p>
           <strong>Ciframos el dato de contacto antes de guardarlo.</strong> Para
-          verlo, <strong>cualquier persona con una cuenta</strong> puede tocar
-          «Ver contacto». Quien publicó el aviso no tiene que aprobar esa
+          verlo en un aviso activo, <strong>cualquier persona con una cuenta</strong> puede tocar
+          «Ver contacto». Cuando el aviso vence o se marca como resuelto, el contacto deja de estar disponible. Quien publicó el aviso no tiene que aprobar esa
           consulta, y tener una cuenta no confirma la identidad de quien la usa.
         </p>
         <p>
@@ -93,6 +95,16 @@ export default function PrivacyPage() {
           si quedó algún dato visible. Solo guardamos la versión final que confirmaste,
           sin los metadatos de la foto. Si el análisis falla, la foto no se guarda.
           El nombre del titular y el tipo de documento pueden permanecer visibles.
+          Si confirmás una foto y no publicás el aviso, la programamos para borrar al cabo de siete días.
+        </p>
+        <p>
+          Si la revisión humana está habilitada y la foto necesita una segunda
+          revisión, guardamos una <strong>vista previa cifrada</strong>, sin
+          los metadatos ni la imagen original. Solo puede abrirla el equipo
+          autorizado para revisar fotos. Si se aprueba, podés confirmar la
+          versión revisada. Si se pide otra foto o vence el plazo de 24 horas,
+          eliminamos la vista previa. Registramos quién la abrió y qué decidió,
+          sin incluir la imagen en ese registro. Conservamos ese registro hasta 30 días.
         </p>
         <p>
           <strong>Las fotos son públicas:</strong> cualquiera que abra el aviso
@@ -146,12 +158,12 @@ export default function PrivacyPage() {
         <p>
           Para marcarlo como resuelto, abrí el aviso con la cuenta con la que lo
           publicaste o usá el <strong>enlace privado</strong>. Para borrarlo,
-          usá ese enlace. «Mis avisos» te ayuda a volver a encontrar lo que
-          publicaste. Cualquiera que tenga el enlace privado puede marcar el
+          entrá a «Mis avisos» con esa cuenta o usá el enlace privado. Cualquiera que tenga el enlace privado puede marcar el
           aviso como resuelto o borrarlo.
-          Al borrar el aviso quitamos su registro y pedimos borrar la foto; si
-          alguien ya la abrió, el navegador o el servicio de imágenes puede
-          conservar una copia en caché hasta un año.
+          Al borrar el aviso, deja de estar disponible y programamos el borrado
+          de su foto. Si la misma foto aparece en otro aviso anterior, se
+          conserva hasta que borres el último aviso que la usa. El navegador o
+          el servicio de imágenes pueden conservar temporalmente una copia en caché.
         </p>
         <p>
           Los registros técnicos pueden conservarse durante plazos distintos

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { signInPage } from "./helpers/auth";
 import { fillPublishForm, uniqueTitle } from "./helpers/listing";
 
 /**
@@ -50,22 +51,21 @@ test.describe("the account dialog", () => {
     expect(page.url()).toContain("/publish");
   });
 
-  test("the backdrop is blurred, not a flat scrim over a page that still looks editable", async ({
+  test("the backdrop dims the page behind the account dialog", async ({
     page,
   }) => {
     await submitWithoutAccount(page);
 
-    const scrim = page.locator("div[aria-hidden='true'].backdrop-blur-sm");
+    const scrim = page.locator("div[aria-hidden='true'].bg-foreground\\/55");
 
     await expect(scrim).toBeVisible();
 
-    const filter = await scrim
-      .evaluate((node) => getComputedStyle(node).backdropFilter)
+    const background = await scrim
+      .evaluate((node) => getComputedStyle(node).backgroundColor)
       .catch(() => "");
 
-    // A browser that ignores the filter still dims the page, which is why this
-    // asserts the value rather than the class name.
-    expect(filter === "none" || filter === "" || filter.includes("blur")).toBe(true);
+    expect(background).not.toBe("");
+    expect(background).not.toBe("rgba(0, 0, 0, 0)");
   });
 
   test("escape closes it and takes the keyboard out of the trap", async ({ page }) => {
@@ -165,7 +165,7 @@ test.describe("the account dialog", () => {
 
     // And it warns that the link only works in this browser, which is true: the
     // PKCE verifier lives in a cookie here.
-    await expect(dialog).toContainText("Abrilo en este mismo navegador");
+    await expect(dialog).toContainText("abrilo en el mismo navegador");
   });
 
   test("going back to the form clears the address that was typed", async ({ page }) => {
@@ -233,7 +233,7 @@ test.describe("the sign in button", () => {
       await expect(dialog.getByLabel("Correo electrónico")).toBeFocused();
     });
 
-    test("the sign in action appears when the header condenses", async ({
+    test("the sign in action appears when the header condenses on scroll", async ({
       page,
     }) => {
       await page.goto("/");
@@ -242,7 +242,7 @@ test.describe("the sign in button", () => {
       const button = page.getByRole("button", { name: "Entrar" });
 
       await expect(header).toHaveAttribute("data-compact", "false");
-      await expect(button).not.toBeVisible();
+      await expect(button).toHaveCount(0);
 
       const tall = (await header.boundingBox())?.height;
 
@@ -255,12 +255,6 @@ test.describe("the sign in button", () => {
         .toBeLessThan(tall ?? Number.POSITIVE_INFINITY);
       const short = (await header.boundingBox())?.height;
 
-      /*
-        The header still condenses, so the hysteresis band is still doing its job.
-        What is asserted here is the budget: the button must not make the header
-        lose more height than the band is wide, or the browser's compensation for
-        the changed document height becomes a loop the visitor watches happen.
-      */
       expect(tall).toBeGreaterThan(0);
       expect(short).toBeGreaterThan(0);
       expect(short!).toBeLessThan(tall!);
@@ -268,6 +262,18 @@ test.describe("the sign in button", () => {
   });
 
   test.describe("with a session", () => {
+    test("a failed sign out keeps the menu open and allows retry", async ({ page }) => {
+      await page.route("**/api/auth/signout", (route) => route.fulfill({ status: 503 }));
+      await page.goto("/my-listings");
+      await page.locator('header button[aria-haspopup="menu"]').click();
+      const signOut = page.getByRole("menuitem", { name: "Cerrar sesión" });
+      await signOut.click();
+      await expect(page.getByRole("banner").getByRole("alert")).toHaveText(/No pudimos cerrar la sesión/);
+      await expect(signOut).toBeEnabled();
+      await expect(page).toHaveURL(/my-listings$/);
+    });
+
+
     test("it is not drawn, because offering to enter is wrong once you are in", async ({
       page,
     }) => {
@@ -280,4 +286,39 @@ test.describe("the sign in button", () => {
       await expect(page.getByRole("banner").getByRole("link", { name: "Zafé" })).toBeVisible();
     });
   });
+});
+
+test("an invalid email link offers recovery without carrying an automatic publish", async ({ page }) => {
+  await page.context().clearCookies();
+  await page.addInitScript(() => {
+    sessionStorage.setItem("zafe_auto_publish", "true");
+    localStorage.setItem("zafe_publish_draft", JSON.stringify({
+      title: "Mochila guardada", description: "La dejé en la plaza.",
+      location: { kind: "POINT", lat: -31.6333, lng: -60.7 },
+      locationLabel: "Plaza de Santa Fe", locationConfirmed: true, step: 3,
+      contact: "3415550100", contactKind: "WHATSAPP", updatedAt: Date.now(),
+    }));
+  });
+  await page.route("**/api/auth/otp", (route) => route.fulfill({ status: 202, json: { ok: true } }));
+  await page.goto("/auth/callback?magic_token=invalid");
+  await expect(page.getByRole("heading", { name: "Este enlace venció o ya se usó." })).toBeFocused();
+  await page.getByRole("button", { name: "Pedir otro enlace" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Correo electrónico").fill("prueba@example.test");
+  const request = page.waitForRequest((request) => request.url().endsWith("/api/auth/otp"));
+  await dialog.getByRole("button", { name: "Recibir el enlace" }).click();
+  expect((await request).postDataJSON()).toMatchObject({ next: "/publish?resume=1" });
+  await expect(dialog).toContainText("15 minutos");
+  await dialog.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Volver al borrador" })).toHaveAttribute("href", "/publish?resume=1");
+  await signInPage(page, "recovery@example.test", "/publish?resume=1");
+  let publishes = 0;
+  await page.route("**/api/posts", (route) => {
+    if (route.request().method() === "POST") publishes += 1;
+    return route.continue();
+  });
+  await page.getByRole("button", { name: "Continuar mi aviso" }).click();
+  await expect(page.getByRole("button", { name: "Publicar aviso", exact: true })).toBeVisible();
+  await expect(page.getByLabel("WhatsApp")).toHaveValue("3415550100");
+  expect(publishes).toBe(0);
 });

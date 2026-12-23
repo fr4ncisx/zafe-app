@@ -22,8 +22,8 @@ export function Sparkle({
       viewBox="0 0 32 32"
       className={`shrink-0 ${
         variant === "on-light"
-          ? "drop-shadow-[0_1px_2px_rgba(217,119,6,0.3)]"
-          : "drop-shadow-[0_1px_3px_rgba(15,63,26,0.35)]"
+          ? "drop-shadow-xs"
+          : "drop-shadow-sm"
       } ${className}`}
       aria-hidden="true"
       focusable="false"

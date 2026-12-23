@@ -68,15 +68,9 @@ export function withLocationKind(
   };
 }
 
-/** Labels rendered in the interface, in Spanish. */
-export const LOCATION_KIND_LABELS: Record<LocationKind, string> = {
-  POINT: "Un pin exacto en el mapa",
-  AREA: "Un círculo alrededor del lugar (radio en metros)",
-  ROUTE: "Una línea de colectivo seleccionada",
-};
-
 export type PhotoUpload = {
   key: string;
   contentType: string;
   receipt: string;
+  expiresAt?: string;
 };

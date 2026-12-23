@@ -17,20 +17,3 @@ export function getMapAttribution(mode: MapLayerMode = "streets"): string {
     ? 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and GIS User Community'
     : '&copy; <a href="https://www.esri.com/">Esri</a>, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 }
-
-export function cartoTileUrl(modeOrFallback?: boolean | MapLayerMode): string {
-  if (modeOrFallback === "satellite") {
-    return ESRI_WORLD_IMAGERY_TILES;
-  }
-  return ESRI_WORLD_STREET_TILES;
-}
-
-export function mapAttribution(modeOrFallback?: boolean | MapLayerMode): string {
-  if (modeOrFallback === "satellite") {
-    return getMapAttribution("satellite");
-  }
-  return getMapAttribution("streets");
-}
-
-export const MAP_ATTRIBUTION = getMapAttribution("streets");
-export const hasCartoApiKey = false;

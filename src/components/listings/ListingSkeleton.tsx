@@ -15,7 +15,7 @@ export function ListingSkeleton() {
           <Skeleton className="h-5 w-2/3 rounded-md sm:w-1/2" />
         </div>
 
-        <section className="w-full overflow-hidden rounded-2xl border border-borde bg-white p-4 shadow-card">
+        <section className="w-full overflow-hidden rounded-2xl border border-border bg-white p-4 shadow-card">
           <div className="mb-2 flex items-center justify-between">
             <Skeleton className="h-5 w-28 rounded-md" />
             <div className="flex gap-1">
@@ -35,11 +35,11 @@ export function ListingSkeleton() {
       </div>
 
       <div aria-hidden="true" className="flex flex-col gap-3">
-        <div className="grid grid-cols-2 gap-1 rounded-full bg-borde/50 p-1">
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-border/50 p-1">
           <Skeleton className="h-9 rounded-full" />
           <Skeleton className="h-9 rounded-full" />
         </div>
-        <div className="flex items-center gap-3 rounded-2xl border border-borde/80 bg-white p-3.5 shadow-card">
+        <div className="flex items-center gap-3 rounded-2xl border border-border/80 bg-white p-3.5 shadow-card">
           <Skeleton className="size-10 shrink-0 rounded-full" />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <Skeleton className="h-4 w-2/5 rounded" />
@@ -51,18 +51,18 @@ export function ListingSkeleton() {
 
       <div aria-hidden="true" className="flex flex-col gap-3">
         <Skeleton className="h-11 w-full rounded-md" />
-        <Skeleton className="h-12 w-full rounded-card border border-borde" />
+        <Skeleton className="h-12 w-full rounded-card border border-border" />
         <Skeleton className="h-4 w-20 rounded" />
       </div>
 
-      <ul aria-hidden="true" className="grid grid-cols-3 gap-2 sm:gap-3">
+      <ul aria-hidden="true" className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
         {Array.from({ length: 9 }, (_, index) => (
           <li
             key={index}
-            className="relative aspect-3/4 min-h-36 overflow-hidden rounded-lg bg-borde sm:rounded-card"
+            className="relative aspect-3/4 min-h-36 overflow-hidden rounded-lg bg-border sm:rounded-card"
           >
             <Skeleton className="absolute inset-0" />
-            <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-texto/20 px-2 pb-2 pt-8 sm:px-3 sm:pb-3 sm:pt-14">
+            <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-foreground/20 px-2 pb-2 pt-8 sm:px-3 sm:pb-3 sm:pt-14">
               <Skeleton className="h-3 w-4/5 rounded sm:h-4" />
               <Skeleton className="h-2 w-2/5 rounded sm:h-3" />
             </div>

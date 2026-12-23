@@ -28,6 +28,10 @@ export function proxy(request: NextRequest) {
 
   response.headers.set("Content-Security-Policy", policy);
 
+  if ((process.env.APP_ENV ?? process.env.NEXT_PUBLIC_APP_ENV) === "staging") {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+
   return response;
 }
 

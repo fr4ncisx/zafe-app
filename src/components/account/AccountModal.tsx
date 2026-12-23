@@ -19,12 +19,13 @@ import { otpRequestSchema } from "@/validations/auth";
 type Props = {
   open: boolean;
   reason: string | null;
+  returnTo?: string;
   onClose: () => void;
 };
 
 type Step = "form" | "sent";
 
-export function AccountModal({ open, reason, onClose }: Props) {
+export function AccountModal({ open, reason, onClose, returnTo }: Props) {
   const [step, setStep] = useState<Step>("form");
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -168,10 +169,10 @@ export function AccountModal({ open, reason, onClose }: Props) {
           new URLSearchParams(window.location.search).get("autoPublish") === "1");
 
       const currentPath = window.location.pathname;
-      const targetPath =
+      const targetPath = returnTo ?? (
         isAutoPublish && currentPath === "/publish"
           ? "/publish?autoPublish=1"
-          : currentPath + window.location.search;
+          : currentPath + window.location.search);
 
       const googleAuthUrl = new URL("/api/auth/google", window.location.origin);
       if (targetPath && targetPath !== "/") {
@@ -207,10 +208,10 @@ export function AccountModal({ open, reason, onClose }: Props) {
           new URLSearchParams(window.location.search).get("autoPublish") === "1");
 
       const currentPath = window.location.pathname;
-      const targetPath =
+      const targetPath = returnTo ?? (
         isAutoPublish && currentPath === "/publish"
           ? "/publish?autoPublish=1"
-          : currentPath + window.location.search;
+          : currentPath + window.location.search);
 
       const response = await fetch("/api/auth/otp", {
         method: "POST",
@@ -270,7 +271,7 @@ export function AccountModal({ open, reason, onClose }: Props) {
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="absolute inset-0 bg-texto/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-foreground/55"
       />
 
       <div
@@ -279,38 +280,38 @@ export function AccountModal({ open, reason, onClose }: Props) {
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={reason ? reasonId : undefined}
-        className="relative flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-borde bg-fondo p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl"
+        className="zafe-account-sheet relative flex w-full max-w-md flex-col overflow-hidden rounded-t-card border border-border bg-background p-6 shadow-float sm:rounded-card"
       >
         <div className="mb-4 flex shrink-0 items-start justify-between gap-4">
-          <h2 id={titleId} className="text-xl font-bold text-texto">
+          <h2 id={titleId} className="text-xl font-bold text-foreground">
             Entrá a tu cuenta
           </h2>
 
           <button
             type="button"
             onClick={onClose}
-            className="-mr-2 -mt-2 rounded-full px-3 py-2 text-2xl leading-none text-texto/60 transition-colors hover:bg-borde hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="-mr-2 -mt-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-2xl leading-none text-foreground/80 transition-colors hover:bg-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <span aria-hidden="true">&times;</span>
             <span className="sr-only">Cerrar</span>
           </button>
         </div>
 
-        <div tabIndex={step === "sent" ? 0 : undefined} role="region" aria-label="Información de acceso" className="min-h-0 overflow-y-auto pr-1">
+        <div tabIndex={step === "sent" ? 0 : undefined} role="region" aria-label="Información de acceso" className="-mx-1 min-h-0 overflow-y-auto px-1 py-1">
         {reason ? (
-          <p id={reasonId} className="mb-5 text-sm text-texto/80">
+          <p id={reasonId} className="mb-5 text-sm text-foreground/80">
             {reason}
           </p>
         ) : null}
 
         {step === "sent" ? (
           <div>
-            <p className="text-texto">
+            <p className="text-foreground">
               Buscá el enlace para entrar en tu correo. Revisá también la carpeta de correo no deseado.
             </p>
-            <p className="mt-2 text-sm text-texto/70">
-              Abrilo en este mismo navegador: el enlace vale una sola vez y sólo
-              funciona acá.
+            <p className="mt-2 text-sm text-foreground/80">
+              El enlace dura 15 minutos y se usa una sola vez. Si tenés un borrador,
+              abrilo en el mismo navegador para retomarlo.
             </p>
 
 
@@ -320,7 +321,7 @@ export function AccountModal({ open, reason, onClose }: Props) {
 
 
             {googleError ? (
-              <p role="alert" className="mt-3 text-sm text-red-700">
+              <p role="alert" className="mt-3 text-sm text-lost-dark">
                 {googleError}
               </p>
             ) : null}
@@ -330,7 +331,7 @@ export function AccountModal({ open, reason, onClose }: Props) {
             <form id={emailFormId} onSubmit={sendLink} noValidate>
               <label
                 htmlFor={emailId}
-                className="mb-1.5 block text-sm font-semibold text-texto"
+                className="mb-1.5 block text-sm font-semibold text-foreground"
               >
                 Correo electrónico
               </label>
@@ -349,14 +350,14 @@ export function AccountModal({ open, reason, onClose }: Props) {
                 }}
                 aria-invalid={Boolean(emailError)}
                 aria-describedby={emailError ? emailErrorId : undefined}
-                className={`w-full rounded-xl border bg-white px-4 py-3 text-texto placeholder:text-texto/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                  emailError ? "border-red-600" : "border-borde"
+                className={`w-full rounded-xl border bg-white px-4 py-3 text-foreground placeholder:text-foreground/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  emailError ? "border-red-600" : "border-border-control"
                 }`}
                 placeholder="nombre@ejemplo.com"
               />
 
               {emailError ? (
-                <p id={emailErrorId} role="alert" className="mt-2 text-sm text-red-700">
+                <p id={emailErrorId} role="alert" className="mt-2 text-sm text-lost-dark">
                   {emailError}
                 </p>
               ) : null}
@@ -364,13 +365,13 @@ export function AccountModal({ open, reason, onClose }: Props) {
 
             </form>
 
-            <p className="mt-4 text-sm text-texto/70">
+            <p className="mt-4 text-sm text-foreground/80">
               No hace falta crear una cuenta: el primer ingreso la crea.
             </p>
           </div>
         )}
         </div>
-        <div className="mt-4 shrink-0 border-t border-borde pt-4">
+        <div className="mt-4 shrink-0 border-t border-border pt-4">
           {step === "sent" ? (
             <div className="flex flex-col gap-2">
               <button
@@ -387,7 +388,7 @@ export function AccountModal({ open, reason, onClose }: Props) {
                   setStep("form");
                   setEmail("");
                 }}
-                className="w-full rounded-full border border-borde bg-white px-6 py-3 font-semibold text-texto transition-colors hover:bg-durazno/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="w-full rounded-full border border-border-control bg-white px-6 py-3 font-semibold text-foreground transition-colors hover:bg-clover-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Usar otro correo
               </button>
@@ -408,7 +409,7 @@ export function AccountModal({ open, reason, onClose }: Props) {
               onClick={signInWithGoogle}
               disabled={busy}
               aria-busy={busy}
-              className="flex w-full items-center justify-center gap-3 rounded-full border border-borde bg-white px-6 py-3 font-semibold text-texto transition-colors hover:bg-durazno/10 disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="flex w-full items-center justify-center gap-3 rounded-full border border-border-control bg-white px-6 py-3 font-semibold text-foreground transition-colors hover:bg-clover-accent/10 disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <GoogleMark />
               Continuar con Google

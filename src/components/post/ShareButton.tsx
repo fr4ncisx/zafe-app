@@ -45,14 +45,14 @@ export function ShareButton({
         onClick={share}
         className={
           compact
-            ? "flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-full border border-white/30 bg-black/30 px-2 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/50 focus-visible:outline-white"
-            : "inline-flex min-h-12 items-center justify-center gap-2 rounded-card border border-borde bg-white px-5 py-3 text-base font-semibold text-texto hover:bg-durazno/10"
+            ? "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-full border border-white/30 bg-black/30 px-2 text-sm font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/50 focus-visible:outline-white"
+            : "inline-flex min-h-12 items-center justify-center gap-2 rounded-card border border-border bg-white px-5 py-3 text-base font-semibold text-foreground hover:bg-clover-accent/10"
         }
       >
         <Share2 aria-hidden="true" size={18} />
         <span>{compact ? "Compartir" : "Compartir"}</span>
       </button>
-      <span aria-live="polite" className={compact ? "sr-only" : "text-sm text-texto/70"}>
+      <span aria-live="polite" className={compact ? "sr-only" : "text-sm text-foreground/80"}>
         {state === "copied"
           ? "Link copiado."
           : state === "error"

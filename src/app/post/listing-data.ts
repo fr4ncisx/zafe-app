@@ -1,8 +1,10 @@
 import "server-only";
 import { cache } from "react";
-import { getPublicListing as readPublicListing } from "@/services/listing-queries";
+import { fetchPublicListing } from "@/lib/api-client";
 
-const readForRequest = cache((id: string, includeResolved: boolean) => readPublicListing(id, { includeResolved }));
+const readForRequest = cache((id: string, includeResolved: boolean) =>
+  fetchPublicListing(id, includeResolved),
+);
 
 export function getPublicListing(id: string, options: { includeResolved?: boolean } = {}) {
   return readForRequest(id, options.includeResolved ?? false);

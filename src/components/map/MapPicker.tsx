@@ -1,12 +1,12 @@
 "use client";
 
 import L from "leaflet";
+import { MapTiles, MapTileFeedback } from "./MapTiles";
 import { useEffect, useMemo, useState } from "react";
 import {
   Circle,
   MapContainer,
   Marker,
-  TileLayer,
   useMap,
   useMapEvents,
 } from "react-leaflet";
@@ -16,8 +16,6 @@ import "leaflet/dist/leaflet.css";
 import type { LocationValue } from "@/components/publish/types";
 import { isPointInWaterBody } from "@/lib/geo-zones";
 import {
-  getMapAttribution,
-  getMapTileUrl,
   type MapLayerMode,
 } from "@/lib/map-tiles";
 
@@ -125,6 +123,8 @@ export default function MapPicker({
   onPickPoint,
   className,
 }: MapPickerProps) {
+  const [tilesFailed, setTilesFailed] = useState(false);
+  const [tileRevision, setTileRevision] = useState(0);
   const [mapMode, setMapMode] = useState<MapLayerMode>("streets");
 
   const center = useMemo<[number, number]>(
@@ -139,14 +139,14 @@ export default function MapPicker({
 
   return (
     <div className="relative flex h-full w-full flex-col gap-2">
-      <div className="absolute right-3 top-3 z-[400] flex overflow-hidden rounded-lg border border-borde/80 bg-white/95 p-0.5 shadow-card backdrop-blur-xs">
+      <div className="zafe-map-controls absolute right-3 top-3 flex overflow-hidden rounded-xl border border-border-control bg-white p-0.5 shadow-card">
         <button
           type="button"
           onClick={() => setMapMode("streets")}
-          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+          className={`min-h-11 min-w-11 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
             mapMode === "streets"
-              ? "bg-primary text-white shadow-xs"
-              : "text-texto hover:bg-neutral-100"
+              ? "bg-primary text-white"
+              : "text-foreground hover:bg-neutral-100"
           }`}
         >
           Calles
@@ -154,10 +154,10 @@ export default function MapPicker({
         <button
           type="button"
           onClick={() => setMapMode("satellite")}
-          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+          className={`min-h-11 min-w-11 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
             mapMode === "satellite"
-              ? "bg-primary text-white shadow-xs"
-              : "text-texto hover:bg-neutral-100"
+              ? "bg-primary text-white"
+              : "text-foreground hover:bg-neutral-100"
           }`}
         >
           Satélite
@@ -168,7 +168,7 @@ export default function MapPicker({
         center={center}
         zoom={13}
         scrollWheelZoom={true}
-        className={className ?? "h-72 w-full rounded-card border border-borde"}
+        className={(className ?? "w-full rounded-card border border-border") + " min-h-0 flex-1"}
       >
         <InvalidateSize />
         <Recenter lat={value.lat} lng={value.lng} />
@@ -178,12 +178,7 @@ export default function MapPicker({
           radiusM={value.radiusM}
           kind={value.kind}
         />
-        <TileLayer
-          key={mapMode}
-          url={getMapTileUrl(mapMode)}
-          attribution={getMapAttribution(mapMode)}
-          maxZoom={19}
-        />
+        <MapTiles mode={mapMode} revision={tileRevision} maxZoom={19} onFailure={setTilesFailed} />
         <ClickHandler
           kind={value.kind}
           onPick={(lat, lng) => {
@@ -225,7 +220,7 @@ export default function MapPicker({
                 center={[value.lat, value.lng]}
                 radius={value.radiusM ?? 300}
                 pathOptions={{
-                  color: isWater ? "#dc2626" : "#15803d",
+                  color: isWater ? "var(--color-lost)" : "var(--color-found-map)",
                   fillOpacity: 0.12,
                   weight: 2,
                   interactive: false,
@@ -235,6 +230,8 @@ export default function MapPicker({
           </>
         )}
       </MapContainer>
+      {tilesFailed && <MapTileFeedback retry={() => { setTilesFailed(false); setTileRevision((current) => current + 1); }} />}
+
     </div>
   );
 }

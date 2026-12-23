@@ -3,7 +3,7 @@ import {
   type FeaturedCarouselItem,
 } from "@/components/listings/FeaturedCarousel";
 import { listingPath } from "@/lib/slug";
-import type { PublicListing } from "@/services/listing-queries";
+import type { PublicListing } from "@/types/listing";
 
 type RevealCarouselProps = Readonly<{
   listings: PublicListing[];

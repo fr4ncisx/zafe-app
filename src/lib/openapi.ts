@@ -187,7 +187,7 @@ export const openApiSpec = {
         tags: ["Avisos"],
         summary: "Eliminar un aviso",
         description:
-          "Elimina permanentemente un aviso publicado. Requiere el encabezado x-delete-token con el token otorgado al autor.",
+          "Elimina permanentemente un aviso publicado. Autorizá la solicitud con la sesión de la cuenta que lo publicó o con el enlace privado.",
         parameters: [
           {
             name: "id",
@@ -199,8 +199,8 @@ export const openApiSpec = {
           {
             name: "x-delete-token",
             in: "header",
-            required: true,
-            description: "Token secreto para autorizar la eliminación.",
+            required: false,
+            description: "Token del enlace privado. Opcional si iniciás sesión con la cuenta que publicó el aviso.",
             schema: { type: "string" },
           },
         ],
@@ -219,7 +219,7 @@ export const openApiSpec = {
             },
           },
           "401": {
-            description: "Token de eliminación inválido.",
+            description: "Se necesita la sesión de la cuenta que publicó el aviso o un enlace privado válido.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/ProblemDetails" },
@@ -378,7 +378,7 @@ export const openApiSpec = {
         tags: ["Contacto"],
         summary: "Revelar contacto del aviso",
         description:
-          "Obtiene los datos de contacto directos (WhatsApp, Instagram, Email) del autor. Protegido por rate limiting por IP y por aviso, y requiere usuario autenticado.",
+          "Obtiene los datos de contacto del autor de un aviso activo y vigente. Requiere iniciar sesión y aplica límites por IP y por aviso.",
         parameters: [
           {
             name: "id",
@@ -410,6 +410,10 @@ export const openApiSpec = {
                 schema: { $ref: "#/components/schemas/ProblemDetails" },
               },
             },
+          },
+          "404": {
+            description: "El aviso no existe o su contacto ya no está disponible.",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ProblemDetails" } } },
           },
           "429": {
             description: "Límite de solicitudes de contacto alcanzado.",
@@ -502,7 +506,18 @@ export const openApiSpec = {
         requestBody: { required: true, content: Object.fromEntries(["image/jpeg", "image/png", "image/webp", "image/avif"].map((type) => [type, { schema: { type: "string", format: "binary", maxLength: 5242880 } }])) },
         responses: {
           "200": { description: "Foto censurada para revisar", content: { "application/json": { schema: { type: "object", required: ["image", "receipt", "width", "height", "redactionCount"], properties: { image: { type: "string", contentEncoding: "base64" }, receipt: { type: "string" }, width: { type: "integer" }, height: { type: "integer" }, redactionCount: { type: "integer" }, automaticBoxes: { type: "array", description: "Coordenadas de los bloques automáticos para mostrar sus bordes durante la revisión.", items: { type: "object", properties: { x: { type: "integer" }, y: { type: "integer" }, width: { type: "integer" }, height: { type: "integer" } } } } } } } } },
+          "202": { description: "Foto pendiente de moderación humana. Devuelve reviewId y expiresAt sin imagen ni comprobante." },
           "400": { description: "Foto inválida o no permitida" }, "401": { description: "Es necesario iniciar sesión" }, "403": { description: "Acceso suspendido temporalmente" }, "413": { description: "La foto supera los 5 MB" }, "429": { description: "Se alcanzó el límite de solicitudes" }, "503": { description: "Servicio ocupado, sin respuesta o no disponible" },
+        },
+      },
+    },
+    "/api/uploads/reviews/{id}": {
+      get: {
+        tags: ["Imágenes"], summary: "Consultar una revisión de foto", security: [{ cookieAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: {
+          "200": { description: "Estado de la revisión. Si está aprobada, incluye la foto revisada y su comprobante." },
+          "404": { description: "Revisión no disponible para esta cuenta." },
         },
       },
     },
@@ -511,7 +526,7 @@ export const openApiSpec = {
         tags: ["Imágenes"], summary: "Confirmar y guardar una foto revisada", security: [{ cookieAuth: [] }],
         description: "Verifica el comprobante y la integridad de la foto, aplica hasta 100 bloques blancos adicionales y guarda únicamente el WebP final. El comprobante para publicar está ligado a la cuenta y vence a los siete días.",
         requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["image", "receipt", "boxes"], properties: { image: { type: "string", contentEncoding: "base64" }, receipt: { type: "string" }, boxes: { type: "array", maxItems: 100, items: { type: "object", required: ["x", "y", "width", "height"], properties: { x: { type: "integer", minimum: 0 }, y: { type: "integer", minimum: 0 }, width: { type: "integer", minimum: 1 }, height: { type: "integer", minimum: 1 } } } } } } } } },
-        responses: { "201": { description: "Foto final y comprobante para publicar", content: { "application/json": { schema: { type: "object", properties: { key: { type: "string" }, contentType: { type: "string", const: "image/webp" }, receipt: { type: "string" }, image: { type: "string", contentEncoding: "base64", description: "Finalized preview; do not persist this value in drafts." } } } } } }, "400": { description: "Bloques inválidos, comprobante vencido o foto modificada" }, "401": { description: "Es necesario iniciar sesión" }, "413": { description: "La solicitud supera el tamaño permitido" }, "429": { description: "Se alcanzó el límite de solicitudes" }, "503": { description: "No se pudo guardar la foto" } },
+        responses: { "201": { description: "Foto final y comprobante para usar en un solo aviso", content: { "application/json": { schema: { type: "object", properties: { key: { type: "string" }, contentType: { type: "string", const: "image/webp" }, receipt: { type: "string" }, expiresAt: { type: "string", format: "date-time", description: "Vencimiento de la foto sin publicar." }, image: { type: "string", contentEncoding: "base64", description: "Finalized preview; do not persist this value in drafts." } } } } } }, "400": { description: "Bloques inválidos, comprobante vencido o foto modificada" }, "401": { description: "Es necesario iniciar sesión" }, "413": { description: "La solicitud supera el tamaño permitido" }, "429": { description: "Se alcanzó el límite de solicitudes" }, "503": { description: "No se pudo guardar la foto" } },
       },
     },
     "/api/uploads/presign": { post: { deprecated: true, tags: ["Imágenes"], summary: "Subida directa retirada", responses: { "410": { description: "Usá las rutas de revisión y confirmación" } } } },
