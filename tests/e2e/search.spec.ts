@@ -331,6 +331,8 @@ test.describe("search and pagination", () => {
 
       await page.goto("/");
 
+      await expect(page.getByRole("heading", { level: 2, name: newer[0].title })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: older[0].title })).toBeVisible();
       const titles = await page.getByRole("heading", { level: 2 }).allInnerTexts();
 
       expect(titles.indexOf(newer[0].title)).toBeLessThan(titles.indexOf(older[0].title));
