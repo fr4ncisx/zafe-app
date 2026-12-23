@@ -122,3 +122,5 @@ temp/
 .s3rver/
 
 AGENTS.md
+DESIGN.md
+.agents/
