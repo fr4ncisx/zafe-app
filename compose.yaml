@@ -3,7 +3,7 @@ name: zafe-local
 services:
   postgis:
     container_name: postgis
-    image: postgis/postgis:16-3.5
+    image: postgis/postgis:18-3.6
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
@@ -30,7 +30,7 @@ services:
 
   rustfs:
     container_name: rustfs
-    image: rustfs/rustfs:1.0.4
+    image: rustfs/rustfs:1.1.0
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-ZAFELOCAL}
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-zafe-local-only-password}
@@ -64,7 +64,7 @@ services:
 
   redis:
     container_name: redis
-    image: redis:8.10.2-alpine3.23
+    image: redis:8.12.2-alpine3.23
     command:
       - redis-server
       - --appendonly
