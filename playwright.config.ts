@@ -4,7 +4,6 @@ import { assertDisposableE2EDatabase } from "./src/test/e2e-database-safety";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const STORAGE_PORT = Number(process.env.S3RVER_PORT ?? 4568);
 const isCI = Boolean(process.env.CI);
 
 assertDisposableE2EDatabase({
@@ -28,9 +27,9 @@ const AUTH_STATE = "tests/.auth/user.json";
  * End to end tests exercise what an ordinary visitor does: browse, search,
  * publish, reveal a contact, and manage a notice through the private link.
  *
- * Two extra servers are started alongside the app:
- *   - a local S3 server, so the presigned upload path is real
- *   - the Next.js production build, so the tests run what Vercel would run
+ * The local RustFS container must be healthy and its bucket initialized before
+ * the tests start. Playwright starts the production build so it exercises the
+ * same application mode used after deployment.
  *
  * The database is expected to be a PostGIS instance reachable through
  * DATABASE_URL, and the image fixtures come from `bun run fixtures:images`.
@@ -71,18 +70,37 @@ export default defineConfig({
       name: "mobile-chromium",
       // Pixel 5 viewport with touch, which is how most visitors will read it.
       use: { ...devices["Pixel 5"] },
-      testMatch: /responsive\.spec\.ts/,
+      testMatch: /(?:responsive|photo-review|layout-consistency)\.spec\.ts/,
     },
   ],
 
   webServer: [
     {
-      command: "bun run storage:local",
-      url: `http://127.0.0.1:${STORAGE_PORT}`,
-      reuseExistingServer: false,
-      stdout: "ignore",
+      command: "uv run uvicorn app.main:app --host 127.0.0.1 --port 8000",
+      cwd: "./services/media-guard",
+      url: "http://127.0.0.1:8000/health",
+      reuseExistingServer: !isCI,
+      stdout: "pipe",
       stderr: "pipe",
-      timeout: 60_000,
+      timeout: 120_000,
+    },
+    {
+      command: "bun run start",
+      cwd: "./services/api",
+      url: "http://127.0.0.1:4000/api/health",
+      reuseExistingServer: !isCI,
+      env: {
+        NODE_ENV: "production",
+        APP_ENV: "test",
+        API_PORT: "4000",
+        API_HOST: "127.0.0.1",
+        NEXT_PUBLIC_SITE_URL: BASE_URL,
+        MEDIA_GUARD_URL: "http://127.0.0.1:8000",
+        ENABLE_API_DOCS: "true",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 120_000,
     },
     {
       command: `bun run build && bun run start --port ${PORT}`,
@@ -90,15 +108,14 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         NODE_ENV: "production",
+        APP_ENV: "test",
+        NEXT_PUBLIC_APP_ENV: "test",
         PORT: String(PORT),
-        // The absolute urls the interface shows have to point at the server the
-        // suite is driving, so the private link is the one a visitor would use.
         NEXT_PUBLIC_SITE_URL: BASE_URL,
-        // The suite publishes many notices in a few minutes. The production
-        // limits are the ones a visitor meets, not the ones a test needs.
+        API_INTERNAL_URL: "http://127.0.0.1:4000",
         RATE_LIMIT_RELAXED: "1",
-        // Photos live in the local object storage, on a private host.
         ALLOW_PRIVATE_PHOTO_HOST: "1",
+        ENABLE_API_DOCS: "true",
       },
       stdout: "pipe",
       stderr: "pipe",

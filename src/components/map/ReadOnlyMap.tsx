@@ -1,16 +1,13 @@
 "use client";
 
 import L from "leaflet";
+import { MapTiles, MapTileFeedback } from "./MapTiles";
 import { useEffect, useState } from "react";
-import { Circle, MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import { Circle, MapContainer, Marker, useMap } from "react-leaflet";
 
 import "leaflet/dist/leaflet.css";
 
-import type { ListingGeometry } from "@/services/listing-queries";
-import { cartoTileUrl, hasCartoApiKey } from "@/lib/map-tiles";
-
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+import type { ListingGeometry } from "@/types/listing";
 
 const pointIcon = L.divIcon({
   className: "zafe-pin",
@@ -30,8 +27,9 @@ function FrameShape({ geometry }: { geometry: ListingGeometry }) {
 }
 
 export default function ReadOnlyMap({ geometry }: { geometry: ListingGeometry }) {
+  const [tilesFailed, setTilesFailed] = useState(false);
+  const [tileRevision, setTileRevision] = useState(0);
   const center: [number, number] = [geometry.lat, geometry.lng];
-  const [usePublicFallback, setUsePublicFallback] = useState(false);
 
   return (
     <div className="flex flex-col gap-2">
@@ -42,38 +40,22 @@ export default function ReadOnlyMap({ geometry }: { geometry: ListingGeometry })
         dragging={false}
         doubleClickZoom={false}
         zoomControl={false}
-        className="h-64 w-full overflow-hidden rounded-card border border-borde"
+        className="h-64 w-full overflow-hidden rounded-card border border-border"
       >
-        <TileLayer
-          url={cartoTileUrl(usePublicFallback)}
-          attribution={ATTRIBUTION}
-          maxZoom={19}
-          eventHandlers={{
-            tileerror: () => {
-              if (hasCartoApiKey) {
-                setUsePublicFallback(true);
-              }
-            },
-          }}
-        />
+        <MapTiles mode={"streets"} revision={tileRevision} maxZoom={19} onFailure={setTilesFailed} />
         <FrameShape geometry={geometry} />
 
-        <Marker position={center} icon={pointIcon} />
+        <Marker position={center} icon={pointIcon} title="Ubicación del aviso" interactive={false} keyboard={false} />
         {geometry.kind === "AREA" && geometry.radiusM ? (
           <Circle
             center={center}
             radius={geometry.radiusM}
-            pathOptions={{ color: "#15803d", fillOpacity: 0.14, weight: 2 }}
+            pathOptions={{ color: "var(--color-found-map)", fillOpacity: 0.14, weight: 2 }}
           />
         ) : null}
       </MapContainer>
-      {process.env.NODE_ENV !== "production" &&
-      hasCartoApiKey &&
-      usePublicFallback ? (
-        <p className="text-xs text-texto/60" role="status">
-          No se pudo validar la clave de mapas; se usa el mapa público.
-        </p>
-      ) : null}
+      {tilesFailed && <MapTileFeedback retry={() => { setTilesFailed(false); setTileRevision((current) => current + 1); }} />}
+
     </div>
   );
 }

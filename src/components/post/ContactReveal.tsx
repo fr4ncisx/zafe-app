@@ -30,7 +30,7 @@ export function ContactReveal({
   const [state, setState] = useState<State>(initialContact ? "done" : "idle");
   const [contact, setContact] = useState<string | null>(initialContact);
   const [message, setMessage] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"copied" | "error">();
   const [kind, setKind] = useState<"WHATSAPP" | "INSTAGRAM" | "EMAIL" | null>(
     initialContactKind,
   );
@@ -61,7 +61,9 @@ export function ContactReveal({
 
       if (!response.ok) {
         setState("error");
-        setMessage("No pudimos mostrar el contacto ahora.");
+        setMessage(response.status === 404
+          ? "El contacto de este aviso ya no está disponible."
+          : "No pudimos mostrar el contacto ahora.");
         return;
       }
 
@@ -97,7 +99,9 @@ export function ContactReveal({
           }
           if (!res.ok) {
             setState("error");
-            setMessage("No pudimos mostrar el contacto ahora.");
+            setMessage(res.status === 404
+              ? "El contacto de este aviso ya no está disponible."
+              : "No pudimos mostrar el contacto ahora.");
             return;
           }
           const payload = (await res.json()) as {
@@ -129,9 +133,9 @@ export function ContactReveal({
 
     try {
       await navigator.clipboard.writeText(contact);
-      setCopied(true);
+      setCopyStatus("copied");
     } catch {
-      setCopied(false);
+      setCopyStatus("error");
     }
   }
   if (state === "done" && contact) {
@@ -154,21 +158,21 @@ export function ContactReveal({
             : null;
 
     return (
-      <div className="flex flex-col gap-3 rounded-card border border-hoja-dark/40 bg-hoja-dark/5 p-4">
-        <p className="text-sm font-medium text-texto">
+      <div className="flex flex-col gap-3 rounded-card border border-leaf-dark/40 bg-leaf-dark/5 p-4">
+        <p className="text-sm font-medium text-foreground">
           {isOwner
             ? `Tu medio de contacto${kind ? ` por ${CONTACT_LABEL[kind]}` : ""}`
             : `Contacto del aviso${kind ? ` por ${CONTACT_LABEL[kind]}` : ""}`}
         </p>
 
-        <p className="break-all text-lg font-semibold text-texto">{contact}</p>
+        <p className="select-text break-all text-lg font-semibold text-foreground">{contact}</p>
 
         <div className="flex flex-wrap gap-2">
           {href && action ? (
             <a
               href={href}
               {...(kind === "EMAIL" ? {} : { target: "_blank", rel: "noopener noreferrer" })}
-              className="rounded-full bg-hoja-dark px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-hoja focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hoja-dark"
+              className="inline-flex min-h-11 items-center rounded-full bg-primary-dark px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-dark"
             >
               {action}
             </a>
@@ -177,14 +181,19 @@ export function ContactReveal({
           <button
             type="button"
             onClick={copy}
-            className="rounded-full border border-borde bg-white px-4 py-2 text-sm font-medium text-texto transition-colors hover:bg-durazno/10"
+            className="min-h-11 rounded-full border border-border bg-white px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-clover-accent/10"
           >
-            {copied ? "Copiado" : "Copiar"}
+            Copiar contacto
           </button>
         </div>
 
+        <p role="status" className="text-sm text-foreground">
+          {copyStatus === "copied" && "Contacto copiado."}
+          {copyStatus === "error" && "No pudimos copiar el contacto. Seleccionalo y copialo manualmente."}
+        </p>
+
         {!kind ? (
-          <p className="text-sm text-texto/70">
+          <p className="text-sm text-foreground/80">
             {isOwner
               ? "No especificaste una vía preferida de contacto."
               : "Esta persona no dijo por dónde prefiere que le escriban."}
@@ -201,7 +210,7 @@ export function ContactReveal({
         onClick={reveal}
         disabled={state === "loading"}
         aria-busy={state === "loading"}
-        className="min-h-14 w-full rounded-card bg-primary px-6 py-4 text-lg font-semibold text-white shadow-float transition-colors hover:bg-primary-dark disabled:opacity-70"
+        className="min-h-14 w-full rounded-card bg-primary-dark px-6 py-4 text-lg font-semibold text-white shadow-float transition-colors hover:bg-primary-dark disabled:opacity-70"
       >
         {state === "loading"
           ? "Mostrando…"
@@ -209,11 +218,11 @@ export function ContactReveal({
             ? "Ver mis datos"
             : "Ver contacto"}
       </button>
-      <p aria-live="polite" className="text-sm text-texto/70">
+      <p aria-live="polite" className="text-sm text-foreground/80">
         {message ??
           (isOwner
             ? "Tus datos están protegidos y solo se revelan ante solicitudes directas."
-            : "El contacto está cifrado. Solo se muestra cuando vos lo pedís.")}
+            : "Solo las personas con cuenta pueden ver el contacto mientras el aviso está activo.")}
       </p>
     </div>
   );

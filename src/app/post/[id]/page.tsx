@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { listingPath } from "@/lib/slug";
 import { listingIdSchema } from "@/validations/listing";
-import { getPublicListing } from "@/services/listing-queries";
+import { getPublicListing } from "@/app/post/listing-data";
 
 type PageProps = {
   params: Promise<{ id: string }>;

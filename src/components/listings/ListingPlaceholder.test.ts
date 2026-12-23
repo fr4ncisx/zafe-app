@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
 
-import { placeholderKind } from "./ListingPlaceholder";
+import { ListingPlaceholder, placeholderKind } from "./ListingPlaceholder";
 
 describe("placeholderKind", () => {
   it("uses the category to represent common objects", () => {
@@ -17,5 +18,12 @@ describe("placeholderKind", () => {
   it("uses the neutral fallback when there is no category", () => {
     expect(placeholderKind(null)).toBe("empty");
     expect(placeholderKind("")).toBe("empty");
+  });
+
+  it("renders accessible placeholder markup for every category kind", () => {
+    for (const category of ["Bicicleta", "Perro", "Llaves", "Teléfono", "Billetera", "Objeto extraño", null]) {
+      const html = renderToStaticMarkup(ListingPlaceholder({ category, type: "LOST" }));
+      expect(html).toContain("<svg");
+    }
   });
 });

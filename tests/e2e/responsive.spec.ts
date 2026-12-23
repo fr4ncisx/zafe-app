@@ -63,7 +63,7 @@ test.describe("small viewport", () => {
   test("the search box is usable and big enough to hit", async ({ page }) => {
     await page.goto("/");
 
-    const input = page.getByPlaceholder("Buscar por nombre, objeto o mascota");
+    const input = page.getByPlaceholder("Buscar objeto, mascota o zona");
 
     await input.scrollIntoViewIfNeeded();
     await input.fill("gato");
@@ -142,7 +142,7 @@ test.describe("small viewport", () => {
       expect(await readPrivateToken(page)).toBe(token);
       const id = listingId;
 
-      await expect(page.locator("code").first()).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Enlace privado", exact: true })).toBeVisible();
 
       // The cleanup below also checks that the deleted notice can no longer be opened.
       expect(id).toBeTruthy();
@@ -204,9 +204,9 @@ test.describe("small viewport", () => {
 
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-      const button = page.getByRole("button", { name: "Marcar como resuelto" });
+      const button = page.getByRole("button", { name: "Cerrar aviso" });
 
-      await expectMinimumTouchTarget(button, "botón Marcar como resuelto");
+      await expectMinimumTouchTarget(button, "botón Cerrar aviso");
 
       await markResolved(page);
       await expect(page.getByText("Marcado como resuelto.")).toBeVisible();

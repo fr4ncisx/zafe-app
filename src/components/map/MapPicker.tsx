@@ -1,12 +1,12 @@
 "use client";
 
 import L from "leaflet";
+import { MapTiles, MapTileFeedback } from "./MapTiles";
 import { useEffect, useMemo, useState } from "react";
 import {
   Circle,
   MapContainer,
   Marker,
-  TileLayer,
   useMap,
   useMapEvents,
 } from "react-leaflet";
@@ -15,7 +15,9 @@ import "leaflet/dist/leaflet.css";
 
 import type { LocationValue } from "@/components/publish/types";
 import { isPointInWaterBody } from "@/lib/geo-zones";
-import { MAP_ATTRIBUTION, cartoTileUrl, hasCartoApiKey } from "@/lib/map-tiles";
+import {
+  type MapLayerMode,
+} from "@/lib/map-tiles";
 
 const pointIcon = L.divIcon({
   className: "zafe-pin",
@@ -121,7 +123,9 @@ export default function MapPicker({
   onPickPoint,
   className,
 }: MapPickerProps) {
-  const [usePublicFallback, setUsePublicFallback] = useState(false);
+  const [tilesFailed, setTilesFailed] = useState(false);
+  const [tileRevision, setTileRevision] = useState(0);
+  const [mapMode, setMapMode] = useState<MapLayerMode>("streets");
 
   const center = useMemo<[number, number]>(
     () => [value.lat, value.lng],
@@ -134,12 +138,37 @@ export default function MapPicker({
   );
 
   return (
-    <div className="flex h-full w-full flex-col gap-2">
+    <div className="relative flex h-full w-full flex-col gap-2">
+      <div className="zafe-map-controls absolute right-3 top-3 flex overflow-hidden rounded-xl border border-border-control bg-white p-0.5 shadow-card">
+        <button
+          type="button"
+          onClick={() => setMapMode("streets")}
+          className={`min-h-11 min-w-11 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+            mapMode === "streets"
+              ? "bg-primary text-white"
+              : "text-foreground hover:bg-neutral-100"
+          }`}
+        >
+          Calles
+        </button>
+        <button
+          type="button"
+          onClick={() => setMapMode("satellite")}
+          className={`min-h-11 min-w-11 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+            mapMode === "satellite"
+              ? "bg-primary text-white"
+              : "text-foreground hover:bg-neutral-100"
+          }`}
+        >
+          Satélite
+        </button>
+      </div>
+
       <MapContainer
         center={center}
         zoom={13}
         scrollWheelZoom={true}
-        className={className ?? "h-72 w-full rounded-card border border-borde"}
+        className={(className ?? "w-full rounded-card border border-border") + " min-h-0 flex-1"}
       >
         <InvalidateSize />
         <Recenter lat={value.lat} lng={value.lng} />
@@ -149,18 +178,7 @@ export default function MapPicker({
           radiusM={value.radiusM}
           kind={value.kind}
         />
-        <TileLayer
-          url={cartoTileUrl(usePublicFallback)}
-          attribution={MAP_ATTRIBUTION}
-          maxZoom={19}
-          eventHandlers={{
-            tileerror: () => {
-              if (hasCartoApiKey) {
-                setUsePublicFallback(true);
-              }
-            },
-          }}
-        />
+        <MapTiles mode={mapMode} revision={tileRevision} maxZoom={19} onFailure={setTilesFailed} />
         <ClickHandler
           kind={value.kind}
           onPick={(lat, lng) => {
@@ -173,6 +191,8 @@ export default function MapPicker({
         {value.kind === "ROUTE" ? (
           <Marker
             position={[value.lat, value.lng]}
+            title="Ubicación del recorrido"
+            keyboard={false}
             icon={pointIcon}
             interactive={false}
           />
@@ -180,6 +200,7 @@ export default function MapPicker({
           <>
             <Marker
               position={[value.lat, value.lng]}
+              title="Ubicación del aviso: arrastrá el marcador o buscá una dirección"
               icon={isWater ? errorIcon : pointIcon}
               draggable={true}
               eventHandlers={{
@@ -199,7 +220,7 @@ export default function MapPicker({
                 center={[value.lat, value.lng]}
                 radius={value.radiusM ?? 300}
                 pathOptions={{
-                  color: isWater ? "#dc2626" : "#15803d",
+                  color: isWater ? "var(--color-lost)" : "var(--color-found-map)",
                   fillOpacity: 0.12,
                   weight: 2,
                   interactive: false,
@@ -209,13 +230,8 @@ export default function MapPicker({
           </>
         )}
       </MapContainer>
-      {process.env.NODE_ENV !== "production" &&
-      hasCartoApiKey &&
-      usePublicFallback ? (
-        <p className="text-xs text-texto/60" role="status">
-          No se pudo validar la clave de mapas; se usa el mapa público.
-        </p>
-      ) : null}
+      {tilesFailed && <MapTileFeedback retry={() => { setTilesFailed(false); setTileRevision((current) => current + 1); }} />}
+
     </div>
   );
 }

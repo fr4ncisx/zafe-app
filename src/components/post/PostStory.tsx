@@ -5,6 +5,7 @@ import {
   MapPin,
   MessageCircle,
   Info,
+  ImageOff,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -14,11 +15,10 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 import { CloverLogo } from "@/components/brand/CloverLogo";
-import { ListingPlaceholder } from "@/components/listings/ListingPlaceholder";
 import { LazyReadOnlyMap } from "@/components/map/LazyReadOnlyMap";
 import { ContactReveal } from "@/components/post/ContactReveal";
 import { ShareButton } from "@/components/post/ShareButton";
@@ -29,7 +29,7 @@ import type {
   AdjacentListing,
   ListingGeometry,
   PublicListing,
-} from "@/services/listing-queries";
+} from "@/types/listing";
 
 type Modal = "map" | "contact" | "details" | "resolve" | null;
 
@@ -69,6 +69,9 @@ export function PostStory({
   previous,
   next,
 }: PostStoryProps) {
+  const panelTitleId = useId();
+  const resolvedStatusId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const router = useRouter();
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -104,6 +107,7 @@ export function PostStory({
       setIsResolved(true);
       setModal(null);
       router.refresh();
+      requestAnimationFrame(() => headingRef.current?.focus());
     } catch {
       setResolveError("Falló la conexión al resolver el aviso.");
       setResolving(false);
@@ -136,7 +140,7 @@ export function PostStory({
 
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && sheetRef.current?.contains(document.activeElement)) {
         setModal(null);
       }
     }
@@ -199,6 +203,24 @@ export function PostStory({
     }
   }, [modal, originRect]);
 
+  useEffect(() => {
+    if (!modal || !sheetRef.current) return;
+    const panel = sheetRef.current;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const controls = () => Array.from(panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]')).filter((node) => node.getClientRects().length > 0);
+    controls()[0]?.focus();
+    function trapFocus(event: KeyboardEvent) {
+      if (event.key !== "Tab" || !panel.contains(document.activeElement)) return;
+      const items = controls();
+      const first = items[0], last = items.at(-1);
+      if (!first || !last) { event.preventDefault(); return; }
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+    window.addEventListener("keydown", trapFocus);
+    return () => { window.removeEventListener("keydown", trapFocus); if (trigger?.isConnected) trigger.focus(); };
+  }, [modal]);
+
   function handleShare() {
     fetch(`/api/posts/${listing.id}/share`, { method: "POST" })
       .then((res) => (res.ok ? res.json() : null))
@@ -221,11 +243,11 @@ export function PostStory({
   const content = (
     <div
       data-story="true"
-      className="fixed inset-0 z-50 flex h-[100dvh] w-screen items-center justify-center bg-black/95 overflow-hidden select-none"
+      className="fixed inset-0 z-50 flex h-dvh w-screen items-center justify-center bg-black/95 overflow-hidden select-none"
     >
       <article
         ref={articleRef}
-        className="relative flex h-full w-full max-w-full sm:max-w-[430px] sm:h-[calc(100dvh-2rem)] sm:max-h-[890px] sm:rounded-2xl items-center justify-center overflow-hidden bg-neutral-900 shadow-2xl"
+        className={`zafe-story-frame relative flex flex-col items-center ${listing.photoUrl ? "justify-center overflow-hidden" : "overflow-y-auto"} bg-neutral-900 shadow-float`}
       >
         {listing.photoUrl ? (
           <>
@@ -235,7 +257,7 @@ export function PostStory({
                 alt=""
                 fill
                 priority
-                className="scale-125 object-cover filter blur-[52px] saturate-[140%] brightness-95 opacity-80"
+                className="scale-125 object-cover blur-3xl saturate-150 brightness-95 opacity-80"
               />
             </div>
 
@@ -245,13 +267,14 @@ export function PostStory({
                 alt=""
                 fill
                 priority
-                className="object-contain filter blur-[30px] saturate-[120%] opacity-90"
+                className="object-contain blur-2xl saturate-125 opacity-90"
               />
             </div>
 
             <div
               className="relative flex items-center justify-center overflow-hidden"
               style={{
+                position: "absolute",
                 width: photoBox ? `${photoBox.width}px` : "100%",
                 height: photoBox ? `${photoBox.height}px` : "100%",
                 maskImage: photoBox?.fadeVertical ? verticalMask : undefined,
@@ -286,15 +309,16 @@ export function PostStory({
             </div>
           </>
         ) : (
-          <ListingPlaceholder
-            category={listing.category?.label}
-            type={listing.type}
-            variant="story"
-          />
+          <section role="region" aria-label="Información del aviso" tabIndex={0} className="zafe-story-summary w-full select-text">
+            <p className="flex items-center gap-2 text-sm font-semibold text-white"><ImageOff size={16} aria-hidden="true" />Sin foto</p>
+            <p className="mt-4 whitespace-pre-line break-words text-base leading-relaxed">{listing.description}</p>
+            <h2 className="mt-6 text-lg font-semibold">Dónde buscar</h2>
+            <p className="mt-2 text-base leading-relaxed">{listing.locationLabel}</p>
+          </section>
         )}
 
         <div
-          className="pointer-events-none absolute inset-0"
+          className={`pointer-events-none absolute inset-0 ${listing.photoUrl ? "" : "hidden"}`}
           style={{
             background: listing.photoUrl
               ? "linear-gradient(to bottom, rgba(0,0,0,0.65) 0px, rgba(0,0,0,0.3) 80px, transparent 150px, transparent calc(100% - 110px), rgba(0,0,0,0.75) 100%)"
@@ -302,44 +326,44 @@ export function PostStory({
           }}
         />
 
-        <header className="absolute inset-x-0 top-0 z-10 flex flex-col p-4 text-white">
-          <div className="relative flex min-h-[36px] w-full items-center justify-between">
-            <div className="flex items-center gap-2">
+        <header className={`${listing.photoUrl ? "absolute inset-x-0 top-0" : "zafe-story-header relative order-first w-full"} z-10 flex flex-col bg-gradient-to-b from-black/75 to-black/60 p-4 text-white`}>
+          <div className="relative grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm ${
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                   listing.type === "LOST"
-                    ? "bg-perdido text-white"
-                    : "bg-encontrado text-white"
+                    ? "bg-lost text-white"
+                    : "bg-found text-white"
                 }`}
               >
                 {listing.type === "LOST" ? "Perdido" : "Encontrado"}
               </span>
               {isResolved ? (
-                <span className="rounded-full bg-hoja-dark px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
+                <span id={resolvedStatusId} className="rounded-full bg-leaf-dark px-2.5 py-1 text-xs font-semibold text-white">
                   Resuelto
                 </span>
               ) : null}
             </div>
 
-            <div className="absolute left-1/2 -translate-x-1/2 flex items-center">
+            <div className="flex items-center justify-center">
               <Link
                 href="/"
                 aria-label="Ir al inicio"
-                className="inline-flex select-none items-center gap-1 rounded-md text-white drop-shadow-md focus-visible:outline-2 focus-visible:outline-white"
+                className="inline-flex min-h-11 select-none items-center gap-1 rounded-md px-1 text-white focus-visible:outline-2 focus-visible:outline-white"
               >
-                <span className="font-marca text-[26px] leading-tight text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
+                <span className="font-brand text-2xl leading-tight text-white">
                   zafé
                 </span>
-                <CloverLogo size={28} className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]" />
+                <CloverLogo size={28} />
               </Link>
             </div>
 
-            <div className="flex items-center">
+            <div className="flex items-center justify-end">
               <Link
                 href={listing.type === "FOUND" ? "/?type=FOUND" : "/"}
                 onClick={handleClose}
                 aria-label="Cerrar publicación"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-colors hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-white"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-white"
               >
                 <X aria-hidden="true" size={18} />
               </Link>
@@ -347,10 +371,11 @@ export function PostStory({
           </div>
 
           <div className="mt-2.5 min-w-0">
-            <h1 className="line-clamp-2 text-xl font-bold leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
+            <h1 ref={headingRef} tabIndex={-1} aria-describedby={isResolved ? resolvedStatusId : undefined} className={`${listing.photoUrl ? "line-clamp-2" : ""} rounded text-xl font-bold leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}>
               {listing.title}
             </h1>
-            <div className="mt-1 flex items-center gap-3 text-xs text-white/90 drop-shadow-sm">
+            {isOwner && !isResolved && <button type="button" onClick={(event) => openActionModal("details", event)} className="mt-1 min-h-11 rounded text-left text-xs font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ver detalles del aviso</button>}
+            <div className="mt-1 flex items-center gap-3 text-xs text-white/90">
               <span>{relativeTime(listing.createdAt)}</span>
               <span className="inline-flex items-center gap-1">
                 <Eye size={13} aria-hidden="true" />
@@ -369,7 +394,7 @@ export function PostStory({
                 {listing.tags.map((tag) => (
                   <li
                     key={tag}
-                    className="rounded-full bg-black/45 px-2.5 py-0.5 text-xs font-medium text-white/95 backdrop-blur-sm shadow-sm"
+                    className="rounded-full bg-black/65 px-2.5 py-0.5 text-xs font-medium text-white"
                   >
                     {tag}
                   </li>
@@ -378,14 +403,14 @@ export function PostStory({
             ) : null}
 
             {geometry?.kind === "AREA" ? (
-              <div className="mt-1 flex flex-col text-xs text-white/90 drop-shadow-sm">
+              <div className="mt-1 flex flex-col text-xs text-white/90">
                 <span className="font-semibold">Zona aproximada</span>
                 <p>Zona de unos {geometry.radiusM} metros alrededor del punto.</p>
               </div>
             ) : null}
 
             {geometry?.kind === "ROUTE" ? (
-              <div className="mt-1 flex flex-col text-xs text-white/90 drop-shadow-sm">
+              <div className="mt-1 flex flex-col text-xs text-white/90">
                 <span className="font-semibold">Línea de colectivo</span>
                 <p>Recorrido dibujado de la línea donde se perdió o apareció.</p>
               </div>
@@ -398,7 +423,7 @@ export function PostStory({
             href={previous.href}
             replace
             aria-label={`Aviso anterior: ${previous.title}`}
-            className="absolute left-3 top-1/2 z-[1] inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-sm transition-colors hover:bg-black/55 focus-visible:outline-2 focus-visible:outline-white"
+            className="absolute left-3 top-1/2 z-10 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-white"
           >
             <ChevronLeft aria-hidden="true" size={24} />
           </Link>
@@ -408,14 +433,14 @@ export function PostStory({
             href={next.href}
             replace
             aria-label={`Aviso siguiente: ${next.title}`}
-            className="absolute right-3 top-1/2 z-[1] inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-sm transition-colors hover:bg-black/55 focus-visible:outline-2 focus-visible:outline-white"
+            className="absolute right-3 top-1/2 z-10 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-white"
           >
             <ChevronRight aria-hidden="true" size={24} />
           </Link>
         ) : null}
 
-        <div className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-center p-4">
-          <nav aria-label="Acciones de la publicación" className="grid w-full max-w-sm grid-cols-4 gap-2">
+        <div className={`${listing.photoUrl ? "absolute inset-x-0 bottom-0" : "relative w-full shrink-0"} z-10 flex items-end justify-center bg-black/60 p-4`}>
+          <nav aria-label="Acciones de la publicación" className="zafe-story-actions w-full max-w-sm gap-2">
             <StoryAction
               icon={<MapPin aria-hidden="true" size={19} />}
               label="Mapa"
@@ -424,7 +449,7 @@ export function PostStory({
             {isOwner && !isResolved ? (
               <StoryAction
                 icon={<CheckCircle2 aria-hidden="true" size={19} />}
-                label={listing.type === "LOST" ? "Lo encontré" : "Lo devolví"}
+                label="Cerrar aviso"
                 onClick={(e) => openActionModal("resolve", e)}
               />
             ) : !isResolved ? (
@@ -433,13 +458,7 @@ export function PostStory({
                 label="Ver contacto"
                 onClick={(e) => openActionModal("contact", e)}
               />
-            ) : (
-              <StoryAction
-                icon={<Info aria-hidden="true" size={19} />}
-                label="Detalles"
-                onClick={(e) => openActionModal("details", e)}
-              />
-            )}
+            ) : null}
             <ShareButton
               title={listing.title}
               url={url}
@@ -455,7 +474,7 @@ export function PostStory({
             ) : (
               <StoryAction
                 icon={<Info aria-hidden="true" size={19} />}
-                label="Info"
+                label="Detalles"
                 onClick={(e) => openActionModal("details", e)}
               />
             )}
@@ -465,7 +484,8 @@ export function PostStory({
         {modal ? (
           <div
             aria-modal="true"
-            className="absolute inset-0 z-20 flex items-end bg-black/45 p-3 backdrop-blur-[2px]"
+            aria-labelledby={panelTitleId}
+            className="absolute inset-0 z-20 flex items-end bg-black/60 p-3"
             role="dialog"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) {
@@ -475,10 +495,10 @@ export function PostStory({
           >
             <div
               ref={sheetRef}
-              className="max-h-[82%] w-full overflow-y-auto rounded-card bg-fondo p-4 text-texto shadow-float"
+              className="zafe-story-sheet w-full overflow-y-auto rounded-card bg-background p-4 text-foreground shadow-float"
             >
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold">
+                <h2 id={panelTitleId} className="text-lg font-semibold">
                   {modal === "map"
                     ? "Dónde buscarlo"
                     : modal === "contact"
@@ -486,14 +506,12 @@ export function PostStory({
                         ? "Tus datos de contacto"
                         : "Contacto"
                       : modal === "resolve"
-                        ? listing.type === "LOST"
-                          ? "¿Encontraste lo que buscabas?"
-                          : "¿Ya devolviste lo que encontraste?"
+                        ? "¿Querés cerrar este aviso?"
                         : "Detalles del aviso"}
                 </h2>
                 <button
                   aria-label="Cerrar ventana"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full text-texto/70 hover:bg-borde"
+                  className="inline-flex size-11 items-center justify-center rounded-full text-foreground/80 hover:bg-border"
                   onClick={() => setModal(null)}
                   type="button"
                 >
@@ -503,15 +521,15 @@ export function PostStory({
 
               {modal === "map" ? (
                 <div className="flex flex-col gap-3">
-                  <p className="text-texto/80">{listing.locationLabel}</p>
+                  <p className="text-foreground/80">{listing.locationLabel}</p>
                   {geometry?.kind === "AREA" ? (
-                    <div className="text-sm text-texto/80">
+                    <div className="text-sm text-foreground/80">
                       <span className="font-semibold">Zona aproximada</span>
                       <p>Zona de unos {geometry.radiusM} metros alrededor del punto.</p>
                     </div>
                   ) : null}
                   {geometry?.kind === "ROUTE" ? (
-                    <div className="text-sm text-texto/80">
+                    <div className="text-sm text-foreground/80">
                       <span className="font-semibold">Línea de colectivo</span>
                       <p>Línea de transporte donde se perdió o encontró el objeto.</p>
                     </div>
@@ -522,14 +540,12 @@ export function PostStory({
 
               {modal === "resolve" && isOwner && !isResolved ? (
                 <div className="flex flex-col gap-4 text-center">
-                  <p className="text-sm text-texto/80">
-                    {listing.type === "LOST"
-                      ? "Al marcarlo como resuelto, el aviso queda cerrado en la comunidad."
-                      : "Al marcarlo como devuelto, el aviso queda cerrado con éxito."}
+                  <p className="text-sm text-foreground/80">
+                    Al cerrarlo, el aviso deja de aparecer en la búsqueda y en el mapa, y el contacto deja de mostrarse. No se puede deshacer.
                   </p>
 
                   {resolveError ? (
-                    <div className="rounded-lg bg-alerta/10 p-3 text-xs font-medium text-alerta">
+                    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-lost-dark">
                       {resolveError}
                     </div>
                   ) : null}
@@ -539,24 +555,27 @@ export function PostStory({
                       type="button"
                       disabled={resolving}
                       onClick={() => handleResolveOwner("RECOVERED")}
-                      className="flex-1 rounded-full bg-hoja-dark py-3 text-sm font-semibold text-white shadow-card transition-colors hover:bg-hoja disabled:opacity-50"
+                      className="flex-1 rounded-full bg-leaf-dark py-3 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-dark disabled:opacity-50"
                     >
                       {resolving
                         ? "Actualizando..."
                         : listing.type === "LOST"
-                          ? "¡Sí, lo recuperé!"
-                          : "¡Sí, ya lo devolví!"}
+                          ? "Lo recuperé"
+                          : "Ya lo devolví"}
                     </button>
                     {listing.type === "LOST" ? (
                       <button
                         type="button"
                         disabled={resolving}
                         onClick={() => handleResolveOwner("GAVE_UP")}
-                        className="rounded-full border border-borde py-3 px-4 text-sm font-medium text-texto/70 hover:bg-borde disabled:opacity-50"
+                        className="rounded-full border border-border py-3 px-4 text-sm font-medium text-foreground/80 hover:bg-border disabled:opacity-50"
                       >
                         Ya no lo busco
                       </button>
                     ) : null}
+                    <button type="button" disabled={resolving} onClick={() => setModal(null)} className="min-h-11 rounded-full border border-border px-4 text-sm font-semibold">
+                      Cancelar
+                    </button>
                   </div>
                 </div>
               ) : null}
@@ -571,8 +590,8 @@ export function PostStory({
                     autoReveal
                   />
                   {!isOwner ? (
-                    <p className="text-xs text-texto/60 mt-2">
-                      Pedir el contacto no resuelve el aviso ni cambia sus fechas: sólo le avisa a quien lo publicó que hay alguien interesado. El aviso lo cierra su dueño.
+                    <p className="text-xs text-foreground/80 mt-2">
+                      Usá el contacto para escribirle a quien publicó el aviso.
                     </p>
                   ) : null}
                 </div>
@@ -580,7 +599,8 @@ export function PostStory({
 
               {modal === "details" ? (
                 <div className="flex flex-col gap-4">
-                  <p className="whitespace-pre-line leading-relaxed text-texto/85">
+                  <p className="break-words font-semibold">{listing.title}</p>
+                  <p className="whitespace-pre-line leading-relaxed text-foreground/85">
                     {listing.description}
                   </p>
                   {listing.tags && listing.tags.length > 0 ? (
@@ -588,14 +608,14 @@ export function PostStory({
                       {listing.tags.map((tag) => (
                         <li
                           key={tag}
-                          className="rounded-full bg-borde/70 px-2.5 py-1 text-xs font-medium text-texto/80"
+                          className="rounded-full bg-border/70 px-2.5 py-1 text-xs font-medium text-foreground/80"
                         >
                           {tag}
                         </li>
                       ))}
                     </ul>
                   ) : null}
-                  <p className="text-sm text-texto/65">
+                  <p className="text-sm text-foreground/80">
                     Publicado {relativeTime(listing.createdAt)}
                   </p>
                 </div>
@@ -625,12 +645,12 @@ function StoryAction({
 }) {
   return (
     <button
-      className="flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-full border border-white/30 bg-black/30 px-2 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/50 focus-visible:outline-white"
+      className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-full border border-white/30 bg-black/30 px-2 text-sm font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/50 focus-visible:outline-white"
       onClick={onClick}
       type="button"
     >
       {icon}
-      <span className="truncate">{label}</span>
+      <span className="break-words text-center">{label}</span>
     </button>
   );
 }

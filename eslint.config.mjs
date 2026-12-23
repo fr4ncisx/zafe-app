@@ -20,6 +20,7 @@ const eslintConfig = defineConfig([
     "tests/playwright-report/**",
     // Local object storage used by the development server.
     ".s3rver/**",
+    "services/**",
   ]),
 ]);
 

@@ -14,11 +14,11 @@ export default function NotFound() {
         <p className="text-sm font-medium uppercase tracking-wide text-primary">
           Error 404
         </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-texto">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">
           No encontramos esta página
         </h1>
-        <p className="max-w-2xl text-lg text-texto/80">
-          Puede que el aviso se haya resuelto o no exista.
+        <p className="max-w-2xl text-lg text-foreground/80">
+          Revisá el enlace o buscá el aviso que necesitás.
         </p>
       </div>
 
@@ -30,31 +30,31 @@ export default function NotFound() {
           id="not-found-search"
           name="q"
           type="search"
-          placeholder="Buscar por nombre, objeto o mascota"
-          className="w-full rounded-md border border-borde bg-white px-4 py-2 text-texto placeholder:text-texto/50"
+          placeholder="Buscar objeto, mascota o zona"
+          className="min-h-11 w-full rounded-xl border border-border-control bg-white px-3.5 py-2.5 text-sm text-foreground placeholder:text-foreground/80"
         />
         <button
           type="submit"
-          className="shrink-0 rounded-md bg-primary px-4 py-2 font-medium text-white transition-colors hover:bg-primary-dark"
+          className="min-h-11 shrink-0 rounded-xl bg-primary px-5 py-2.5 font-medium text-white transition-colors hover:bg-primary-dark"
         >
           Buscar
         </button>
       </form>
 
       <nav aria-label="Páginas sugeridas">
-        <ul className="flex flex-wrap items-center gap-4 text-sm">
+        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <li>
-            <Link href="/" className="font-medium text-primary hover:underline">
+            <Link href="/" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">
               Avisos de cosas perdidas
             </Link>
           </li>
           <li>
-            <Link href="/?type=FOUND" className="font-medium text-primary hover:underline">
+            <Link href="/?type=FOUND" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">
               Avisos de cosas encontradas
             </Link>
           </li>
           <li>
-            <Link href="/publish" className="font-medium text-primary hover:underline">
+            <Link href="/publish" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">
               Publicar un aviso
             </Link>
           </li>

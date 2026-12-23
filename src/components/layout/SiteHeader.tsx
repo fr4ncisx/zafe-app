@@ -71,6 +71,8 @@ export function SiteHeader({
   user,
   signedIn: legacySignedIn,
 }: Readonly<SiteHeaderProps>) {
+  const headerRef = useRef<HTMLElement>(null);
+  const [reservedHeight, setReservedHeight] = useState<number>();
   const signedIn = Boolean(user) || Boolean(legacySignedIn);
   const pathname = usePathname();
   const scrolledCompact = useSyncExternalStore(
@@ -80,79 +82,82 @@ export function SiteHeader({
   );
   const isHomePage = pathname === "/";
   const isMapPage = pathname === "/map";
-  const compact = isHomePage ? scrolledCompact : true;
+  const isCompact = isHomePage ? scrolledCompact : true;
+  const showActions = isCompact && !isMapPage;
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    let largestHeight = 0;
+    let previousScale = "";
+    const measure = () => {
+      const height = header.getBoundingClientRect().height;
+      const rootSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const scale = rootSize + ":" + document.documentElement.clientWidth;
+      if (scale !== previousScale) largestHeight = 0;
+      previousScale = scale;
+      largestHeight = Math.max(largestHeight, height, rootSize * 6);
+      setReservedHeight(isHomePage ? largestHeight : height);
+      document.documentElement.style.setProperty("--zafe-header-height", height + "px");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty("--zafe-header-height");
+    };
+  }, [pathname, isHomePage]);
 
   if (pathname?.startsWith("/post/") && !pathname.includes("/delete")) {
     return null;
   }
 
-  const compactLeft = signedIn
-    ? "max(1rem, calc(100% - 345px))"
-    : "max(1rem, calc(100% - 319px))";
-
   return (
     <>
+      <a href="#main-content" className="sr-only rounded-lg bg-white px-4 py-3 font-semibold text-primary-dark shadow-float focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:outline-2 focus:outline-offset-2 focus:outline-primary">Saltar al contenido</a>
       <div
         aria-hidden="true"
-        className={`${isHomePage ? "h-24" : "h-[52px]"} w-full shrink-0`}
+        style={{ height: reservedHeight }}
+        className={`${isHomePage ? "min-h-24" : "min-h-16"} w-full shrink-0`}
       />
       <header
-        data-compact={compact ? "true" : "false"}
+        ref={headerRef}
+        data-compact={isCompact ? "true" : "false"}
         suppressHydrationWarning
         className={`fixed top-0 inset-x-0 z-50 bg-zafe-banner text-white transition-shadow duration-200 ease-out motion-reduce:duration-0 ${
-          compact ? "shadow-float" : ""
+          isCompact ? "shadow-float" : ""
         }`}
       >
         <div
-          className={`relative mx-auto w-full max-w-md px-4 transition-[height] duration-200 ease-out motion-reduce:duration-0 ${
-            compact ? "h-[52px]" : "h-[98px]"
-          }`}
+          className={
+            showActions
+              ? "flex min-h-16 w-full flex-wrap items-center justify-between gap-3 px-3 py-2.5 sm:px-6 lg:px-8 md:grid md:grid-cols-3 md:items-center md:gap-4"
+              : `flex w-full items-center justify-center px-4 py-2.5 sm:px-6 lg:px-8 ${isCompact ? "min-h-16" : "min-h-24"}`
+          }
         >
+          {showActions && <div aria-hidden="true" className="hidden md:block" />}
+
           <Link
             href="/"
             aria-label="Zafé"
-            style={{
-              left: isMapPage ? "50%" : compact ? compactLeft : "50%",
-              transform: isMapPage
-                ? "translate(-50%, calc(-50% - 1.5px)) scale(0.5)"
-                : compact
-                ? "translate(0%, calc(-50% - 1.5px)) scale(0.5)"
-                : "translate(-50%, calc(-50% - 1px)) scale(1)",
-              transformOrigin: isMapPage
-                ? "center center"
-                : compact
-                ? "left center"
-                : "center center",
-            }}
-            className="absolute top-1/2 block shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-[left,transform] duration-200 ease-out motion-reduce:duration-0"
+            className={`inline-flex min-h-11 shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+              showActions ? "md:justify-self-center" : ""
+            }`}
           >
-            <Wordmark size="lg" lockup={!compact} />
+            <Wordmark size={isCompact ? "sm" : "md"} lockup={!isCompact} />
           </Link>
 
-          {!isMapPage ? (
-            <div
-              aria-hidden={!compact}
-              inert={!compact}
-              className={`absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out motion-reduce:duration-0 ${
-                compact
-                  ? "opacity-100 scale-100 pointer-events-auto"
-                  : "opacity-0 scale-95 pointer-events-none"
-              }`}
-            >
-              <div
-                className="h-5 w-px shrink-0 bg-white/45"
-                aria-hidden="true"
-              />
-              <div className="flex items-center gap-2">
-                <PublishButton />
-                {signedIn ? (
-                  <UserMenu user={user ?? { displayName: "Mi cuenta", email: null }} />
-                ) : (
-                  <SignInButton />
-                )}
-              </div>
+          {showActions && (
+            <div className="flex max-w-full flex-wrap items-center justify-end gap-2.5 sm:gap-3 md:justify-self-end">
+              <PublishButton />
+              {signedIn ? (
+                <UserMenu user={user ?? { displayName: "Mi cuenta", email: null }} />
+              ) : (
+                <SignInButton />
+              )}
             </div>
-          ) : null}
+          )}
         </div>
       </header>
     </>
@@ -163,7 +168,7 @@ function PublishButton() {
   return (
     <Link
       href="/publish"
-      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-primary shadow-sm transition duration-150 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95"
+      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-primary-dark shadow-card transition-colors duration-150 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 sm:px-5"
     >
       <PlusIcon size={16} />
       Publicar
@@ -174,6 +179,7 @@ function PublishButton() {
 function UserMenu({ user }: { user: UserSummary }) {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   const router = useRouter();
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -201,18 +207,18 @@ function UserMenu({ user }: { user: UserSummary }) {
   }, [open]);
 
   async function handleSignOut() {
+    if (signingOut) return;
     setSigningOut(true);
+    setSignOutError(false);
     try {
-      const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
-      await createSupabaseBrowserClient().auth.signOut();
-    } catch {}
-
-    try {
-      await fetch("/api/auth/signout", { method: "POST" });
-    } catch {}
-
-    router.push("/");
-    router.refresh();
+      const response = await fetch("/api/auth/signout", { method: "POST" });
+      if (!response.ok) throw new Error();
+      router.push("/");
+      router.refresh();
+    } catch {
+      setSignOutError(true);
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -222,9 +228,9 @@ function UserMenu({ user }: { user: UserSummary }) {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="inline-flex min-h-9 h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/40 bg-white/10 pl-3.5 pr-2.5 text-xs sm:text-sm font-semibold leading-none text-white transition hover:bg-white/20 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/40 bg-primary-dark pl-3.5 pr-2.5 text-xs sm:text-sm font-semibold leading-none text-white transition hover:underline active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
-        <span className="truncate max-w-[100px] sm:max-w-[130px] leading-none">{user.displayName}</span>
+        <span className="truncate max-w-16 sm:max-w-28 leading-none">{user.displayName}</span>
         <ChevronDown
           size={14}
           className={`shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
@@ -234,12 +240,12 @@ function UserMenu({ user }: { user: UserSummary }) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full mt-2 w-48 rounded-2xl border border-borde bg-white p-1.5 shadow-float z-50 text-texto"
+          className="zafe-user-menu rounded-2xl border border-border bg-white p-1.5 shadow-float z-50 text-foreground"
         >
-          <div className="px-3 py-2 border-b border-borde/60 mb-1">
-            <p className="text-xs font-bold text-texto truncate">{user.displayName}</p>
+          <div className="px-3 py-2 border-b border-border/60 mb-1">
+            <p className="text-xs font-bold text-foreground truncate">{user.displayName}</p>
             {user.email ? (
-              <p className="text-[11px] text-texto/60 truncate">{user.email}</p>
+              <p className="truncate text-xs text-foreground/80">{user.email}</p>
             ) : null}
           </div>
 
@@ -247,22 +253,23 @@ function UserMenu({ user }: { user: UserSummary }) {
             href="/my-listings"
             role="menuitem"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-texto hover:bg-neutral-100 transition active:scale-98"
+            className="flex items-center min-h-11 gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-foreground hover:bg-neutral-100 transition active:scale-98"
           >
-            <FileText size={14} className="shrink-0 text-texto/70" />
+            <FileText size={14} className="shrink-0 text-foreground/80" />
             Mis avisos
           </Link>
 
           <button
             type="button"
             role="menuitem"
-            disabled={signingOut}
+            aria-disabled={signingOut}
             onClick={handleSignOut}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 transition active:scale-98 disabled:opacity-60"
+            className="flex w-full items-center min-h-11 gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-lost-dark hover:bg-red-50 transition active:scale-98 aria-disabled:opacity-60"
           >
-            <LogOut size={14} className="shrink-0 text-red-600" />
+            <LogOut size={14} className="shrink-0 text-lost-dark" />
             {signingOut ? "Cerrando…" : "Cerrar sesión"}
           </button>
+          {signOutError && <p role="alert" className="px-3 py-2 text-sm text-lost-dark">No pudimos cerrar la sesión. Probá de nuevo.</p>}
         </div>
       )}
     </div>
@@ -280,7 +287,7 @@ function SignInButton() {
           "Entrá con tu correo o con tu cuenta de Google y volvé a lo que estabas haciendo.",
         )
       }
-      className="h-9 shrink-0 rounded-full border border-white/70 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+      className="min-h-11 shrink-0 rounded-full border border-white/50 bg-primary px-4 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-dark hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-5"
     >
       Entrar
     </button>

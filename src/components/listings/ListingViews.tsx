@@ -6,7 +6,7 @@ import { SearchBox } from "@/components/listings/SearchBox";
 import { InfiniteListingGrid } from "@/components/listings/InfiniteListingGrid";
 import { CloverLogo } from "@/components/brand/CloverLogo";
 import { buildPageHref } from "@/lib/link-query";
-import type { ListingPage } from "@/services/listing-queries";
+import type { ListingPage } from "@/types/listing";
 import { LOCATION_KIND_OPTIONS } from "@/types/listing-location";
 
 /** A tag the tagger produced, with how many notices carry it. */
@@ -60,21 +60,21 @@ export function TypeTabs({
   return (
     <div className="flex flex-col gap-3">
       <nav aria-label="Tipo de aviso">
-        <ul className="grid grid-cols-2 gap-1 rounded-full bg-borde/50 p-1">
+        <ul className="grid grid-cols-2 gap-1 rounded-full bg-border/50 p-1">
           {tabs.map((tab) => (
             <li key={tab.href}>
               <Link
                 href={tab.href}
                 scroll={false}
                 aria-current={tab.current ? "page" : undefined}
-                className={`flex items-baseline justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-[background-color,color,box-shadow,transform] duration-300 active:scale-[0.98] ${
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-colors duration-200 ${
                   tab.current
-                    ? "bg-white text-primary shadow-sm"
-                    : "text-texto/70 hover:text-texto"
+                    ? "bg-white text-primary-dark shadow-card"
+                    : "text-foreground/80 hover:text-foreground"
                 }`}
               >
                 {tab.label}
-                <span className="text-xs font-normal opacity-70">{tab.count}</span>
+                <span className="text-xs font-normal">{tab.count}</span>
               </Link>
             </li>
           ))}
@@ -92,27 +92,20 @@ export function TypeTabs({
       */}
       <Link
         href="/map"
-        className="group flex items-center justify-between gap-3 rounded-2xl border border-borde/80 bg-white p-3.5 shadow-card transition duration-150 hover:border-primary/40 hover:shadow-float active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="group flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border-control bg-white px-3.5 py-2 transition-colors duration-150 hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
-            <PinIcon size={20} />
-          </div>
-          <div className="flex flex-col text-left">
-            <span className="text-sm font-bold text-texto transition-colors group-hover:text-primary">
-              Ver en el mapa
-            </span>
-            <span className="text-xs text-texto/65">
-              Explorá publicaciones geolocalizadas en Santa Fe
-            </span>
-          </div>
+        <div className="flex items-center gap-2.5">
+          <PinIcon size={18} className="shrink-0 text-primary" />
+          <span className="text-sm font-semibold text-foreground transition-colors group-hover:text-primary">
+            Ver en el mapa
+          </span>
         </div>
         <span
           aria-hidden="true"
-          className="mr-1 text-texto/40 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
+          className="text-foreground/70 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
         >
           <svg
-            className="h-5 w-5"
+            className="h-4 w-4"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -128,10 +121,10 @@ export function TypeTabs({
 
 /** How the chips look, whether they are on or off. One place, two chip bars. */
 function chipClass(active: boolean) {
-  return `rounded-full px-3 py-1.5 text-sm transition-[background-color,color,border-color,box-shadow,transform] duration-200 active:scale-[0.97] ${
+  return `inline-flex min-h-11 items-center gap-1 rounded-full px-3 py-1.5 text-sm transition-colors duration-150 ${
     active
-      ? "bg-primary font-semibold text-white"
-      : "border border-borde bg-white text-texto hover:bg-durazno/10"
+      ? "bg-primary-dark font-semibold text-white"
+      : "border border-border-control bg-white text-foreground hover:bg-clover-accent/10"
   }`;
 }
 
@@ -194,7 +187,7 @@ export function SearchFilters({
     { from: startOfToday, to: undefined, label: "Hoy" },
     { from: weekAgo, to: undefined, label: "Últimos 7 días" },
     { from: monthAgo, to: undefined, label: "Últimos 30 días" },
-    { from: undefined, to: monthAgo, label: "Más antiguos" },
+    { from: undefined, to: monthAgo, label: "Hace más de 30 días" },
   ] as const;
 
   const activeFrom = typeof query.from === "string" ? String(query.from) : "";
@@ -215,23 +208,23 @@ export function SearchFilters({
     <div className="flex flex-col gap-3 text-sm">
       <SearchBox action={basePath} value={String(query.q ?? "")} query={query} />
 
-      <details className="group rounded-card border border-borde bg-white/70 px-3">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 font-semibold text-texto marker:hidden">
+      <details className="group rounded-card border border-border bg-white/70 px-3">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 font-semibold text-foreground marker:hidden">
           <span>Filtros</span>
-          <span className="flex items-center gap-2 text-xs font-normal text-texto/60">
+          <span className="flex items-center gap-2 text-xs font-normal text-foreground/80">
             {activeFilterCount > 0
               ? `${activeFilterCount} aplicados`
               : "Sin filtros"}
             <span
               aria-hidden="true"
-              className="h-2 w-2 rotate-45 border-b border-r border-texto/60 transition-transform duration-200 group-open:-rotate-[135deg]"
+              className="h-2 w-2 rotate-45 border-b border-r border-foreground/60 transition-transform duration-200 group-open:-rotate-[135deg]"
             />
           </span>
         </summary>
 
-        <div className="flex flex-col gap-3 border-t border-borde py-3">
+        <div className="flex flex-col gap-3 border-t border-border py-3">
           <nav aria-label="Orden" className="flex flex-wrap items-center gap-2">
-            <span aria-hidden="true" className="text-sm text-texto/60">
+            <span aria-hidden="true" className="text-sm text-foreground/80">
               Orden
             </span>
             {orders.map(({ value, label }) => (
@@ -239,16 +232,17 @@ export function SearchFilters({
                 key={value}
                 href={buildPageHref(basePath, query, { order: value, page: 1 })}
                 scroll={false}
-                aria-pressed={order === value}
+
                 className={chipClass(order === value)}
               >
                 {label}
+                {order === value && <span className="text-xs">· Aplicado</span>}
               </Link>
             ))}
           </nav>
 
           <nav aria-label="Fecha de publicación" className="flex flex-wrap items-center gap-2">
-            <span aria-hidden="true" className="text-sm text-texto/60">
+            <span aria-hidden="true" className="text-sm text-foreground/80">
               Publicado
             </span>
             {dates.map(({ from, to, label }) => {
@@ -263,17 +257,18 @@ export function SearchFilters({
                     page: 1,
                   })}
                   scroll={false}
-                  aria-pressed={active}
+
                   className={chipClass(active)}
                 >
                   {label}
+                  {active && <span className="text-xs">· Aplicado</span>}
                 </Link>
               );
             })}
           </nav>
 
           <nav aria-label="Tipo de ubicación" className="flex flex-wrap items-center gap-2">
-            <span aria-hidden="true" className="text-sm text-texto/60">
+            <span aria-hidden="true" className="text-sm text-foreground/80">
               Tipo de ubicación
             </span>
             {LOCATION_KIND_OPTIONS.map(({ value, label }) => (
@@ -284,17 +279,18 @@ export function SearchFilters({
                   page: 1,
                 })}
                 scroll={false}
-                aria-pressed={kind === value}
+
                 className={chipClass(kind === value)}
               >
                 {label}
+                {kind === value && <span className="text-xs">· Aplicado</span>}
               </Link>
             ))}
           </nav>
 
           {tags.length > 0 ? (
             <nav aria-label="Etiquetas" className="flex flex-wrap items-center gap-2">
-              <span aria-hidden="true" className="text-sm text-texto/60">
+              <span aria-hidden="true" className="text-sm text-foreground/80">
                 Etiquetas
               </span>
               {tags.map(({ tag, count }) => {
@@ -308,10 +304,11 @@ export function SearchFilters({
                       page: 1,
                     })}
                     scroll={false}
-                    aria-pressed={active}
+
                     className={chipClass(active)}
                   >
                     {tag}
+                    {active && <span className="text-xs">· Aplicado</span>}
                     <span className="ml-1.5 text-xs opacity-70">{count}</span>
                   </Link>
                 );
@@ -321,7 +318,7 @@ export function SearchFilters({
 
           {categories.length > 0 ? (
             <nav aria-label="Categoría" className="flex flex-wrap items-center gap-2">
-              <span aria-hidden="true" className="text-sm text-texto/60">
+              <span aria-hidden="true" className="text-sm text-foreground/80">
                 {type === "LOST" ? "Qué se perdió" : "Qué encontraron"}
               </span>
               {categories.map((entry) => (
@@ -332,10 +329,11 @@ export function SearchFilters({
                     page: 1,
                   })}
                   scroll={false}
-                  aria-pressed={category === entry.slug}
+
                   className={chipClass(category === entry.slug)}
                 >
                   {entry.label}
+                  {category === entry.slug && <span className="text-xs">· Aplicado</span>}
                   <span className="ml-1.5 text-xs opacity-70">{entry.count}</span>
                 </Link>
               ))}
@@ -344,7 +342,7 @@ export function SearchFilters({
         </div>
       </details>
 
-      <p className="px-1 text-xs text-texto/60" aria-live="polite">
+      <p className="px-1 text-xs text-foreground/80" aria-live="polite">
         {total === 1 ? "1 aviso" : `${total} avisos`}
       </p>
     </div>
@@ -354,22 +352,27 @@ export function SearchFilters({
 export function ListingGrid({
   page,
   query,
+  emptyAction,
+  filtered,
 }: {
   page: ListingPage;
   query: Record<string, string | number | undefined>;
+  emptyAction: { href: string; label: string };
+  filtered: boolean;
 }) {
   if (page.items.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-4 rounded-card border border-dashed border-borde bg-white/60 px-6 py-14 text-center">
+      <div className="flex flex-col items-center gap-4 rounded-card border border-dashed border-border bg-white/60 px-6 py-14 text-center">
         <CloverLogo size={56} title="Sin resultados" />
         <div>
-          <p className="font-semibold text-texto">
-            Todavía no hay avisos que coincidan
+          <p className="font-semibold text-foreground">
+            {filtered ? "Todavía no hay avisos que coincidan" : "Todavía no hay avisos de este tipo"}
           </p>
-          <p className="mt-1 text-texto/70">
-            Probá con otra búsqueda, o publicá el primero con el botón de abajo.
+          <p className="mt-1 text-foreground/80">
+            {filtered ? "Probá con otras palabras o quitá los filtros." : "Podés seguir buscando o publicar si perdiste o encontraste algo."}
           </p>
         </div>
+        <Link href={emptyAction.href} className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary-dark px-5 text-sm font-semibold text-white hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{emptyAction.label}</Link>
       </div>
     );
   }

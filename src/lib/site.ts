@@ -10,6 +10,16 @@ export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:300
 export const siteDescription =
   "Publicá y buscá objetos y mascotas perdidas o encontradas en Santa Fe. Con una cuenta sin contraseña y tus datos de contacto protegidos.";
 
+export function isIndexingAllowed(): boolean {
+  const appEnv = process.env.APP_ENV ?? process.env.NEXT_PUBLIC_APP_ENV;
+  return appEnv !== "staging";
+}
+
+export function defaultPageRobots(): { index: boolean; follow: boolean } {
+  const allowed = isIndexingAllowed();
+  return { index: allowed, follow: allowed };
+}
+
 /** Absolute URL for canonical tags, Open Graph, and share links. */
 export function absoluteUrl(path = "/"): string {
   return new URL(path, siteUrl).toString();

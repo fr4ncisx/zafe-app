@@ -74,7 +74,7 @@ test.describe("policy and hydration", () => {
         // Optional images and map tiles do not affect script hydration or CSP.
         if (
           response.request().resourceType() === "image" ||
-          /cartocdn\.com|basemaps\.|tile\.openstreetmap\.org/.test(response.url())
+          /cartocdn\.com|basemaps\.|tile\.openstreetmap\.org|arcgisonline\.com/.test(response.url())
         ) {
           return;
         }
@@ -89,7 +89,7 @@ test.describe("policy and hydration", () => {
 
         if (
           request.resourceType() === "image" ||
-          /cartocdn\.com|basemaps\.|tile\.openstreetmap\.org/.test(request.url())
+          /cartocdn\.com|basemaps\.|tile\.openstreetmap\.org|arcgisonline\.com/.test(request.url())
         ) {
           return;
         }

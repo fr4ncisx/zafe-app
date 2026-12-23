@@ -4,10 +4,40 @@ import { ImageResponse } from "next/og";
 
 import { cloverDataUri } from "@/components/brand/clover-og";
 import { siteName } from "@/lib/site";
-import { readPublicPhoto } from "@/lib/storage";
-import { getPublicListing } from "@/services/listing-queries";
+import { getPublicListing } from "@/app/post/listing-data";
 import { listingIdSchema } from "@/validations/listing";
 import { listingPath } from "@/lib/slug";
+
+const MAX_OG_PHOTO_BYTES = 5 * 1024 * 1024;
+
+async function fetchPublicPhoto(
+  photoUrl: string | null,
+): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+  if (!photoUrl) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(photoUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return null;
+  }
+  try {
+    const res = await fetch(parsed.toString(), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const contentType = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+    if (!contentType.startsWith("image/")) return null;
+    const buffer = await res.arrayBuffer();
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_OG_PHOTO_BYTES) return null;
+    return { bytes: new Uint8Array(buffer), contentType };
+  } catch {
+    return null;
+  }
+}
 
 export const alt = "Aviso en Zafé";
 export const size = { width: 1200, height: 630 };
@@ -58,7 +88,7 @@ export default async function OpengraphImage({
     );
   }
 
-  const photo = await readPublicPhoto(listing.photoUrl);
+  const photo = await fetchPublicPhoto(listing.photoUrl);
   const photoSource = photo
     ? `data:${photo.contentType};base64,${Buffer.from(photo.bytes).toString("base64")}`
     : null;

@@ -48,10 +48,6 @@ tests/.output/
 /.claude/
 skills-lock.json
 
-# Supabase CLI
-supabase/.branches
-supabase/.temp
-
 # Logs
 logs/
 *.log
@@ -124,13 +120,3 @@ temp/
 
 # Local development storage server
 .s3rver/
-
-# Supabase CLI. `config.toml` is committed on purpose: it is the local stack this
-# project develops against. `.temp` holds a downloaded binary and the per machine
-# port map, `.branches` is per developer git state, and `snippets` is the SQL the
-# CLI bind mounts into the database container, which is empty until somebody writes
-# a snippet.
-supabase/.temp/
-supabase/.branches/
-supabase/snippets/
-supabase/volumes/

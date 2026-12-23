@@ -31,62 +31,53 @@ test.describe("home", () => {
     // different kind of page rather than a third view of this list.
     await expect(page.getByRole("link", { name: "Ver en el mapa" })).toBeVisible();
 
-    // The header action joins the brand when the header condenses.
     const publish = page.getByRole("banner").getByRole("link", { name: "Publicar" });
-    await expect(publish).not.toBeVisible();
+    await expect(publish).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, 400));
     await expect(page.getByRole("banner")).toHaveAttribute("data-compact", "true");
     await expect(publish).toBeVisible();
 
-    // The wordmark goes home too.
     await page.getByRole("link", { name: "Zafé" }).first().click();
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test("the header carries the brand only and condenses on scroll", async ({ page }) => {
+  test("the header shows only the brand at top and centers brand with right actions when compact", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 812 });
     await page.goto("/");
 
     const header = page.locator("header");
-
-    // Tall at the top of the page.
     await expect(header).toHaveAttribute("data-compact", "false");
+    await expect(header.getByRole("link", { name: "Zafé" })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Publicar" })).toHaveCount(0);
 
     const tall = (await header.boundingBox())?.height ?? 0;
 
     await page.evaluate(() => window.scrollTo(0, 400));
     await expect(header).toHaveAttribute("data-compact", "true");
 
-    // Shorter once the page moved, and still carrying the mark.
     await expect
       .poll(async () => (await header.boundingBox())?.height ?? 0)
       .toBeLessThan(tall);
-    const short = (await header.boundingBox())?.height ?? 0;
 
-    expect(short).toBeLessThan(tall);
-    await expect(header.getByRole("link", { name: "Zafé" })).toBeVisible();
+    const brandBox = await header.getByRole("link", { name: "Zafé" }).boundingBox();
+    const publishBox = await header.getByRole("link", { name: "Publicar" }).boundingBox();
+    const accountBox = await header.locator("button").first().boundingBox();
 
-    // Back to the top and it returns to its full height.
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await expect(header).toHaveAttribute("data-compact", "false");
-  });
+    expect(brandBox).not.toBeNull();
+    expect(publishBox).not.toBeNull();
+    expect(accountBox).not.toBeNull();
+    const brandCenter = brandBox!.x + brandBox!.width / 2;
+    expect(Math.abs(brandCenter - 640)).toBeLessThan(40);
+    expect(publishBox!.x).toBeGreaterThan(brandBox!.x + brandBox!.width);
+    expect(accountBox!.x + accountBox!.width).toBeGreaterThan(1200);
 
-  test("the header does not flip states around its threshold", async ({ page }) => {
-    await page.goto("/");
-
-    const header = page.locator("header");
-
-    await page.evaluate(() => window.scrollTo(0, 400));
-    await expect(header).toHaveAttribute("data-compact", "true");
-
-    // Inside the band the header stays condensed. Condensing changes the height
-    // of the document, the browser compensates the scroll position, and a single
-    // threshold would send the header back and forth forever.
     await page.evaluate(() => window.scrollTo(0, 30));
     await page.waitForTimeout(200);
     await expect(header).toHaveAttribute("data-compact", "true");
 
-    await page.evaluate(() => window.scrollTo(0, 5));
+    await page.evaluate(() => window.scrollTo(0, 0));
     await expect(header).toHaveAttribute("data-compact", "false");
+    await expect(header.getByRole("link", { name: "Publicar" })).toHaveCount(0);
   });
 
   test("the tabs move between the two lists and the map is a link", async ({ page }) => {
@@ -156,7 +147,7 @@ test.describe("home", () => {
     await page.goto("/");
 
     const search = page.getByRole("search");
-    const input = search.getByPlaceholder("Buscar por nombre, objeto o mascota");
+    const input = search.getByPlaceholder("Buscar objeto, mascota o zona");
 
     await input.fill("zzzz-no-existe-nada");
     await search.getByRole("button", { name: "Buscar" }).click();
@@ -230,22 +221,13 @@ test.describe("home", () => {
 
     // The default is the short one: no parameter in the url.
     await expect(page).not.toHaveURL(/order=/);
-    await expect(order.getByRole("link", { name: "Más recientes" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(order.getByRole("link", { name: "Más recientes" })).toContainText("Aplicado");
 
     await order.getByRole("link", { name: "Más antiguos" }).click();
 
     await expect(page).toHaveURL(/order=oldest/);
-    await expect(order.getByRole("link", { name: "Más antiguos" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(order.getByRole("link", { name: "Más recientes" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    await expect(order.getByRole("link", { name: "Más antiguos" })).toContainText("Aplicado");
+    await expect(order.getByRole("link", { name: "Más recientes" })).not.toContainText("Aplicado");
 
     // And the choice survives a reload, because it is in the url.
     await page.reload();
@@ -254,7 +236,7 @@ test.describe("home", () => {
       page.getByRole("navigation", { name: "Orden" }).getByRole("link", {
         name: "Más antiguos",
       }),
-    ).toHaveAttribute("aria-pressed", "true");
+    ).toContainText("Aplicado");
   });
 
   test("tags appear as chips once two notices carry them, and they filter", async ({
@@ -300,7 +282,7 @@ test.describe("home", () => {
       await chip.click();
 
       await expect(page).toHaveURL(new RegExp(`tags=${tag}`));
-      await expect(chip).toHaveAttribute("aria-pressed", "true");
+      await expect(chip).toContainText("Aplicado");
 
       // Both notices match, and the filter survives the reload.
       await expect(
@@ -311,7 +293,7 @@ test.describe("home", () => {
       await page.locator("summary").click();
       await expect(
         page.getByRole("link", { name: new RegExp(`^${tag}`) }),
-      ).toHaveAttribute("aria-pressed", "true");
+      ).toContainText("Aplicado");
 
       // Clicking it again takes the filter off.
       await page.getByRole("link", { name: new RegExp(`^${tag}`) }).click();
@@ -324,11 +306,11 @@ test.describe("home", () => {
   test("the reset link clears the search", async ({ page }) => {
     await page.goto("/?q=algo-que-no-existe");
 
-    await page.getByRole("link", { name: "Volver a ver todos los avisos" }).click();
+    await page.getByRole("link", { name: /Volver a ver todos los avisos|Limpiar búsqueda y filtros/ }).click();
 
     await expect(page).toHaveURL(/\/$/);
     await expect(
-      page.getByPlaceholder("Buscar por nombre, objeto o mascota"),
+      page.getByPlaceholder("Buscar objeto, mascota o zona"),
     ).toHaveValue("");
   });
 

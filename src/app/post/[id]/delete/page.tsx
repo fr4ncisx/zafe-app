@@ -1,9 +1,10 @@
+import { NoticeGraphic } from "@/components/brand/NoticeGraphic";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { LifecycleActions } from "@/components/post/LifecycleActions";
-import { getPublicListing } from "@/services/listing-queries";
+import { getPublicListing } from "@/app/post/listing-data";
 import { listingIdSchema } from "@/validations/listing";
 
 export const metadata: Metadata = {
@@ -44,10 +45,10 @@ export default async function DeletePage({ params, searchParams }: PageProps) {
   if (!tokenValue) {
     return (
       <section className="flex flex-col gap-4 py-6">
-        <h1 className="text-3xl font-semibold tracking-tight text-texto">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">
           Falta el enlace privado
         </h1>
-        <p className="max-w-xl text-texto/80">
+        <p className="max-w-xl text-foreground/80">
           Si publicaste con tu cuenta, podés encontrar el aviso en Mis avisos.
           Si publicaste sin entrar a tu cuenta, necesitás el enlace privado para
           marcarlo como resuelto o borrarlo.
@@ -70,10 +71,10 @@ export default async function DeletePage({ params, searchParams }: PageProps) {
   if (!listing) {
     return (
       <section className="flex flex-col gap-4 py-6">
-        <h1 className="text-3xl font-semibold tracking-tight text-texto">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">
           Este aviso ya no existe
         </h1>
-        <p className="max-w-xl text-texto/80">
+        <p className="max-w-xl text-foreground/80">
           Puede que ya lo hayas borrado, o que el enlace sea de otro aviso.
         </p>
         <Link href="/" className="font-medium text-primary hover:underline">
@@ -84,19 +85,18 @@ export default async function DeletePage({ params, searchParams }: PageProps) {
   }
 
   return (
-    <section className="flex flex-col gap-6 py-4">
-      <div className="flex flex-col gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight text-texto">
+    <section className="mx-auto flex w-full max-w-md flex-col items-center gap-5 py-6 text-center">
+      <div className="flex flex-col items-center gap-2.5">
+        <NoticeGraphic className="size-24" />
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
           Tu aviso: {listing.title}
         </h1>
-        <p className="max-w-xl text-texto/80">
-          Con este enlace administrás el aviso sin necesidad de cuenta. Decidí
-          qué querés hacer: marcarlo como resuelto lo saca de los listados pero
-          deja el link funcionando, borrarlo lo elimina por completo.
+        <p className="max-w-sm text-sm leading-relaxed text-foreground/80 sm:text-base">
+          Con este enlace podés resolver o borrar el aviso sin cuenta. Marcarlo como resuelto lo saca de los listados pero deja el enlace funcionando; borrarlo lo elimina por completo.
         </p>
       </div>
 
-      <div className="flex flex-col gap-4 rounded-card border border-borde bg-white p-6">
+      <div className="flex w-full flex-col gap-3 rounded-card border border-border bg-white p-5 shadow-card">
         {listing.status === "ACTIVE" ? (
           <LifecycleActions
             listingId={listing.id}
@@ -105,12 +105,10 @@ export default async function DeletePage({ params, searchParams }: PageProps) {
             type={listing.type}
           />
         ) : (
-          <p className="text-sm text-texto/70">
+          <p className="text-sm text-foreground/80">
             Este aviso ya está marcado como resuelto.
           </p>
         )}
-
-        <hr className="border-borde" />
 
         <LifecycleActions
           listingId={listing.id}
@@ -121,7 +119,7 @@ export default async function DeletePage({ params, searchParams }: PageProps) {
 
       <Link
         href={`/post/${listing.id}`}
-        className="font-medium text-primary hover:underline"
+        className="inline-flex min-h-11 items-center font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         Volver al aviso
       </Link>

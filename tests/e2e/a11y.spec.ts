@@ -7,6 +7,7 @@ import {
   privateTokenFromSetCookie,
   readPrivateToken,
   uniqueTitle,
+  stubGeocoder,
 } from "./helpers/listing";
 
 /**
@@ -212,7 +213,7 @@ test.describe("accessibility", () => {
   test("the search form is usable with the keyboard alone", async ({ page }) => {
     await page.goto("/");
 
-    const input = page.getByPlaceholder("Buscar por nombre, objeto o mascota");
+    const input = page.getByPlaceholder("Buscar objeto, mascota o zona");
 
     await tabUntilFocused(page, input, "campo de búsqueda");
     await page.keyboard.type("gato");
@@ -227,6 +228,7 @@ test.describe("accessibility", () => {
     await page.goto("/publish");
     await blockMapTiles(page);
 
+    await stubGeocoder(page);
     const title = uniqueTitle("Teclado");
     let listingId: string | undefined;
     let token: string | undefined;
@@ -253,6 +255,10 @@ test.describe("accessibility", () => {
       const locationField = page.getByRole("combobox", { name: "Ubicación (texto)" });
       await tabUntilFocused(page, locationField, "ubicación del aviso");
       await page.keyboard.type("Plaza San Martín, Santa Fe");
+      await expect(page.getByRole("option", { name: "San Martin 1450, Santa Fe" })).toBeVisible();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(locationField).toHaveValue("San Martin 1450, Santa Fe");
 
       const continueToContact = page.getByRole("button", { name: "Continuar a Contacto" });
       await tabUntilFocused(page, continueToContact, "continuar a contacto");
@@ -280,7 +286,7 @@ test.describe("accessibility", () => {
 
       await page.waitForURL("**/published?created=1");
       expect(await readPrivateToken(page)).toBe(token);
-      await expect(page.locator("code").first()).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Enlace privado", exact: true })).toBeVisible();
     } finally {
       if (listingId) {
         token ??= await readPrivateToken(page).catch(() => undefined);

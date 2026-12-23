@@ -25,8 +25,8 @@ test.describe("private link", () => {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
         `Tu aviso: ${listing.title}`,
       );
-      await expect(page.getByRole("button", { name: "Marcar como resuelto" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Sí, borrar el aviso" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Cerrar aviso" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Borrar aviso" })).toBeVisible();
 
       // The link back to the notice works.
       await page.getByRole("link", { name: "Volver al aviso" }).click();
@@ -59,7 +59,7 @@ test.describe("private link", () => {
 
       // The link keeps working, so a resolved notice can still be deleted.
       await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
-      await expect(page.getByRole("button", { name: "Sí, borrar el aviso" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Borrar aviso" })).toBeVisible();
     } finally {
       await deleteListing(page.request, listing);
     }
@@ -75,7 +75,15 @@ test.describe("private link", () => {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(listing.title);
 
       await page.goto(`/post/${listing.id}/delete?token=${listing.token}`);
-      await page.getByRole("button", { name: "Sí, borrar el aviso" }).click();
+      await page.getByRole("button", { name: "Borrar aviso" }).click();
+      const confirmation = page.getByRole("alertdialog");
+      await expect(confirmation).toBeVisible();
+      await confirmation.getByRole("button", { name: "Cancelar" }).click();
+      await expect(confirmation).toBeHidden();
+
+      await page.getByRole("button", { name: "Borrar aviso" }).click();
+      await expect(confirmation).toBeVisible();
+      await confirmation.getByRole("button", { name: "Sí, borrar el aviso" }).click();
 
       // It goes back to the list.
       await expect(page).toHaveURL(/\/$/);
@@ -138,7 +146,7 @@ test.describe("private link", () => {
         "href",
         "/my-listings",
       );
-      await expect(page.getByRole("button", { name: "Marcar como resuelto" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Cerrar aviso" })).toHaveCount(0);
     } finally {
       await deleteListing(page.request, listing);
     }
@@ -228,28 +236,29 @@ test.describe("private link", () => {
     }
   });
 
-  test("shows a whole-number recovery count", async ({
+  test("hides the recovery count at zero and shows a whole number when present", async ({
     page,
   }) => {
     await page.goto("/");
 
     const count = await counterText(page);
 
-    expect(count).not.toBeNull();
-    expect(Number.isInteger(count)).toBe(true);
     if (count !== null) {
-      expect(count).toBeGreaterThanOrEqual(0);
+      expect(Number.isInteger(count)).toBe(true);
+      expect(count).toBeGreaterThan(0);
     }
   });
 });
 
 async function counterText(page: Page): Promise<number | null> {
-  const line = page.locator("p", { hasText: "santafesinos ya zafaron" });
+  const line = page.locator("p", { hasText: /avisos? recuperados?/ });
 
   if ((await line.count()) === 0) {
     return null;
   }
 
-  const match = (await line.innerText()).match(/\d+/);
-  return match ? Number.parseInt(match[0], 10) : null;
+  const accessibleValue = line.locator('span[aria-live="polite"][aria-atomic="true"]');
+  const text = await accessibleValue.textContent();
+  const digits = text?.replace(/\D/gu, "");
+  return digits ? Number.parseInt(digits, 10) : null;
 }

@@ -5,13 +5,5 @@ const compose = spawnSync("docker", ["compose", "down"], {
   stdio: "inherit",
   shell,
 });
-const supabase = spawnSync("bunx", ["--bun", "supabase", "stop"], {
-  stdio: "inherit",
-  shell,
-});
 
-process.exit(
-  compose.status === 0 && supabase.status === 0
-    ? 0
-    : compose.status || supabase.status || 1,
-);
+process.exit(compose.status ?? 0);

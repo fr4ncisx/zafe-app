@@ -2,23 +2,27 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 
 import { PublishForm } from "@/components/publish/PublishForm";
-import { hasSessionCookie } from "@/lib/supabase/server";
+import { fetchSessionUser } from "@/lib/api-client";
 
 export const metadata: Metadata = {
   title: "Publicar un aviso",
   description:
-    "Publicá un objeto o mascota perdida o encontrada en Santa Fe en menos de 30 segundos, con tu cuenta y sin contraseñas.",
+    "Publicá un objeto o mascota perdida o encontrada en Santa Fe con tu cuenta, sin contraseñas.",
   alternates: { canonical: "/publish" },
 };
 
 export default async function PublishPage() {
   await connection();
-  const signedIn = await hasSessionCookie();
+  const user = await fetchSessionUser();
+  const signedIn = Boolean(user);
 
   return (
-    <section className="flex h-[calc(100dvh-52px-2rem)] sm:h-[calc(100dvh-52px-3rem)] w-full flex-col overflow-hidden">
+    <section className="flex w-full flex-col">
       <h1 className="sr-only">Publicar un aviso</h1>
-      <PublishForm initialSignedIn={signedIn} />
+      <PublishForm
+        initialSignedIn={signedIn}
+        photoModerationPilot={process.env.PHOTO_MODERATION_PILOT === "1"}
+      />
     </section>
   );
 }

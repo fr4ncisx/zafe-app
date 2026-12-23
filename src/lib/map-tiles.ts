@@ -1,34 +1,19 @@
-const ESRI_WORLD_STREET_TILES =
+export type MapLayerMode = "streets" | "satellite";
+
+export const ESRI_WORLD_STREET_TILES =
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
-const CARTO_TILES =
-  "https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png";
-const PUBLIC_FALLBACK_TILES =
-  "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
-const cartoApiKey = process.env.NEXT_PUBLIC_CARTO_API_KEY?.trim();
+export const ESRI_WORLD_IMAGERY_TILES =
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 
-export const hasCartoApiKey = Boolean(cartoApiKey);
-
-export function buildCartoTileUrl(
-  apiKey: string | undefined,
-  usePublicFallback = false,
-): string {
-  if (usePublicFallback || !apiKey) {
-    return PUBLIC_FALLBACK_TILES;
-  }
-
-  return `${CARTO_TILES}?key=${encodeURIComponent(apiKey)}`;
+export function getMapTileUrl(mode: MapLayerMode = "streets"): string {
+  return mode === "satellite"
+    ? ESRI_WORLD_IMAGERY_TILES
+    : ESRI_WORLD_STREET_TILES;
 }
 
-export function cartoTileUrl(usePublicFallback = false): string {
-  if (usePublicFallback) {
-    return PUBLIC_FALLBACK_TILES;
-  }
-  if (cartoApiKey) {
-    return buildCartoTileUrl(cartoApiKey, false);
-  }
-  return ESRI_WORLD_STREET_TILES;
+export function getMapAttribution(mode: MapLayerMode = "streets"): string {
+  return mode === "satellite"
+    ? 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and GIS User Community'
+    : '&copy; <a href="https://www.esri.com/">Esri</a>, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 }
-
-export const MAP_ATTRIBUTION =
-  '&copy; <a href="https://www.esri.com/">Esri</a>, OpenStreetMap';

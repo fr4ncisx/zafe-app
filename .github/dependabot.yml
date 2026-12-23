@@ -1,48 +1,29 @@
 version: 2
 
-updates:
-  # The framework and the runtime move together. A weekly group is enough to see
-  # a release, and the security advisories arrive as their own pull requests.
-  - package-ecosystem: npm
-    directory: /
+multi-ecosystem-groups:
+  monthly:
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "09:00"
       timezone: America/Argentina/Buenos_Aires
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(deps)"
-    groups:
-      next:
-        patterns: ["next", "eslint-config-next"]
-      react:
-        patterns: ["react", "react-dom", "react-leaflet"]
-      prisma:
-        patterns: ["prisma", "@prisma/*"]
-      typescript:
-        patterns: ["typescript", "@types/*"]
-      test:
-        patterns: ["@playwright/test", "vitest", "tailwindcss", "@tailwindcss/*"]
 
-  - package-ecosystem: github-actions
+updates:
+  - package-ecosystem: bun
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
-      time: "09:00"
-      timezone: America/Argentina/Buenos_Aires
-    open-pull-requests-limit: 1
-    commit-message:
-      prefix: "chore(ci)"
-    # Batch action version bumps so they run the full CI workflow together.
-    groups:
-      actions:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
 
   - package-ecosystem: docker
     directory: /
-    schedule:
-      interval: monthly
-    commit-message:
-      prefix: "chore(docker)"
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+
+  - package-ecosystem: docker-compose
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: monthly

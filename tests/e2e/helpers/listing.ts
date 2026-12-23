@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { requireSession } from "./auth";
+import { makeTestTitle } from "../../../src/test/test-title";
 
 /**
  * Helpers for the end to end suite.
@@ -38,7 +39,7 @@ if (!existsSync(PHOTO_FIXTURE) || !existsSync(FAKE_PHOTO_FIXTURE) || !existsSync
 
 /** Unique per run, so specs never collide on a title search. */
 export function uniqueTitle(prefix: string): string {
-  return `${prefix} ${randomUUID().slice(0, 8)}`;
+  return makeTestTitle(prefix, randomUUID());
 }
 
 /** A tokenizer-friendly unique word for tests that aggregate tags globally. */
@@ -163,7 +164,9 @@ export async function advanceToContactStep(page: Page): Promise<void> {
     const location = page.getByLabel("Ubicación (texto)");
 
     if (!(await location.inputValue())) {
+      await stubGeocoder(page);
       await location.fill("Centro, Santa Fe");
+      await page.getByRole("option", { name: "San Martin 1450, Santa Fe" }).click();
     }
   }
 
@@ -210,7 +213,11 @@ export async function fillPublishForm(
 
   await advanceToLocationStep(page);
 
-  await page.getByLabel("Ubicación (texto)").fill(locationLabel);
+  if (options.locationKind !== "ROUTE") {
+    await stubGeocoder(page, [{ label: locationLabel, lat: -31.6333, lng: -60.7 }]);
+    await page.getByLabel("Ubicación (texto)").fill(locationLabel);
+    await page.getByRole("option", { name: locationLabel, exact: true }).click();
+  }
 
   if (options.locationKind === "AREA") {
     await page
@@ -313,7 +320,7 @@ export async function publishListing(
 
 /** Reads the private token out of the success screen, where a visitor sees it. */
 export async function readPrivateToken(page: Page): Promise<string> {
-  const link = await page.locator("code").first().innerText();
+  const link = await page.getByRole("textbox", { name: "Enlace privado", exact: true }).inputValue();
   const token = /token=([A-Za-z0-9_-]+)$/.exec(link)?.[1];
 
   expect(token, `private link not found in: ${link}`).toBeTruthy();
@@ -329,15 +336,16 @@ export function privateTokenFromSetCookie(setCookie: string | undefined): string
   return value.slice(value.indexOf(":") + 1);
 }
 
-/** Uploads through the real presign flow and waits for the server to answer. */
+/** Reviews and finalizes a photo through the real upload flow. */
 export async function uploadPhoto(page: Page, file: string): Promise<void> {
-  const input = page.getByLabel("Foto");
-
+  const input = page.getByLabel("Foto", { exact: true });
   await input.setInputFiles(file);
-
-  await expect(page.getByText("Foto lista para publicar", { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  if (file === FAKE_PHOTO_FIXTURE) {
+    await expect(page.getByRole("alert").filter({ hasText: "Elegí una foto" })).toBeVisible();
+    return;
+  }
+  await page.getByRole("button", { name: "Usar esta foto", exact: true }).click({ timeout: 45_000 });
+  await expect(page.getByText("Foto revisada y lista para publicar.", { exact: true })).toBeVisible({ timeout: 30_000 });
 }
 
 /**
@@ -345,8 +353,9 @@ export async function uploadPhoto(page: Page, file: string): Promise<void> {
  * fast, and click coordinates do not depend on the tiles being painted.
  */
 export async function blockMapTiles(page: Page): Promise<void> {
-  await page.route(/cartocdn\.com|basemaps\.|tile\.openstreetmap\.org/, (route) =>
-    route.abort(),
+  await page.route(
+    /cartocdn\.com|basemaps\.|tile\.openstreetmap\.org|arcgisonline\.com/,
+    (route) => route.abort(),
   );
 }
 
@@ -481,27 +490,24 @@ export async function seedListing(
       : PHOTO_FIXTURE;
 
   let photoKey: string | undefined;
-  let photoContentType: "image/jpeg" | undefined;
+  let photoContentType: "image/webp" | undefined;
+  let photoReceipt: string | undefined;
 
   if (photo) {
     const bytes = await readFile(photo);
-    const presign = await request.post("/api/uploads/presign", {
-      data: { contentType: "image/jpeg", sizeBytes: bytes.byteLength },
-    });
-
-    expect(presign.status()).toBe(201);
-
-    const { key, url } = (await presign.json()) as { key: string; url: string };
-
-    const upload = await request.put(url, {
+    const analyzed = await request.post("/api/uploads/analyze", {
       headers: { "content-type": "image/jpeg" },
       data: bytes,
+      timeout: 45_000,
     });
-
-    expect(upload.status()).toBe(200);
-
-    photoKey = key;
-    photoContentType = "image/jpeg";
+    expect(analyzed.status(), await analyzed.text()).toBe(200);
+    const analysis = await analyzed.json();
+    const finalized = await request.post("/api/uploads/finalize", { data: { image: analysis.image, receipt: analysis.receipt, boxes: [] } });
+    expect(finalized.status(), await finalized.text()).toBe(201);
+    const final = await finalized.json();
+    photoKey = final.key;
+    photoContentType = "image/webp";
+    photoReceipt = final.receipt;
   }
 
   const title = overrides.title ?? uniqueTitle("Aviso sembrado");
@@ -525,6 +531,7 @@ export async function seedListing(
       contactKind: overrides.contactKind ?? "WHATSAPP",
       photoKey,
       photoContentType,
+      photoReceipt,
     },
   });
 
@@ -617,10 +624,10 @@ export async function markResolved(
   page: Page,
   reason: "RECOVERED" | "GAVE_UP" = "RECOVERED",
 ): Promise<void> {
-  await page.getByRole("button", { name: "Marcar como resuelto" }).click();
+  await page.getByRole("button", { name: "Cerrar aviso" }).click();
 
-  const question = page.getByRole("group", { name: "¿Cómo terminó esto?" });
+  const question = page.getByRole("group", { name: "¿Querés cerrar este aviso?" });
 
-  await question.getByText(reason === "RECOVERED" ? "Lo recuperé." : "Dejé de buscar.").click();
-  await question.getByRole("button", { name: "Marcar como resuelto" }).click();
+  await question.getByText(reason === "RECOVERED" ? "Lo recuperé" : "Ya no lo busco").click();
+  await question.getByRole("button", { name: "Confirmar cierre" }).click();
 }

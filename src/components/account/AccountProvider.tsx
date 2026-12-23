@@ -27,7 +27,7 @@ import { AccountModal } from "./AccountModal";
  */
 type AccountContextValue = {
   open: boolean;
-  openAccount: (reason?: string) => void;
+  openAccount: (reason?: string, returnTo?: string) => void;
   closeAccount: () => void;
 };
 
@@ -46,6 +46,7 @@ export function useAccount(): AccountContextValue {
 
 export function AccountProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [returnTo, setReturnTo] = useState<string>();
   const [reason, setReason] = useState<string | null>(null);
 
   /*
@@ -81,7 +82,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const openAccount = useCallback((next?: string) => {
+  const openAccount = useCallback((next?: string, target?: string) => {
+    setReturnTo(target);
     setReason(next ?? null);
     setNonce((current) => current + 1);
     setOpen(true);
@@ -100,7 +102,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   return (
     <AccountContext.Provider value={value}>
       {children}
-      <AccountModal key={nonce} open={open} reason={reason} onClose={closeAccount} />
+      <AccountModal key={nonce} open={open} reason={reason} returnTo={returnTo} onClose={closeAccount} />
     </AccountContext.Provider>
   );
 }

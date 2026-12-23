@@ -10,29 +10,34 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   POSTGIS_IMAGE: postgis/postgis:16-3.5
-  OBJECT_STORAGE_PORT: 4568
   OBJECT_STORAGE_BUCKET: zafe-test
 
 jobs:
   verify:
     name: Lint, types and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version: 1.4.4
 
       - name: Cache Bun packages
         uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.3-${{ hashFiles('bun.lock') }}-verify
+          key: bun-${{ runner.os }}-1.4.4-${{ hashFiles('bun.lock') }}-verify
           restore-keys: |
-            bun-${{ runner.os }}-1.4.3-
+            bun-${{ runner.os }}-1.4.4-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -58,86 +63,63 @@ jobs:
       - name: Dependency audit
         run: bun run audit
 
-  integration:
-    name: Integration tests
+  api-nestjs:
+    name: NestJS Fastify API checks
     runs-on: ubuntu-latest
-
-    services:
-      postgis:
-        image: postgis/postgis:16-3.5
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: zafetest
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      RUN_INTEGRATION_TESTS: "1"
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zafetest?schema=public
-      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/zafetest?schema=public
-      # Fake CI-only values for these two keys; they meet the required 32-byte format.
-      # They are public test data and must never be used in a real environment.
-      CONTACT_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
-      TOKEN_SECRET: "YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk="
-      OBJECT_STORAGE_REGION: us-east-1
-      OBJECT_STORAGE_ACCESS_KEY_ID: S3RVER
-      OBJECT_STORAGE_SECRET_ACCESS_KEY: S3RVER
-      OBJECT_STORAGE_BUCKET: zafe-test
-      S3RVER_BUCKET: zafe-test
-      OBJECT_STORAGE_ENDPOINT: http://127.0.0.1:4568
-      OBJECT_STORAGE_PUBLIC_BASE_URL: http://127.0.0.1:4568/zafe-test
-      NEXT_PUBLIC_SITE_URL: http://localhost:3000
-      GEOCODER_ALLOWED_HOSTS: nominatim.openstreetmap.org
-
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version: 1.4.4
 
-      - name: Cache Bun packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.3-${{ hashFiles('bun.lock') }}-integration
-          restore-keys: |
-            bun-${{ runner.os }}-1.4.3-
-
-      - name: Install dependencies
+      - name: Install root dependencies for Prisma client generation
         run: bun install --frozen-lockfile
 
       - name: Generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://unused:unused@127.0.0.1:5432/unused?schema=public
         run: bunx --bun prisma generate
 
-      - name: Enable PostGIS in template database
-        run: |
-          docker run --rm --network host ${{ env.POSTGIS_IMAGE }} \
-            psql "postgresql://postgres:postgres@localhost:5432/postgres" \
-            -c 'CREATE EXTENSION IF NOT EXISTS postgis;'
+      - name: Install API dependencies
+        working-directory: services/api
+        run: bun install --frozen-lockfile
 
-      - name: Apply migrations
-        run: bunx prisma migrate deploy
+      - name: Typecheck API
+        working-directory: services/api
+        run: bun run typecheck
 
-      - name: Start object storage
-        run: bun run storage:local &
+      - name: Test API
+        working-directory: services/api
+        run: bun test
 
-      - name: Wait for object storage
-        run: |
-          for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:${{ env.OBJECT_STORAGE_PORT }} > /dev/null; then exit 0; fi
-            sleep 1
-          done
-          echo "Object storage failed to start" && exit 1
+  media-guard-python:
+    name: FastAPI Media Guard checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Integration tests
-        run: bun run test:integration
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync dependencies
+        working-directory: services/media-guard
+        run: uv sync --frozen
+
+      - name: Lint with Ruff
+        working-directory: services/media-guard
+        run: uv run ruff check .
+
+      - name: Test with Pytest
+        working-directory: services/media-guard
+        run: uv run pytest -v
 
   e2e:
     name: End to end tests
@@ -151,53 +133,64 @@ jobs:
       TOKEN_SECRET: "YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk="
       NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3100
       ALLOW_PRIVATE_PHOTO_HOST: "1"
+      # Public local-test credentials for the disposable RustFS service only.
+      RUSTFS_ACCESS_KEY: ZAFECI
+      RUSTFS_SECRET_KEY: zafe-ci-only-password
+      RUSTFS_CORS_ALLOWED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3100"
       OBJECT_STORAGE_REGION: us-east-1
-      OBJECT_STORAGE_ACCESS_KEY_ID: S3RVER
-      OBJECT_STORAGE_SECRET_ACCESS_KEY: S3RVER
+      OBJECT_STORAGE_ACCESS_KEY_ID: ZAFECI
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: zafe-ci-only-password
       OBJECT_STORAGE_BUCKET: zafe-test
-      S3RVER_BUCKET: zafe-test
-      OBJECT_STORAGE_ENDPOINT: http://127.0.0.1:4568
-      OBJECT_STORAGE_PUBLIC_BASE_URL: http://127.0.0.1:4568/zafe-test
+      OBJECT_STORAGE_ENDPOINT: http://127.0.0.1:9000
+      OBJECT_STORAGE_PUBLIC_BASE_URL: http://127.0.0.1:9000/zafe-test
       GEOCODER_ALLOWED_HOSTS: nominatim.openstreetmap.org
-      UPSTASH_REDIS_REST_URL: http://127.0.0.1:8079
-      UPSTASH_REDIS_REST_TOKEN: zafe-local-redis-token
+      REDIS_URL: redis://:zafe-local-redis-password@127.0.0.1:6379
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version: 1.5.0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
 
       - name: Cache Bun packages
         uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-1.4.3-${{ hashFiles('bun.lock') }}-e2e
+          key: bun-${{ runner.os }}-1.5.0-${{ hashFiles('bun.lock', 'services/api/bun.lock') }}-e2e
           restore-keys: |
-            bun-${{ runner.os }}-1.4.3-
+            bun-${{ runner.os }}-1.5.0-
 
-      - name: Install dependencies
+      - name: Install root dependencies
         run: bun install --frozen-lockfile
 
-      - name: Start local Redis
-        run: docker compose up -d --wait redis redis-rest
+      - name: Install API dependencies
+        working-directory: services/api
+        run: bun install --frozen-lockfile
 
-      - name: Start Supabase
-        run: bunx supabase start
+      - name: Sync media-guard dependencies
+        working-directory: services/media-guard
+        run: uv sync --frozen
+
+      - name: Start local services (PostGIS, Redis, RustFS)
+        run: docker compose up -d --wait postgis redis rustfs
+
+      - name: Initialize the RustFS bucket and photo policy
+        run: |
+          bun run storage:local
+          bun run storage:local
 
       - name: Point application at local stack
         run: |
-          # Parse JSON so GITHUB_ENV receives raw values rather than shell quoting.
-          status="$(bunx supabase status -o json)"
-          database_url="$(jq -er '.DB_URL // .env.DB_URL' <<< "$status")"
-          api_url="$(jq -er '.API_URL // .env.API_URL' <<< "$status")"
-          anon_key="$(jq -er '.ANON_KEY // .env.ANON_KEY' <<< "$status")"
           {
-            printf 'DATABASE_URL=%s\n' "$database_url"
-            printf 'DIRECT_URL=%s\n' "$database_url"
-            printf 'NEXT_PUBLIC_SUPABASE_URL=%s\n' "$api_url"
-            printf 'NEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$anon_key"
+            printf 'DATABASE_URL=%s\n' "postgresql://postgres:postgres@127.0.0.1:54322/postgres?schema=public"
+            printf 'DIRECT_URL=%s\n' "postgresql://postgres:postgres@127.0.0.1:54322/postgres?schema=public"
           } >> "$GITHUB_ENV"
 
       - name: Generate Prisma Client

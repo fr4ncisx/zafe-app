@@ -1,0 +1,36 @@
+[project]
+name = "zafe-media-guard"
+version = "0.1.0"
+description = "Lightweight FastAPI image moderation, OCR, and barcode detection microservice for Zafe."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115.0,<1.0.0",
+  "uvicorn[standard]>=0.32.0,<1.0.0",
+  "pydantic>=2.10.0,<3.0.0",
+  "pydantic-settings>=2.7.0,<3.0.0",
+  "python-multipart>=0.0.20,<1.0.0",
+  "pillow>=11.0.0,<12.0.0",
+  "numpy>=1.26.4,<2.3.0",
+  "onnxruntime>=1.20.0,<2.0.0",
+  "rapidocr-onnxruntime>=1.4.4,<2.0.0",
+  "nudenet>=3.4.2,<4.0.0",
+  "zxing-cpp>=2.3.0,<3.0.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3.0,<9.0.0",
+  "httpx>=0.28.0,<1.0.0",
+  "ruff>=0.9.0,<1.0.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

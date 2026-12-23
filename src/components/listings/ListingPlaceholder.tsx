@@ -89,25 +89,13 @@ export function ListingPlaceholder({
   variant = "card",
 }: ListingPlaceholderProps) {
   if (variant === "story") {
-    const isLost = type === "LOST";
     return (
-      <div className="relative flex h-full w-full flex-col items-center justify-center p-6 bg-neutral-900 text-white select-none">
-        <div
-          className={`absolute inset-0 opacity-25 ${
-            isLost
-              ? "bg-radial-[circle_at_center,_var(--color-perdido)_0%,_transparent_70%]"
-              : "bg-radial-[circle_at_center,_var(--color-encontrado)_0%,_transparent_70%]"
-          }`}
-        />
-        <div className="relative z-1 flex flex-col items-center gap-3">
-          <div
-            className={`flex size-20 sm:size-24 items-center justify-center rounded-3xl border border-white/15 bg-white/10 backdrop-blur-md shadow-lg ${
-              isLost ? "text-perdido-light" : "text-encontrado-light"
-            }`}
-          >
+      <div className="relative flex h-full w-full flex-col items-center justify-center bg-neutral-900 p-6 text-white select-none">
+        <div className="relative z-10 flex flex-col items-center gap-3">
+          <div className="flex size-20 items-center justify-center rounded-card border border-white/20 bg-white/10 text-white sm:size-24">
             <PlaceholderIcon kind={placeholderKind(category)} />
           </div>
-          <span className="rounded-full border border-white/20 bg-black/40 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-white/90 backdrop-blur-sm shadow-sm">
+          <span className="rounded-full border border-white/20 bg-black/70 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-white">
             Sin foto
           </span>
         </div>
@@ -117,15 +105,15 @@ export function ListingPlaceholder({
 
   const typeClasses =
     type === "LOST"
-      ? "bg-perdido-soft text-perdido"
-      : "bg-encontrado-soft text-encontrado";
+      ? "bg-lost-soft text-lost"
+      : "bg-found-soft text-found";
 
   return (
     <div
       className={`flex h-full w-full flex-col items-center justify-center pb-8 gap-1.5 sm:gap-2 ${typeClasses}`}
     >
       <PlaceholderIcon kind={placeholderKind(category)} />
-      <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide opacity-80">
+      <span className="text-xs font-semibold uppercase tracking-wide">
         Sin foto
       </span>
     </div>

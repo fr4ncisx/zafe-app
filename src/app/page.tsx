@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AccountRecovery } from "@/components/account/AccountRecovery";
 import { Suspense } from "react";
 
 import {
@@ -9,18 +10,10 @@ import {
 } from "@/components/listings/ListingViews";
 import { RevealCarousel } from "@/components/listings/RevealCarousel";
 import { ListingChangeListener } from "@/components/listings/ListingChangeListener";
-import { Sparkle } from "@/components/brand/Sparkle";
 import { AnimatedCounter } from "@/components/listings/AnimatedCounter";
 import { ListingSkeleton } from "@/components/listings/ListingSkeleton";
+import { fetchHomePayload } from "@/lib/api-client";
 import { pageOpenGraph, siteName } from "@/lib/site";
-import {
-  countActiveListings,
-  countRecovered,
-  getFeaturedListings,
-  listListings,
-  listCategoryCloud,
-  listTagCloud,
-} from "@/services/listing-queries";
 import { parseListingQuery, toLinkQuery } from "@/validations/listing-query";
 
 /**
@@ -73,36 +66,41 @@ async function HomeContent({ searchParams }: PageProps) {
   const type = params.type === "FOUND" ? "FOUND" : "LOST";
   const query = { ...parseListingQuery(params), type } as const;
 
-  const [page, counts, tags, categories, recovered, featured] = await Promise.all([
-    listListings(query),
-    countActiveListings(),
-    listTagCloud(type),
-    listCategoryCloud(type),
-    countRecovered(),
-    getFeaturedListings(6),
-  ]);
+  const apiParams = new URLSearchParams();
+  apiParams.set("type", type);
+  if (query.q) apiParams.set("q", query.q);
+  for (const tag of query.tags) apiParams.append("tag", tag);
+  if (query.category) apiParams.set("category", query.category);
+  if (query.kind) apiParams.set("kind", query.kind);
+  if (query.from) apiParams.set("from", query.from.toISOString());
+  if (query.to) apiParams.set("to", query.to.toISOString());
+  apiParams.set("order", query.order);
+  apiParams.set("page", String(query.page));
+  apiParams.set("limit", String(query.limit));
+
+  const { page, counts, tags, categories, recovered, featured } = await fetchHomePayload(apiParams);
 
   const linkQuery = toLinkQuery({ ...query, type: undefined });
 
   const isFiltered = Boolean(
-    query.q || query.tags.length > 0 || query.category || query.kind || query.from,
+    query.q || query.tags.length > 0 || query.category || query.kind || query.from || query.to || query.order !== "recent",
   );
 
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col items-center gap-1.5 text-center">
-          <h1 className="text-[1.75rem] font-bold tracking-tight text-texto sm:text-3xl">
+      {typeof params.error === "string" && params.error && <AccountRecovery error={params.error} />}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col items-center gap-1 text-center">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             {TITLES[type]}
           </h1>
-          <p className="flex items-center justify-center gap-1.5 text-base text-texto/90">
-            <Sparkle size={16} variant="on-light" />
-            <AnimatedCounter value={recovered} className="font-semibold text-texto" />
-            <span>santafesinos ya zafaron</span>
-            <Sparkle size={16} variant="on-light" />
-          </p>
+          {recovered > 0 ? (
+            <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-foreground/80">
+              <AnimatedCounter value={recovered} className="font-semibold text-foreground" />
+              <span>{recovered === 1 ? "aviso recuperado" : "avisos recuperados"}</span>
+            </p>
+          ) : null}
         </div>
-        <RevealCarousel listings={featured} />
       </div>
 
       <TypeTabs current={type} counts={counts} />
@@ -125,10 +123,23 @@ async function HomeContent({ searchParams }: PageProps) {
         type={type}
       />
 
-      <ListingGrid page={page} query={{ ...linkQuery, type }} />
+      <RevealCarousel listings={featured} />
 
-      {isFiltered ? (
-        <p className="text-sm text-texto/60">
+      <ListingGrid
+        page={page}
+        query={{ ...linkQuery, type }}
+        emptyAction={isFiltered
+          ? { href: type === "FOUND" ? "/?type=FOUND" : "/", label: "Limpiar búsqueda y filtros" }
+          : type === "LOST" && counts.found > 0
+            ? { href: "/?type=FOUND", label: "Ver encontrados" }
+            : type === "FOUND" && counts.lost > 0
+              ? { href: "/", label: "Ver perdidos" }
+              : { href: "/publish", label: "Publicar un aviso" }}
+        filtered={isFiltered}
+      />
+
+      {isFiltered && page.items.length > 0 ? (
+        <p className="text-sm text-foreground/80">
           <Link href={type === "FOUND" ? "/?type=FOUND" : "/"} className="hover:underline">
             Volver a ver todos los avisos
           </Link>

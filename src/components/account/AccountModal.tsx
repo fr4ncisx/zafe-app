@@ -19,12 +19,13 @@ import { otpRequestSchema } from "@/validations/auth";
 type Props = {
   open: boolean;
   reason: string | null;
+  returnTo?: string;
   onClose: () => void;
 };
 
 type Step = "form" | "sent";
 
-export function AccountModal({ open, reason, onClose }: Props) {
+export function AccountModal({ open, reason, onClose, returnTo }: Props) {
   const [step, setStep] = useState<Step>("form");
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -38,6 +39,7 @@ export function AccountModal({ open, reason, onClose }: Props) {
   const titleId = useId();
   const emailId = useId();
   const emailErrorId = useId();
+  const emailFormId = useId();
   const reasonId = useId();
 
   /*
@@ -101,6 +103,7 @@ export function AccountModal({ open, reason, onClose }: Props) {
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        event.stopPropagation();
         onClose();
 
         return;
@@ -160,46 +163,23 @@ export function AccountModal({ open, reason, onClose }: Props) {
     setGoogleError(null);
 
     try {
-      /*
-        Imported here and not at the top of the module. supabase-js is a large
-        dependency and this dialog sits in the root layout, so a static import
-        would put it in the bundle of every page for the sake of a button most
-        visitors never press. Nobody who does not sign in with Google downloads it.
-      */
-      const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
-
       const isAutoPublish =
         typeof window !== "undefined" &&
         (window.sessionStorage.getItem("zafe_auto_publish") === "true" ||
           new URLSearchParams(window.location.search).get("autoPublish") === "1");
 
       const currentPath = window.location.pathname;
-      const targetPath =
+      const targetPath = returnTo ?? (
         isAutoPublish && currentPath === "/publish"
           ? "/publish?autoPublish=1"
-          : currentPath + window.location.search;
+          : currentPath + window.location.search);
 
-      const callbackUrl = new URL("/auth/callback", window.location.origin);
+      const googleAuthUrl = new URL("/api/auth/google", window.location.origin);
       if (targetPath && targetPath !== "/") {
-        callbackUrl.searchParams.set("next", targetPath);
+        googleAuthUrl.searchParams.set("next", targetPath);
       }
 
-      const { error } = await createSupabaseBrowserClient().auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: callbackUrl.toString(),
-        },
-      });
-
-      /*
-        A successful call has already sent the browser to Google, so there is
-        nothing to reset. Only the failure arrives here with the button still on
-        screen.
-      */
-      if (error) {
-        setGoogleError("No pudimos iniciar el ingreso con Google.");
-        setBusy(false);
-      }
+      window.location.href = googleAuthUrl.toString();
     } catch {
       setGoogleError("No pudimos iniciar el ingreso con Google. Revisá tu conexión.");
       setBusy(false);
@@ -213,6 +193,7 @@ export function AccountModal({ open, reason, onClose }: Props) {
 
     if (!parsed.success) {
       setEmailError(parsed.error.issues[0]?.message ?? "Revisá el correo.");
+      emailRef.current?.focus();
 
       return;
     }
@@ -227,10 +208,10 @@ export function AccountModal({ open, reason, onClose }: Props) {
           new URLSearchParams(window.location.search).get("autoPublish") === "1");
 
       const currentPath = window.location.pathname;
-      const targetPath =
+      const targetPath = returnTo ?? (
         isAutoPublish && currentPath === "/publish"
           ? "/publish?autoPublish=1"
-          : currentPath + window.location.search;
+          : currentPath + window.location.search);
 
       const response = await fetch("/api/auth/otp", {
         method: "POST",
@@ -252,6 +233,13 @@ export function AccountModal({ open, reason, onClose }: Props) {
         setEmailError("No pudimos enviar el enlace. Probá de nuevo.");
         setBusy(false);
 
+        return;
+      }
+
+      const data = (await response.json().catch(() => null)) as { devLogin?: boolean } | null;
+      if (data?.devLogin) {
+        onClose();
+        window.location.reload();
         return;
       }
 
@@ -283,7 +271,7 @@ export function AccountModal({ open, reason, onClose }: Props) {
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="absolute inset-0 bg-texto/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-foreground/55"
       />
 
       <div
@@ -292,90 +280,58 @@ export function AccountModal({ open, reason, onClose }: Props) {
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={reason ? reasonId : undefined}
-        className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-borde bg-fondo p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl"
+        className="zafe-account-sheet relative flex w-full max-w-md flex-col overflow-hidden rounded-t-card border border-border bg-background p-6 shadow-float sm:rounded-card"
       >
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-xl font-bold text-texto">
+        <div className="mb-4 flex shrink-0 items-start justify-between gap-4">
+          <h2 id={titleId} className="text-xl font-bold text-foreground">
             Entrá a tu cuenta
           </h2>
 
           <button
             type="button"
             onClick={onClose}
-            className="-mr-2 -mt-2 rounded-full px-3 py-2 text-2xl leading-none text-texto/60 transition-colors hover:bg-borde hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="-mr-2 -mt-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-2xl leading-none text-foreground/80 transition-colors hover:bg-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <span aria-hidden="true">&times;</span>
             <span className="sr-only">Cerrar</span>
           </button>
         </div>
 
+        <div tabIndex={step === "sent" ? 0 : undefined} role="region" aria-label="Información de acceso" className="-mx-1 min-h-0 overflow-y-auto px-1 py-1">
         {reason ? (
-          <p id={reasonId} className="mb-5 text-sm text-texto/80">
+          <p id={reasonId} className="mb-5 text-sm text-foreground/80">
             {reason}
           </p>
         ) : null}
 
         {step === "sent" ? (
           <div>
-            <p className="text-texto">
-              Revisá tu correo. Si esa dirección tiene cuenta, te llega un enlace para
-              entrar.
+            <p className="text-foreground">
+              Buscá el enlace para entrar en tu correo. Revisá también la carpeta de correo no deseado.
             </p>
-            <p className="mt-2 text-sm text-texto/70">
-              Abrilo en este mismo navegador: el enlace vale una sola vez y sólo
-              funciona acá.
+            <p className="mt-2 text-sm text-foreground/80">
+              El enlace dura 15 minutos y se usa una sola vez. Si tenés un borrador,
+              abrilo en el mismo navegador para retomarlo.
             </p>
 
-            <div className="mt-6 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full rounded-full bg-primary px-6 py-3 font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                Entendido
-              </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("form");
-                  setEmail("");
-                }}
-                className="w-full rounded-full border border-borde bg-white px-6 py-3 font-semibold text-texto transition-colors hover:bg-durazno/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                Usar otro correo
-              </button>
-            </div>
           </div>
         ) : (
           <div>
-            <button
-              type="button"
-              onClick={signInWithGoogle}
-              disabled={busy}
-              aria-busy={busy}
-              className="flex w-full items-center justify-center gap-3 rounded-full border border-borde bg-white px-6 py-3 font-semibold text-texto transition-colors hover:bg-durazno/10 disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <GoogleMark />
-              Continuar con Google
-            </button>
+
 
             {googleError ? (
-              <p role="alert" className="mt-3 text-sm text-primary">
+              <p role="alert" className="mt-3 text-sm text-lost-dark">
                 {googleError}
               </p>
             ) : null}
 
-            <div className="my-5 flex items-center gap-3">
-              <span className="h-px flex-1 bg-borde" />
-              <span className="text-xs tracking-wide text-texto/50">o</span>
-              <span className="h-px flex-1 bg-borde" />
-            </div>
 
-            <form onSubmit={sendLink} noValidate>
+
+            <form id={emailFormId} onSubmit={sendLink} noValidate>
               <label
                 htmlFor={emailId}
-                className="mb-1.5 block text-sm font-semibold text-texto"
+                className="mb-1.5 block text-sm font-semibold text-foreground"
               >
                 Correo electrónico
               </label>
@@ -394,33 +350,73 @@ export function AccountModal({ open, reason, onClose }: Props) {
                 }}
                 aria-invalid={Boolean(emailError)}
                 aria-describedby={emailError ? emailErrorId : undefined}
-                className={`w-full rounded-xl border bg-white px-4 py-3 text-texto placeholder:text-texto/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                  emailError ? "border-primary" : "border-borde"
+                className={`w-full rounded-xl border bg-white px-4 py-3 text-foreground placeholder:text-foreground/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  emailError ? "border-red-600" : "border-border-control"
                 }`}
                 placeholder="nombre@ejemplo.com"
               />
 
               {emailError ? (
-                <p id={emailErrorId} className="mt-2 text-sm text-primary">
+                <p id={emailErrorId} role="alert" className="mt-2 text-sm text-lost-dark">
                   {emailError}
                 </p>
               ) : null}
 
-              <button
-                type="submit"
-                disabled={busy}
-                aria-busy={busy}
-                className="mt-4 w-full rounded-full bg-primary px-6 py-3 font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                {busy ? "Enviando…" : "Recibir el enlace"}
-              </button>
+
             </form>
 
-            <p className="mt-4 text-sm text-texto/70">
+            <p className="mt-4 text-sm text-foreground/80">
               No hace falta crear una cuenta: el primer ingreso la crea.
             </p>
           </div>
         )}
+        </div>
+        <div className="mt-4 shrink-0 border-t border-border pt-4">
+          {step === "sent" ? (
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full rounded-full bg-primary px-6 py-3 font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Entendido
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("form");
+                  setEmail("");
+                }}
+                className="w-full rounded-full border border-border-control bg-white px-6 py-3 font-semibold text-foreground transition-colors hover:bg-clover-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Usar otro correo
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <button
+                type="submit"
+                form={emailFormId}
+                disabled={busy}
+                aria-busy={busy}
+                className="w-full rounded-full bg-primary px-6 py-3 font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {busy ? "Enviando…" : "Recibir el enlace"}
+              </button>
+            <button
+              type="button"
+              onClick={signInWithGoogle}
+              disabled={busy}
+              aria-busy={busy}
+              className="flex w-full items-center justify-center gap-3 rounded-full border border-border-control bg-white px-6 py-3 font-semibold text-foreground transition-colors hover:bg-clover-accent/10 disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <GoogleMark />
+              Continuar con Google
+            </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

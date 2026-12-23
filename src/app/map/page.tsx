@@ -5,8 +5,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { LazyNoticesMap } from "@/components/map/LazyNoticesMap";
 import { ListingChangeListener } from "@/components/listings/ListingChangeListener";
-import { listListings } from "@/services/listing-queries";
-import { parseListingQuery } from "@/validations/listing-query";
+import { fetchListingsPage } from "@/lib/api-client";
 
 export const metadata: Metadata = {
   title: "Mapa de avisos",
@@ -18,31 +17,31 @@ export const metadata: Metadata = {
 export default async function MapPage() {
   await connection();
 
-  const query = parseListingQuery({
-    limit: "50",
-    includeResolved: "false",
-    page: "1",
-    order: "recent",
-  });
-
-  const listings = await listListings(query);
+  const listings = await fetchListingsPage(
+    new URLSearchParams({
+      limit: "50",
+      includeResolved: "false",
+      page: "1",
+      order: "recent",
+    }),
+  );
 
   return (
-    <section className="flex h-[calc(100dvh-52px-2rem)] sm:h-[calc(100dvh-52px-3rem)] w-full flex-col gap-2 overflow-hidden">
+    <section className="zafe-map-page flex w-full flex-col gap-2 overflow-hidden">
       <div className="flex items-center justify-between gap-3 px-1">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-texto sm:text-xl">
+          <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
             Mapa de avisos
           </h1>
-          <p className="hidden text-xs text-texto/70 sm:block">
+          <p className="hidden text-xs text-foreground/80 sm:block">
             Elegí un aviso en el mapa para ver los detalles y contactar a quien lo publicó.
           </p>
         </div>
         <Link
           href="/"
-          className="group inline-flex items-center gap-1.5 rounded-full border border-borde bg-white px-3.5 py-1.5 text-xs font-semibold text-texto shadow-xs transition-all duration-150 hover:border-primary/60 hover:text-primary active:scale-95"
+          className="group inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border-control bg-white px-3.5 py-2 text-sm font-semibold text-foreground transition-colors duration-150 hover:border-primary hover:text-primary active:scale-95"
         >
-          <ArrowLeft className="h-3.5 w-3.5 text-texto/80 transition-all duration-150 group-hover:-translate-x-0.5 group-hover:text-primary" />
+          <ArrowLeft className="h-3.5 w-3.5 text-foreground/80 transition-transform duration-150 group-hover:-translate-x-0.5 group-hover:text-primary" />
           <span>Volver al inicio</span>
         </Link>
       </div>

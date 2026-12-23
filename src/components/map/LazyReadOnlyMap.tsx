@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 
 import { Skeleton } from "@/components/ui/Skeleton";
-import type { ListingGeometry } from "@/services/listing-queries";
+import type { ListingGeometry } from "@/types/listing";
 
 /**
  * Leaflet touches `window`, so it can only load in the browser. The `ssr: false`
@@ -16,7 +16,7 @@ const ReadOnlyMap = dynamic(() => import("@/components/map/ReadOnlyMap"), {
     <div
       aria-busy="true"
       aria-label="Cargando mapa del aviso"
-      className="relative h-64 w-full overflow-hidden rounded-card border border-borde"
+      className="relative h-64 w-full overflow-hidden rounded-card border border-border"
       role="status"
     >
       <Skeleton className="absolute inset-0 rounded-card" />

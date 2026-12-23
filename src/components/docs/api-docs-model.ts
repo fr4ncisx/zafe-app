@@ -20,6 +20,7 @@ type MediaType = {
 };
 
 type ApiOperation = {
+  deprecated?: boolean;
   tags?: readonly string[];
   summary?: string;
   description?: string;
@@ -34,6 +35,7 @@ type ApiOperation = {
 type ApiPathItem = Partial<Record<HttpMethod, ApiOperation>>;
 
 export type EndpointItem = {
+  deprecated?: boolean;
   path: string;
   method: HttpMethod;
   tag: string;
@@ -48,7 +50,7 @@ export type ApiRequest = {
   method: string;
   url: string;
   headers: Array<[string, string]>;
-  body?: string;
+  body?: string | File;
 };
 
 export type ApiRequestResult =
@@ -71,6 +73,7 @@ export const apiEndpoints: EndpointItem[] = Object.entries(apiPaths).flatMap(
           tag: operation.tags?.[0] ?? "General",
           summary: operation.summary ?? "",
           description: operation.description ?? "",
+          deprecated: operation.deprecated ?? false,
           parameters: operation.parameters ?? [],
           requestBody: operation.requestBody,
           responses: operation.responses ?? {},
@@ -123,6 +126,7 @@ export function buildApiRequest(
   parameterValues: Record<string, string>,
   body: string,
   origin: string,
+  file?: File,
 ): ApiRequestResult {
   let requestPath = endpoint.path;
   const query = new URLSearchParams();
@@ -150,8 +154,19 @@ export function buildApiRequest(
     }
   }
 
+  let requestBody: string | File | undefined;
   if (endpoint.requestBody) {
-    requestHeaders.set("content-type", "application/json");
+    const content = endpoint.requestBody.content ?? {};
+    if (content["application/json"]) {
+      requestHeaders.set("content-type", "application/json");
+      requestBody = body;
+    } else {
+      if (!file || !content[file.type]) return { ok: false, message: "Elegí un archivo con uno de los tipos admitidos por esta ruta." };
+      const schema = content[file.type].schema as { maxLength?: number } | undefined;
+      if (schema?.maxLength !== undefined && file.size > schema.maxLength) return { ok: false, message: "El archivo supera el tamaño máximo admitido por esta ruta." };
+      requestHeaders.set("content-type", file.type);
+      requestBody = file;
+    }
   }
 
   const url = new URL(requestPath, origin);
@@ -163,7 +178,7 @@ export function buildApiRequest(
       method: endpoint.method.toUpperCase(),
       url: url.toString(),
       headers: Array.from(requestHeaders.entries()),
-      ...(endpoint.requestBody ? { body } : {}),
+      ...(requestBody !== undefined ? { body: requestBody } : {}),
     },
   };
 }
@@ -179,7 +194,8 @@ export function buildCurlCommand(request: ApiRequest): string {
     parts.push("--header", quoteShellArgument(name + ": " + value));
   }
   if (request.body !== undefined) {
-    parts.push("--data-raw", quoteShellArgument(request.body));
+    if (typeof request.body === "string") parts.push("--data-raw", quoteShellArgument(request.body));
+    else parts.push("--data-binary", quoteShellArgument("@" + request.body.name));
   }
 
   return parts.join(" ");

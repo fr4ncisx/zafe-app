@@ -32,7 +32,7 @@ test.describe("search and pagination", () => {
       // A single word from the title, typed through the box like a visitor.
       await page.goto("/");
       await page
-        .getByPlaceholder("Buscar por nombre, objeto o mascota")
+        .getByPlaceholder("Buscar objeto, mascota o zona")
         .fill("mercurio");
       await page.getByRole("search").getByRole("button", { name: "Buscar" }).click();
 
@@ -41,7 +41,7 @@ test.describe("search and pagination", () => {
       // The description is searched too.
       await page.goto("/");
       await page
-        .getByPlaceholder("Buscar por nombre, objeto o mascota")
+        .getByPlaceholder("Buscar objeto, mascota o zona")
         .fill("temperatura");
       await page.getByRole("search").getByRole("button", { name: "Buscar" }).click();
 
@@ -68,7 +68,7 @@ test.describe("search and pagination", () => {
       // Typed through the box like a visitor, on purpose without the accent.
       await page.goto("/");
       await page
-        .getByPlaceholder("Buscar por nombre, objeto o mascota")
+        .getByPlaceholder("Buscar objeto, mascota o zona")
         .fill("camara fotografica");
       await page.getByRole("search").getByRole("button", { name: "Buscar" }).click();
 
@@ -213,7 +213,7 @@ test.describe("search and pagination", () => {
   test("the search waits for the typing to stop, and asks once", async ({ page }) => {
     await page.goto("/");
 
-    const input = page.getByPlaceholder("Buscar por nombre, objeto o mascota");
+    const input = page.getByPlaceholder("Buscar objeto, mascota o zona");
     const requests: string[] = [];
 
     // Every navigation the page makes is a search request, so counting them is
@@ -228,8 +228,8 @@ test.describe("search and pagination", () => {
 
     const historyBefore = await page.evaluate(() => window.history.length);
 
-    // Ten keystrokes in about a quarter of a second, which is faster than the
-    // 400 ms the field waits.
+    await expect(resultCount(page)).toBeVisible();
+    await input.click();
     await input.pressSequentially("termometro", { delay: 20 });
 
     // The letters are already in the field: the visitor sees their own typing.
@@ -254,7 +254,7 @@ test.describe("search and pagination", () => {
   test("the search does not wait when the visitor presses enter", async ({ page }) => {
     await page.goto("/");
 
-    const input = page.getByPlaceholder("Buscar por nombre, objeto o mascota");
+    const input = page.getByPlaceholder("Buscar objeto, mascota o zona");
 
     await input.fill("llavero");
     await input.press("Enter");
@@ -267,7 +267,7 @@ test.describe("search and pagination", () => {
     await page.goto("/?tags=llave&order=oldest");
 
     await page
-      .getByPlaceholder("Buscar por nombre, objeto o mascota")
+      .getByPlaceholder("Buscar objeto, mascota o zona")
       .pressSequentially("plastico");
 
     await expect(page).toHaveURL(/q=plastico/);
@@ -375,7 +375,7 @@ test.describe("search and pagination", () => {
 
       await expect(
         page.getByRole("navigation", { name: "Tipo de ubicación" }).getByRole("link", { name: "Rango aproximado" }),
-      ).toHaveAttribute("aria-pressed", "true");
+      ).toContainText("Aplicado");
 
       await page.getByRole("navigation", { name: "Tipo de ubicación" }).getByRole("link", { name: "Rango aproximado" }).click();
       await expect(page.getByRole("article").filter({ hasText: point.title })).toHaveCount(1);
@@ -406,18 +406,12 @@ test.describe("search and pagination", () => {
     const nav = filters.getByRole("navigation", { name: "Fecha de publicación" });
 
     await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Hoy" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    await expect(nav.getByRole("link", { name: "Hoy" })).not.toContainText("Aplicado");
 
     await nav.getByRole("link", { name: "Hoy" }).click();
 
     await expect(page).toHaveURL(/from=/);
-    await expect(nav.getByRole("link", { name: "Hoy" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(nav.getByRole("link", { name: "Hoy" })).toContainText("Aplicado");
   });  test("the category chip filters by it, and comes back off", async ({ page }) => {
     /*
       Two avisos about keys on purpose, because a brand new category is invisible
@@ -459,7 +453,7 @@ test.describe("search and pagination", () => {
       await chip.click();
 
       await expect(page).toHaveURL(/category=/);
-      await expect(chip).toHaveAttribute("aria-pressed", "true");
+      await expect(chip).toContainText("Aplicado");
 
       const after = await count();
 
@@ -469,9 +463,15 @@ test.describe("search and pagination", () => {
       await chip.click();
 
       await expect(page).not.toHaveURL(/category=/);
-      await expect(chip).toHaveAttribute("aria-pressed", "false");
+      await expect(chip).not.toContainText("Aplicado");
     } finally {
       await deleteAll(page.request, [first, second]);
     }
   });
+});
+
+test("clearing a date-only empty search keeps the selected type", async ({ page }) => {
+  await page.goto("/?type=FOUND&to=2000-01-01T00%3A00%3A00.000Z");
+  await page.getByRole("link", { name: "Limpiar búsqueda y filtros" }).click();
+  await expect(page).toHaveURL(/\/?\?type=FOUND$/);
 });

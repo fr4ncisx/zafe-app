@@ -80,6 +80,19 @@ test("shows the whole notice and where to look", async ({ page }) => {
   await expect(page.getByText("OpenStreetMap")).toBeVisible();
 });
 
+test("the origin and optimizer send the configured cache lifetime for a new photo", async ({ request }) => {
+  expect(listing.photoUrl).toBeTruthy();
+  const photoUrl = listing.photoUrl!;
+  const direct = await request.get(photoUrl);
+  expect(direct.ok()).toBe(true);
+  expect(direct.headers()["cache-control"]).toContain("max-age=3600");
+
+  const query = new URLSearchParams({ url: photoUrl, w: "640", q: "75" });
+  const optimized = await request.get(`/_next/image?${query}`);
+  expect(optimized.ok()).toBe(true);
+  expect(optimized.headers()["cache-control"]).toContain("max-age=3600");
+});
+
 test("the contact stays hidden until it is asked for", async ({ browser }) => {
   const port = Number(process.env.E2E_PORT ?? 3100);
   const context = await browser.newContext({
@@ -102,11 +115,20 @@ test("the contact stays hidden until it is asked for", async ({ browser }) => {
 
     await expect(page.getByText("3415557777")).toBeVisible();
 
-    await page.getByRole("button", { name: "Copiar" }).click();
-    await expect(page.getByRole("button", { name: "Copiado" })).toBeVisible();
+    await page.getByRole("button", { name: "Copiar contacto" }).click();
+    await expect(page.getByText("Contacto copiado.", { exact: true })).toBeVisible();
 
     const clipboard = await page.evaluate(() => navigator.clipboard.readText());
     expect(clipboard).toBe("3415557777");
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        value: () => Promise.reject(new DOMException("Clipboard denied", "NotAllowedError")),
+      });
+    });
+    await page.getByRole("button", { name: "Copiar contacto" }).click();
+    await expect(page.getByText(/No pudimos copiar el contacto/)).toBeVisible();
+    await expect(page.getByText("3415557777", { exact: true })).toHaveCSS("user-select", "text");
   } finally {
     await context.close();
   }
@@ -159,7 +181,7 @@ test("an unknown id answers 404 with the search form", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "No encontramos esta página" }),
   ).toBeVisible();
-  await expect(page.getByPlaceholder("Buscar por nombre, objeto o mascota")).toBeVisible();
+  await expect(page.getByPlaceholder("Buscar objeto, mascota o zona")).toBeVisible();
 
   await page.getByRole("link", { name: "Avisos de cosas perdidas" }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -190,6 +212,9 @@ test("a resolved notice hides the contact and explains why", async ({ page, requ
     });
 
     expect(marked.status()).toBe(200);
+    const ownerView = await page.request.get(resolved.path);
+    expect(ownerView.ok()).toBe(true);
+    expect(await ownerView.text()).not.toContain(resolved.contact);
 
     await page.context().clearCookies();
     await page.goto(resolved.path);
@@ -199,6 +224,34 @@ test("a resolved notice hides the contact and explains why", async ({ page, requ
     await expect(page.getByRole("button", { name: "Compartir" })).toBeVisible();
   } finally {
     await deleteListing(request, resolved);
+  }
+});
+
+test("a visitor with an already-open notice cannot reveal the contact after resolution", async ({ browser, page }) => {
+  const openNotice = await publishListing(page, { title: uniqueTitle("Aviso que se acaba de resolver") });
+  const port = Number(process.env.E2E_PORT ?? 3100);
+  const visitor = await browser.newContext({
+    baseURL: `http://127.0.0.1:${port}`,
+    storageState: visitorState,
+  });
+  try {
+    const viewed = await visitor.newPage();
+    await viewed.goto(openNotice.path);
+    const button = viewed.getByRole("button", { name: "Ver contacto" });
+    await expect(button).toBeVisible();
+
+    const resolved = await page.request.patch(`/api/posts/${openNotice.id}/resolved`, {
+      data: { reason: "RECOVERED" },
+    });
+    expect(resolved.ok()).toBe(true);
+
+    const response = viewed.waitForResponse((result) => new URL(result.url()).pathname === `/api/contact/${openNotice.id}`);
+    await button.click();
+    expect((await response).status()).toBe(404);
+    await expect(viewed.getByText("El contacto de este aviso ya no está disponible.")).toBeVisible();
+  } finally {
+    await visitor.close();
+    await deleteListing(page.request, openNotice);
   }
 });
 
