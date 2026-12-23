@@ -2,6 +2,7 @@ name: zafe-local
 
 services:
   postgis:
+    container_name: postgis
     image: postgis/postgis:16-3.5
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -28,6 +29,7 @@ services:
           pids: 256
 
   rustfs:
+    container_name: rustfs
     image: rustfs/rustfs:1.0.4
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-ZAFELOCAL}
@@ -61,6 +63,7 @@ services:
           pids: 256
 
   redis:
+    container_name: redis
     image: redis:8.10.2-alpine3.23
     command:
       - redis-server
@@ -74,6 +77,8 @@ services:
       - allkeys-lru
     volumes:
       - redis-data:/data
+    ports:
+      - 127.0.0.1:6379:6379
     healthcheck:
       test:
         - CMD
@@ -92,32 +97,80 @@ services:
           memory: 384M
           pids: 128
 
-  redis-rest:
-    image: hiett/serverless-redis-http:0.0.10
-    depends_on:
-      redis:
-        condition: service_healthy
+  media-guard:
+    container_name: media-guard
+    build:
+      context: ./services/media-guard
+    profiles:
+      - ai
     environment:
-      SRH_MODE: env
-      SRH_TOKEN: zafe-local-redis-token
-      SRH_CONNECTION_STRING: redis://:zafe-local-redis-password@redis:6379
+      MEDIA_GUARD_TOKEN: ${MEDIA_GUARD_TOKEN:-zafe-local-media-guard-token}
+    ports:
+      - 127.0.0.1:8000:8000
     healthcheck:
       test:
         - CMD-SHELL
-        - "wget -q -O /dev/null --header=\"Authorization: Bearer $$SRH_TOKEN\" --header=\"Content-Type: application/json\" --post-data='[\"PING\"]' http://127.0.0.1:80"
+        - curl -fsS http://127.0.0.1:8000/health > /dev/null
       interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
     restart: unless-stopped
     deploy:
       resources:
         limits:
-          cpus: "0.5"
-          memory: 256M
+          cpus: "1.0"
+          memory: 768M
           pids: 128
+
+  api:
+    container_name: zafe-api
+    build:
+      context: .
+      dockerfile: ./services/api/Dockerfile
+    profiles:
+      - api
+    depends_on:
+      postgis:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      APP_ENV: ${APP_ENV:-development}
+      API_PORT: "4000"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgis:5432/${POSTGRES_DB:-postgres}?schema=public
+      REDIS_URL: redis://:zafe-local-redis-password@redis:6379
+      CONTACT_ENCRYPTION_KEY: ${CONTACT_ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      TOKEN_SECRET: ${TOKEN_SECRET:-YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk=}
+      OBJECT_STORAGE_ENDPOINT: http://rustfs:9000
+      OBJECT_STORAGE_REGION: us-east-1
+      OBJECT_STORAGE_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:-ZAFELOCAL}
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:-zafe-local-only-password}
+      OBJECT_STORAGE_BUCKET: zafe-local
+      OBJECT_STORAGE_PUBLIC_BASE_URL: http://127.0.0.1:9000/zafe-local
+      MEDIA_GUARD_URL: http://media-guard:8000
+      MEDIA_GUARD_TOKEN: ${MEDIA_GUARD_TOKEN:-zafe-local-media-guard-token}
+      GEOCODER_ALLOWED_HOSTS: nominatim.openstreetmap.org
     ports:
-      - 127.0.0.1:8079:80
+      - 127.0.0.1:4000:4000
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -qO- http://127.0.0.1:4000/api/health > /dev/null
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+          pids: 128
 
 volumes:
   postgis-data:

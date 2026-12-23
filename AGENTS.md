@@ -41,11 +41,18 @@ This repository strictly applies **Agentic-Driven Development (ADD)** — an AI-
 
 2. **Test-Driven Development (TDD as Executable Specification):**
    - **Executable tests over static specs:** Requirements and acceptance criteria are codified directly as automated tests rather than disconnected specification documents.
-   - **Red-Green-Refactor:** For observable behavior changes, write a focused failing test first, implement the minimum code to make it pass, and then refactor cleanly.
+   - **The Three Laws of TDD (Uncle Bob):**
+     1. You may not write any production code until you have written a failing unit or integration test.
+     2. You may not write more of a unit test than is sufficient to fail, and compilation/type failures are considered failures.
+     3. You may not write more production code than is sufficient to pass the currently failing test.
+   - **F.I.R.S.T. Clean Test Properties:** Tests must be Fast (milliseconds execution), Independent (no shared mutable state; run in any order), Repeatable (deterministic across local, container, and CI), Self-validating (binary pass/fail without manual log inspection), and Timely (written immediately prior to the production code).
+   - **Red-Green-Refactor:** For observable behavior changes, write a focused failing test first, implement the minimum code to make it pass, and then refactor cleanly without altering behavior.
    - **Deterministic test pyramid:** Unit tests (`bun run test`), real-service integration tests (`bun run test:integration`), and browser journey E2E tests (`bun run test:e2e`). All three must pass cleanly before any publication.
 
 3. **The Clean Coder (Professional Ethics & Craftsmanship):**
    - **Uncompromising Definition of Done:** A feature or fix is not done until tests pass, edge cases and trust boundaries are validated, types pass in `strict: true`, lint passes, and regressions are checked.
+   - **The Discipline of Saying "No" (Professional Courage):** Engineers and autonomous agents hold fiduciary responsibility for system health. Under pressure of deadlines or perceived urgency, professionals firmly say "No" to compromising test coverage, shipping untested side effects, or delivering fragile hacks.
+   - **Deterministic Commitments:** Professional commitments are binary and grounded in empirical verification (passing tests, clean builds, zero vulnerabilities). Never substitute deterministic verification with aspirational promises ("I will try").
    - **Boy Scout Rule:** Leave touched code cleaner, more readable, and better structured than you found it.
    - **Professional honesty under pressure:** Never commit fragile hacks, bypass security controls, or make false claims of verification. Always disclose skipped checks, operational assumptions, and residual risks.
 
@@ -86,6 +93,10 @@ src/lib/              Infrastructure: Database client, object storage, cryptogra
 src/validations/      Shared Contracts: Runtime Zod validation schemas shared between layers.
 src/types/            Shared Contracts: Domain types and TypeScript type definitions.
 prisma/               Data Persistence: Prisma schema, SQL migrations, database seed scripts.
+services/api/         NestJS + Fastify Backend API: Modular DI controllers, guards, pipes,
+                      Swagger/OpenAPI, Prisma 7, Redis, S3, and Media Guard orchestration.
+services/media-guard/ Python FastAPI AI Microservice: ONNX NSFW, RapidOCR, and zxing-cpp
+                      barcode detection managed with uv (Python 3.12).
 ```
 
 ### Architectural Constraints
@@ -103,6 +114,12 @@ prisma/               Data Persistence: Prisma schema, SQL migrations, database 
 3. **Repository / Query Object Pattern:** Database access is abstracted into explicit query functions in `src/services/`. Queries enforce strict projections (`select`), preventing leaky data models and unintended field exposure.
 4. **Dependency Inversion & Typed Contracts:** Dependencies point toward shared Zod schemas and TypeScript interfaces (`src/validations/`, `src/types/`), establishing compile-time and runtime type safety.
 5. **Single Source of Truth:** Application configuration originates from validated environment modules (`src/lib/env.ts`). Package versioning derives exclusively from `package.json`.
+6. **Clean Code 2025 (Atomic Function Design & Flow Hygiene):**
+   - **Atomic functions & Single Responsibility (SRP):** Functions must be small, do one thing, do it well, and do it only. If a function contains sections identifiable by blank lines or discrete sub-steps, decompose them into focused helper functions.
+   - **Single Level of Abstraction Principle (SLAP):** All statements within a function must operate at the same conceptual abstraction level. High-level business flows must delegate low-level data transformation, cryptographic operations, or string parsing to downstream utilities.
+   - **Zero flag arguments:** Never pass boolean flags to alter internal execution branching. Split the operation into explicit, intention-revealing functions (e.g., prefer `publishListing()` and `draftListing()` over `saveListing(isPublished: boolean)`).
+   - **Isolated error handling:** Error handling is an isolated concern. Dedicated error handling or `try/catch` wrappers must not intermingle with normal business logic flow.
+   - **Immutability & Pure Data Flow:** Prefer pure transformations and immutability over parameter mutation. Never pass or return unexpected `null` or `undefined` primitives across architectural boundaries; use typed Result objects, Option types, or explicit Zod contracts.
 
 ---
 
@@ -138,7 +155,7 @@ Use the OWASP Top 10 as a threat-review baseline. Do not claim OWASP or other se
    - `strict: true` across the entire codebase. The `any` type is strictly forbidden. Utilize generics, utility types, and type guards.
 6. **Service scope:**
    - Add third-party or local services only when a project requirement or existing integration needs them. Do not provision infrastructure preemptively.
-   - When local infrastructure is required, use the established Docker Compose conventions, health checks, documented start and stop commands, and safe sample configuration. Never use production credentials for local work or automated checks.
+   - When local infrastructure is required, use the established Docker Compose conventions, health checks, documented start and stop commands, and safe sample configuration. Always execute `docker compose down -v` after completing local testing or work sessions to prevent lingering processes and orphaned test volumes. Never use production credentials for local work or automated checks.
 7. **Secret files and ignore rules:**
    - Never read, print, search, parse, summarize, or expose actual `.env` files or other secret-bearing configuration. Non-secret templates such as `.env.example` may be inspected.
    - Never put secrets in source, fixtures, examples, logs, or analytics. Use placeholders in documentation and test data.
@@ -170,10 +187,10 @@ Use the OWASP Top 10 as a threat-review baseline. Do not claim OWASP or other se
    - **Zero administrative or corporate jargon:** Never use bureaucratic terms like "administración", "panel", "gestión corporativa", or "operar". Use clear, human, direct verbs focused on the user's task ("dar de baja", "ver en tu perfil", "marcar como resuelto").
    - **Geometric visual centering:** Focus views and confirmation layouts must maintain strict geometric centering (`max-w-md mx-auto items-center text-center`) with balanced whitespace and symmetric interactive controls.
    - **Strict human chromatic accessibility (WCAG 2.2 AAA):**
-     - Color pairings must guarantee effortless human readability. Primary body text requires a minimum 7:1 contrast ratio against background surfaces (`text-texto` on light backgrounds).
+     - Color pairings must guarantee effortless human readability. Primary body text requires a minimum 7:1 contrast ratio against background surfaces (`text-foreground` on light backgrounds).
      - Pale or desaturated greens are strictly prohibited for text on light backgrounds due to visual strain and accessibility failure.
-     - Secondary copy must maintain at least 4.5:1 to 7:1 contrast ratios (`text-texto/80`).
-     - Tonal backgrounds (`bg-hoja-dark/5`, `bg-alerta/5`) must always pair with high-contrast text tokens (`text-texto`).
+     - Secondary copy must maintain at least 4.5:1 to 7:1 contrast ratios (`text-foreground/80`).
+     - Tonal backgrounds (`bg-leaf-dark/5`, `bg-alerta/5`) must always pair with high-contrast text tokens (`text-foreground`).
 
 ---
 
@@ -189,6 +206,8 @@ A task is complete when its applicable quality gates pass. Select checks based o
 - [ ] If a required suite fails or cannot run, stop before committing or pushing and report the blocker. Inspect the intended diff without exposing secrets.
 - [ ] For API and data changes, verify relevant contracts, migrations, and access controls.
 - [ ] For UI changes, verify relevant responsive behavior, keyboard access, semantics, and loading, empty, and error states.
+- [ ] Ensure new and touched functions adhere to SRP, maintain a Single Level of Abstraction (SLAP), and eliminate boolean flag parameters.
+- [ ] Verify that tests satisfy F.I.R.S.T. properties (Fast, Independent, Repeatable, Self-validating, Timely) and follow the Three Laws of TDD.
 
 - [ ] Validate untrusted API input with the shared Zod contracts where applicable.
 - [ ] TypeScript check passes with `bun run typecheck` when relevant.
@@ -200,6 +219,7 @@ A task is complete when its applicable quality gates pass. Select checks based o
 - [ ] Run `bun run audit` when dependency or security changes make it relevant; document accepted development-only advisories.
 - [ ] For a versioned release, confirm the PR's final commit updates `package.json`, the main CI workflow succeeds, and the automatic tag is the single appropriate SemVer increment from the latest reachable tag and points to the successful `main` commit.
 - [ ] Verify secrets, sensitive telemetry, and accessibility concerns within the change's scope.
+- [ ] After completing local testing or workflows involving Docker, ensure all containers, networks, and volumes are torn down cleanly with `docker compose down -v`.
 - [ ] Store any requested visual-review captures in `%TEMP%`, never in the repository.
 - [ ] Report changed behavior, files, checks and results, checks not run, limitations, assumptions, and required manual steps. Never claim an action or check that did not happen.
 

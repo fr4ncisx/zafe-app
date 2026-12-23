@@ -7,9 +7,7 @@ const localEnvironment = {
   ...process.env,
   DATABASE_URL: localDatabaseUrl,
   DIRECT_URL: localDatabaseUrl,
-  UPSTASH_REDIS_REST_URL: "http://127.0.0.1:8079",
-  UPSTASH_REDIS_REST_TOKEN: "zafe-local-redis-token",
-  LOCAL_REDIS_REST: "1",
+  REDIS_URL: "redis://:zafe-local-redis-password@127.0.0.1:6379",
   NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
   OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:9000",
   OBJECT_STORAGE_REGION: "us-east-1",
@@ -26,11 +24,15 @@ const localEnvironment = {
 
 process.stdout.write("Starting local infrastructure with Docker Compose (PostGIS, Redis, RustFS).\n");
 
-const compose = spawnSync("docker", ["compose", "up", "-d", "--wait"], {
-  env: localEnvironment,
-  shell,
-  stdio: "inherit",
-});
+const compose = spawnSync(
+  "docker",
+  ["compose", "up", "-d", "--wait", "postgis", "redis", "rustfs"],
+  {
+    env: localEnvironment,
+    shell,
+    stdio: "inherit",
+  },
+);
 
 if (compose.error) {
   process.stderr.write(`${compose.error.message}\n`);
@@ -78,36 +80,44 @@ for (const args of [
 
 const checkSeed = spawnSync(
   "bun",
-  [
-    "-e",
-    `import { PrismaClient } from "./src/generated/prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: "${localDatabaseUrl}" }) });
-const count = await prisma.listing.count();
-await prisma.$disconnect();
-process.exit(count === 0 ? 10 : 0);`,
-  ],
-  { env: localEnvironment, shell },
+  ["--cwd", "services/api", "run", "typecheck"],
+  { env: localEnvironment, shell, stdio: "inherit" },
 );
+if (checkSeed.status !== 0) {
+  process.exit(checkSeed.status ?? 1);
+}
 
-if (checkSeed.status === 10) {
-  process.stdout.write("Database has no listings. Seeding demo notices...\n");
-  spawnSync("bun", ["run", "scripts/seed-demo-listings.ts"], {
+const mediaGuard = spawn(
+  "uv",
+  ["run", "uvicorn", "app.main:app", "--reload", "--host", "127.0.0.1", "--port", "8000"],
+  {
+    cwd: "services/media-guard",
     env: localEnvironment,
     shell,
     stdio: "inherit",
-  });
-}
+  },
+);
 
-const app = spawn("bun", ["run", "dev"], {
-  env: localEnvironment,
+const api = spawn("bun", ["run", "dev"], {
+  cwd: "services/api",
+  env: { ...localEnvironment, API_PORT: "4000", MEDIA_GUARD_URL: "http://127.0.0.1:8000" },
   shell,
   stdio: "inherit",
 });
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => app.kill(signal));
+const app = spawn("bun", ["run", "dev"], {
+  env: { ...localEnvironment, API_INTERNAL_URL: "http://127.0.0.1:4000" },
+  shell,
+  stdio: "inherit",
+});
+
+function shutdown() {
+  mediaGuard.kill();
+  api.kill();
+  app.kill();
 }
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 app.on("error", (error) => {
   process.stderr.write(`${error.message}\n`);
@@ -115,5 +125,7 @@ app.on("error", (error) => {
 });
 
 app.on("exit", (code, signal) => {
+  mediaGuard.kill();
+  api.kill();
   process.exitCode = code ?? (signal ? 1 : 0);
 });

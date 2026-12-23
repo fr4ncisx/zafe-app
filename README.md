@@ -83,7 +83,7 @@ openssl rand -base64 32
 openssl rand -base64 32
 ~~~
 
-If `.env` already exists, keep it and add only missing values. Put the first generated key in `CONTACT_ENCRYPTION_KEY` and the second in `TOKEN_SECRET`. Keep `.env` private. The stack launcher supplies local PostGIS database, Redis, and RustFS settings. Authentication uses a native JWT session adapter (with instant sign-in in dev). For standalone storage setup and E2E tests, keep the local object-storage values aligned with `.env.example` (`127.0.0.1:9000`).
+If `.env` already exists, keep it and add only missing values. Put the first generated key in `CONTACT_ENCRYPTION_KEY` and the second in `TOKEN_SECRET`. Keep `.env` private. The stack launcher supplies local PostGIS database, Redis, and RustFS settings. Authentication uses PostgreSQL-backed `users`, revocable `user_sessions`, and one-time `magic_link_tokens` (with instant sign-in only in local development). For standalone storage setup and E2E tests, keep the local object-storage values aligned with `.env.example` (`127.0.0.1:9000`).
 
 **4. Start the complete local stack**
 
@@ -91,18 +91,18 @@ If `.env` already exists, keep it and add only missing values. Put the first gen
 bun run dev:stack
 ```
 
-This starts PostGIS, Redis, its REST bridge, and RustFS through Docker Compose, applies RustFS's local
+This starts PostGIS, Redis, and RustFS through Docker Compose, applies RustFS's local
 CORS allowlist, creates the photo bucket and public-read policy, applies Prisma migrations, then runs Next.js
 on your machine. Open **http://localhost:3000**. The RustFS console is at **http://localhost:9001**; for data
 inspection, run `bunx prisma studio`.
 
-Compose contains PostGIS, Redis, the Redis REST bridge, and RustFS. It waits for their healthchecks before the
-app starts. PostGIS is limited to 1 CPU and 1 GB, Redis to 0.5 CPU and 384 MB, the bridge to 0.5 CPU and 256 MB,
+Compose contains PostGIS, Redis, and RustFS. It waits for their healthchecks before the
+app starts. PostGIS is limited to 1 CPU and 1 GB, Redis to 0.5 CPU and 384 MB,
 and RustFS to 1 CPU and 2 GB. All local state persists in Docker volumes.
 
 The [official RustFS container](https://docs.rustfs.com/en/installation/container) is pinned to
 version 1.0.4 by digest. RustFS is licensed under Apache 2.0 and used only for development and CI;
-it is not included in the application image. Production storage remains Backblaze B2.
+it is not included in the application image. Production requires an S3-compatible provider. Backblaze B2 is a future option.
 
 To replace local listing data with the demo set, run:
 
@@ -152,7 +152,7 @@ Press `Ctrl+C` to stop Next.js. Then stop local infrastructure while keeping sto
 bun run dev:stack:stop
 ```
 
-Compose manages PostGIS, Redis, its REST bridge, and RustFS. Stopping the stack keeps PostGIS data,
+Compose manages PostGIS, Redis, and RustFS. Stopping the stack keeps PostGIS data,
 Redis counters, and uploaded photos in Docker volumes. The previous MinIO volume and any existing
 `.s3rver` directory are left untouched; their objects are not copied into RustFS.
 
@@ -205,14 +205,12 @@ Redis counters, and uploaded photos in Docker volumes. The previous MinIO volume
 
 ## Main code areas
 
-The application is organized into these areas:
+The application is organized into three decoupled services plus shared data persistence:
 
-1. **Pages** (`src/app/**/page.tsx`) — App Router pages for listings, detail views, and metadata.
-2. **Route Handlers** (`src/app/api/**/route.ts`) — HTTP endpoints for listings, authentication, uploads, streaming, geocoding, and contact reveal.
-3. **Services** (`src/services/`) — Business rules, token verification, rate-limit orchestration, and geo queries.
-4. **Libraries** (`src/lib/`) — Crypto, S3-compatible storage, native JWT sessions, Upstash-compatible rate limiting, slug building, SEO helpers, and validated environment.
-5. **Components** (`src/components/`) — Publishing form, listing cards, map picker, contact button, header, footer, and brand marks.
-6. **Data layer** (`prisma/`) — Schema, migrations, and the PostGIS geography column with its GIST index.
+1. **Web Frontend (`src/`)** — Next.js 16 App Router pages, SSR, SEO metadata, CSP proxy (`src/proxy.ts`), UI components (`src/components/`), and transparent `/api/*` proxy to `services/api`. Zero backend code.
+2. **Backend API (`services/api/`)** — NestJS 12 + Fastify modular API on `:4000` owning auth (OTP magic links, Google OAuth, HttpOnly sessions, RBAC), listings, posts, AES-256-GCM contact encryption, Redis rate limiting, S3/RustFS uploads + Sharp WebP sanitization, SSE (`/api/stream`), geocoding, Swagger (`/docs`), and RFC 7807 `problem+json` error handling.
+3. **AI Media Guard (`services/media-guard/`)** — Python 3.12 FastAPI microservice managed with `uv` on `:8000` for ONNX NSFW moderation, RapidOCR document/card detection, and `zxing-cpp` QR/barcode bounding boxes.
+4. **Data layer (`prisma/`)** — Prisma 7 schema and SQL migrations (PostGIS geography column + GIST index) generating the client into `services/api/src/generated/prisma`.
 
 ### Engineering Methodology: Agentic-Driven Development (ADD)
 
@@ -228,24 +226,24 @@ This repository follows **Agentic-Driven Development (ADD)**, uniting human engi
 
 ### Environment Variables
 
-The table describes `.env.example`, not universal defaults. `bun run dev:stack` supplies the local database, Redis, and RustFS settings. Set the two generated keys; keep the local storage values from `.env.example`. Production uses Upstash for rate limits and Backblaze B2 as the current object-storage target; see [`DEPLOY.md`](DEPLOY.md) for setup. Blank monitoring and OAuth values are optional.
+The table describes `.env.example`, not universal defaults. `bun run dev:stack` supplies the local database, Redis, and RustFS settings. Set the two generated keys; keep the local storage values from `.env.example`. See [`DEPLOY.md`](DEPLOY.md) for production rate limiting and object storage requirements. Blank monitoring and OAuth values are optional.
 
 | Variable | Local value or default | Description |
 |---|---|---|
-| `DATABASE_URL` | supplied by `bun run dev:stack` locally | PostgreSQL connection used by the app and Prisma CLI migrations |
-| `DIRECT_URL` | supplied by `bun run dev:stack` locally | Required by app validation; use the direct database connection for tasks such as backups. Prisma CLI migrations use `DATABASE_URL` |
+| `APP_ENV`, `NEXT_PUBLIC_APP_ENV` | `development` locally | Environment selector (`development`, `test`, `staging`, `production`); `staging` blocks crawlers and tags Sentry events separately |
+| `DATABASE_URL` | supplied by `bun run dev:stack` locally | PostgreSQL runtime connection string (`search_path=public,extensions` set automatically) |
+| `DIRECT_URL` | supplied by `bun run dev:stack` locally | Direct PostgreSQL connection used by Prisma CLI migrations and backups |
 | `CONTACT_ENCRYPTION_KEY` | none | Base64 32-byte key for AES-256-GCM contact encryption |
-| `TOKEN_SECRET` | none | HMAC secret for native JWT sessions, private management tokens, and user-bound photo review receipts |
-| `OBJECT_STORAGE_ENDPOINT` | `http://127.0.0.1:9000` locally | Local RustFS or Backblaze B2 S3 endpoint |
-| `OBJECT_STORAGE_REGION` | `us-east-1` locally | Request-signing region; for B2, use the bucket endpoint's region |
-| `OBJECT_STORAGE_ACCESS_KEY_ID` | `ZAFELOCAL` locally | Local RustFS fixture; in B2, use a bucket-scoped application key |
-| `OBJECT_STORAGE_SECRET_ACCESS_KEY` | `zafe-local-only-password` locally | Local RustFS fixture; in B2, use the matching application key secret |
-| `OBJECT_STORAGE_BUCKET` | `zafe-local` locally | Bucket for listing photos; production uses one B2 bucket per environment |
+| `TOKEN_SECRET` | none | HMAC secret for revocable sessions, one-time magic links, private management tokens, and photo review receipts |
+| `OBJECT_STORAGE_ENDPOINT` | `http://127.0.0.1:9000` locally | Local RustFS or the S3-compatible provider endpoint |
+| `OBJECT_STORAGE_REGION` | `us-east-1` locally | Request-signing region; use the region required by the endpoint in production |
+| `OBJECT_STORAGE_ACCESS_KEY_ID` | `ZAFELOCAL` locally | Local RustFS fixture; use a bucket-scoped application key in production |
+| `OBJECT_STORAGE_SECRET_ACCESS_KEY` | `zafe-local-only-password` locally | Local RustFS fixture; use the matching application key secret in production |
+| `OBJECT_STORAGE_BUCKET` | `zafe-local` locally | Bucket for listing photos; production uses one S3 bucket per environment |
 | `OBJECT_STORAGE_PUBLIC_BASE_URL` | `http://127.0.0.1:9000/zafe-local` locally | Public download base or CDN URL for uploaded photos |
-| `UPSTASH_REDIS_REST_URL` | `http://127.0.0.1:8079` locally | Local Docker REST bridge; use the Upstash REST endpoint in production |
-| `UPSTASH_REDIS_REST_TOKEN` | `zafe-local-redis-token` locally | Local bridge token; use the Upstash REST token in production |
+| `REDIS_URL` | `redis://:zafe-local-redis-password@127.0.0.1:6379` locally | Native TCP Redis connection string (`redis://` or `rediss://`) required in staging and production |
 | `GEOCODER_ALLOWED_HOSTS` | `nominatim.openstreetmap.org` | Comma-separated allowlist for the Nominatim geocoding proxy |
-| `RESEND_API_KEY` | empty locally | Resend API key for magic link delivery in production |
+| `RESEND_API_KEY` | empty locally | Resend API key for magic link delivery in staging/production |
 | `EMAIL_FROM` | empty locally | Sender email address for magic link delivery |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | OAuth 2.0 Web Client credentials for Google sign-in |
 | `NEXT_PUBLIC_CARTO_API_KEY` | empty locally | Public CARTO tile key; restrict `http://localhost:3000` and deployed origins in the CARTO dashboard |
@@ -262,7 +260,6 @@ The normal `bun run dev:stack` flow supplies the internal values below. You do n
 
 | Variable | Default or source | Used for |
 |---|---|---|
-| `LOCAL_REDIS_REST` | Set to `1` by `bun run dev:stack`; otherwise empty | Selects the local Redis REST bridge. Leave unset in production. |
 | `RUSTFS_ACCESS_KEY` | `ZAFELOCAL` | Local Compose credential fixture; never use in production. |
 | `RUSTFS_SECRET_KEY` | `zafe-local-only-password` | Local Compose credential fixture; never use in production. |
 | `RUSTFS_CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3100` | Allowed origins for local S3 tools and contract tests; publishing uses the backend. |
@@ -291,7 +288,7 @@ The normal `bun run dev:stack` flow supplies the internal values below. You do n
    from the title and description; there is no separate category picker.
 4. Place the pin, draw the zone circle, or trace the bus line on the map.
 5. Add a contact method. A photo is optional. If you add one, review the automatically censored preview, cover any remaining sensitive data, and select **Usar esta foto** before publishing.
-6. Submit, then save the private management link. It lets you mark the notice resolved or delete it without signing in.
+6. Submit and find the notice in «Mis avisos». You can open it to mark it resolved or delete it from the list. The confirmation page shows a private link for ten minutes. Save it if you want to resolve or delete the notice without signing in.
 
 ### Find a listing
 
@@ -327,80 +324,39 @@ Zafé provides an interactive API explorer and an OpenAPI 3.1 schema:
 
 | Suite | Command | Needs |
 |---|---|---|
-| Unit | `bun run test` | nothing |
-| Integration | `bun run test:integration` | dedicated local PostGIS database `zafetest`, local RustFS, and explicit opt-in |
-| End to end | `bun run test:e2e` | A migrated, disposable local PostGIS database, Redis REST bridge, initialized RustFS bucket, and Chromium from `bunx playwright install chromium`. Playwright builds the production app |
-| Image fixtures | `bun run fixtures:images` | Network access for Picsum photos by default; set `FIXTURE_PHOTOS=generated` for generated fixtures. The files are not committed because their bytes follow the installed sharp version |
+| Frontend unit | `bun run test` | nothing |
+| Backend API (NestJS 12) | `bun run test:api` | nothing (HTTP, crypto, chaos/resilience, uploads moderation) |
+| AI Media Guard (Python) | `cd services/media-guard && uv run pytest -v` | `uv` + Python 3.12 (real ONNX, RapidOCR, `zxing-cpp` tests) |
+| End to end | `bun run test:e2e` | A migrated, disposable local PostGIS database, local Redis, initialized RustFS bucket, and Chromium from `bunx playwright install chromium`. Playwright boots `media-guard`, `services/api`, and the production Next.js app |
+| Image fixtures | `bun run fixtures:images` | Network access for Picsum photos by default; set `FIXTURE_PHOTOS=generated` for generated fixtures |
 | Load | `k6 run tests/load/listings.js` | k6 installed separately and a running server |
 
-Integration tests write and delete their own fixture rows. Create a separate local PostGIS database
-named `zafetest`, then apply migrations with `DATABASE_URL` pointing to it; the current Prisma CLI
-configuration reads that variable. App environment validation also requires `DIRECT_URL`, so point
-it to the same local database when running the suite. The suite never creates or resets a database.
-It refuses to start unless `RUN_INTEGRATION_TESTS=1`, `DATABASE_URL` uses loopback, and the database
-name is `zafetest` (local PostGIS on port `54322`, or CI PostGIS on port `5432`). It also rejects
-PostgreSQL query parameters that could override the connection target. The integration files run
-sequentially against that dedicated test database. Keep it separate from the database used by local
-development, and never point tests at production or another shared database.
-
-The storage contract test also needs RustFS. Start and initialize it before running the integration
-suite:
+The end to end suite starts `media-guard` (`:8000`), `services/api` (`:4000`), and the production Next.js build (`:3100`). Start the local infrastructure containers and initialize the bucket first:
 
 ```bash
-docker compose up -d --wait rustfs
+docker compose up -d --wait postgis redis rustfs
+bunx prisma migrate deploy
 bun run storage:local
 ```
 
-In Git Bash on Windows, macOS Terminal, or a Linux terminal, set the opt-in for this command only:
-
-```bash
-RUN_INTEGRATION_TESTS=1 bun run test:integration
-```
-
-The end to end suite starts its production build on port 3100 and uses local RustFS. It fails if
-either port is already in use instead of reusing an unrelated server. It publishes, resolves, and
-deletes real notices, so start the required services and initialize the bucket first:
-
-```bash
-docker compose up -d --wait postgis redis redis-rest rustfs
-bun run storage:local
-```
-
-Point both `DATABASE_URL` and `DIRECT_URL` at the disposable local PostGIS database (`127.0.0.1:54322`) and
-apply the project migrations (`bunx prisma migrate deploy`) before running the suite. The suite utilizes the
-autonomous native auth adapter, eliminating any dependency on external identity services.
-Playwright checks the explicit `E2E_ALLOW_DISPOSABLE_DATABASE=1` opt-in and rejects a missing, invalid,
-or non-loopback PostgreSQL `DATABASE_URL` before starting its servers.
-Global setup checks again before sending the sign-in email and rejects connection-string query
-parameters that could override the PostgreSQL target. The check confirms the host is local; it cannot
-determine whether the database contains data you want to keep.
-
-In Git Bash on Windows, macOS Terminal, or a Linux terminal, set the opt-in for this command only:
+Point both `DATABASE_URL` and `DIRECT_URL` at the disposable local PostGIS database (`127.0.0.1:54322`) and set the explicit `E2E_ALLOW_DISPOSABLE_DATABASE=1` opt-in before running:
 
 ```bash
 E2E_ALLOW_DISPOSABLE_DATABASE=1 bun run test:e2e
+docker compose down -v
 ```
-
-Generate the image fixtures once with `bun run fixtures:images` if they are missing. CI uses
-generated fixtures and sets the same opt-in explicitly after starting its isolated test stack.
 
 ### CI checks
 
-GitHub Actions runs six checks across three jobs. The E2E job also builds the production app before Playwright starts it; this build is part of that job, not a separate CI gate.
+GitHub Actions validates all three services on every pull request:
 
 | Gate | Command | Checks |
 |---|---|---|
-| Types | `bun run typecheck` | `tsc --noEmit` across the repo |
-| Lint | `bun run lint` | Next.js and React rules |
-| Unit | `bun run test` | Crypto, image, rate limits, storage, environment, schemas |
-| Integration | `bun run test:integration` | Real PostGIS queries, spatial index usage |
-| End to end | `bun run test:e2e` | Key journeys for publishing, search, listing details, account access, private management, maps, accessibility, and the policy guard |
-| Security | `bun run audit` | High and critical dependency advisories |
-
-GitHub Actions runs these checks on every pull request. The integration job uses a
-`postgis/postgis` service container and starts local RustFS through Compose. The end to end job starts
-the local PostGIS, Redis and RustFS services, initializes the photo bucket, and runs the test stack;
-Playwright builds the application but does not manage object storage.
+| Frontend types & lint | `bun run typecheck && bun run lint` | `tsc --noEmit` and Next.js/React ESLint rules |
+| Frontend unit & audit | `bun run test && bun run audit` | Frontend schemas, UI components, and high/critical advisories |
+| Backend API | `cd services/api && bun run typecheck && bun test` | NestJS 12 + Fastify HTTP contracts, crypto, resilience, uploads |
+| AI Media Guard | `cd services/media-guard && uv run ruff check . && uv run pytest -v` | Ruff lint and ONNX NSFW, RapidOCR, `zxing-cpp` tests |
+| End to end | `bun run test:e2e` | Full-stack journeys across Next.js, NestJS 12, Media Guard, PostGIS, Redis, and RustFS |
 
 For a release, update `package.json` in the final dedicated commit of the PR. After the PR is
 merged into `main` and its CI run succeeds, `.github/workflows/release-tag.yml` creates the matching
@@ -430,9 +386,9 @@ PostGIS, storage CORS, environment variables, verification, backups, and recover
 The production hosting provider has not been selected. The Docker instructions are a container option and do not indicate a hosting decision.
 
 Create staging first, verify it with the checklist, rehearse the restore, then move to production.
-Production migrations are manual and never run on every push. The current **Database migrations**
-workflow does not pass `DATABASE_URL` to Prisma, so apply migrations locally with the target
-environment configured until that workflow is wired to its GitHub Environment.
+Production migrations are manual and never run on every push; `.github/workflows/migrate.yml` runs
+`prisma migrate status` and `prisma migrate deploy` against the selected GitHub Environment using
+its `DATABASE_URL` and `DIRECT_URL` secrets.
 
 For containerized production, follow the hardened Docker build and run instructions in [`DEPLOY.md`](DEPLOY.md#5b-docker-containerized-production).
 
@@ -448,7 +404,7 @@ For containerized production, follow the hardened Docker build and run instructi
 | **Prisma reports drift on extensions** | The project does not manage extensions through Prisma. Keep `extensions` out of the schema and let the SQL migration own PostGIS. |
 | **Photo upload returns 403** | Check the key pair, the bucket name, `OBJECT_STORAGE_REGION`, and `OBJECT_STORAGE_PUBLIC_BASE_URL` against the bucket region endpoint. |
 | **Map renders blank** | Confirm the map is inside a client component loaded with `next/dynamic` and `ssr: false`. |
-| **Rate limit blocks local testing** | Start the stack with `bun run dev:stack`; Compose provides the local Redis REST bridge. |
+| **Rate limit blocks local testing** | Start the stack with `bun run dev:stack`; Compose provides local TCP Redis on port 6379. |
 | **Photos do not load locally** | The image optimizer refuses private addresses on purpose. Set `ALLOW_PRIVATE_PHOTO_HOST="1"` next to a `OBJECT_STORAGE_PUBLIC_BASE_URL` that points at `127.0.0.1`. |
 | **Photo review or upload fails** | Sign in, retry with a clear image of up to 5 MB, and check the local stack with `bun run dev:stack`. OCR needs the installed language packages, the recognition worker, and a writable OS temporary directory. RustFS must be healthy before confirming the reviewed photo. |
 | **Integration tests fail to connect** | Start the local stack and confirm the dedicated `zafetest` database exists at `127.0.0.1:54322`; set `RUN_INTEGRATION_TESTS=1` for the test command. |
@@ -464,12 +420,23 @@ Report bugs or propose changes through the [GitHub issue tracker](https://github
 
 New photos are analyzed before storage using local Tesseract.js OCR (Spanish and English) and ZXing-WASM barcode detection. Models and WASM binaries are pinned dependencies; recognition does not send photos to an OCR provider or download language models at runtime. The existing content moderation remains in place.
 
-The publish form shows a scanning animation with a Sparkles icon while analysis runs, then requires review. Automatic white masks cannot be removed; users can add masks using touch, a mouse, or labeled keyboard controls. Green editing borders are preview-only and never appear in stored photos. Precise numeric controls are available in a separate disclosure. Invalid replacements keep the confirmed photo, and changing or removing an image cancels its pending review. Reduced motion uses a static status. Detection can miss fields or cover non-sensitive text; users must inspect the result.
+The publish form shows a scanning status with a ScanSearch icon while analysis runs, then requires review. Automatic white masks cannot be removed; users can add masks using touch, a mouse, or labeled keyboard controls. Green editing borders are preview-only and never appear in stored photos. Precise numeric controls are available in a separate disclosure. Invalid replacements keep the confirmed photo, and changing or removing an image cancels its pending review. Reduced motion uses a static status. Detection can miss fields or cover non-sensitive text; users must inspect the result.
 
-`POST /api/uploads/analyze` accepts an authenticated image up to 5 MB and returns a redacted WebP and a signed receipt valid for 15 minutes. `POST /api/uploads/finalize` validates that receipt, applies additional masks, and stores only the final image. Publishing verifies a user-bound receipt and the stored image hash. Final receipts expire after seven days; older draft photos must be reviewed again. The former presign and direct upload routes return 410. Existing published images remain readable.
+`POST /api/uploads/analyze` accepts an authenticated image up to 5 MB and returns a redacted WebP and a signed receipt valid for 15 minutes. `POST /api/uploads/finalize` validates that receipt, applies additional masks, and stores only the final image. Publishing verifies a user-bound receipt and the stored image hash. A finalized photo can be used for one new listing. Its receipt expires after seven days. Resuming a draft with an expired photo preserves the form and lets you replace the photo or publish without one. The former presign and direct upload routes return 410. Existing published images remain readable.
+
+The optional photo moderation pilot routes ambiguous photos to authorized moderators. Pending photos cannot be published. The author can check the review from the publish form or continue without a photo. The pilot defaults to disabled. See [evaluation and rollout](DEPLOY.md#photo-moderation-pilot) for the launch gate.
+
+After applying migrations, run `bun run storage:cleanup` to process up to 25 pending deletions or expired, unpublished photos. The command retries failed deletions on a later run and preserves objects still referenced by a listing. The local demo seed and listing reset also queue photos they detach. Only registered objects are eligible. See [the deployment runbook](DEPLOY.md#3-object-storage-per-environment) for scheduling.
 
 Original images and recognized text are processed in memory and excluded from persistent storage and telemetry. Models are copied to an owned OS temporary directory for each analysis and removed afterward. Each application process allows one analysis at a time, with a 30-second OCR timeout and no waiting queue. Busy or failed analysis blocks that upload and offers retry. `TOKEN_SECRET` signs domain-separated photo receipts; no new environment variables are required. The production container includes the recognition worker and installed model dependencies.
 
 ### Interface regression checks
 
 `tests/e2e/site-layout.spec.ts` checks public and member views across mobile, tablet, desktop, and short landscape sizes. `tests/e2e/layout-consistency.spec.ts` covers unclipped controls, draft recovery, photo replacement, dialog focus, and clipboard errors. The test server enables `/docs` only for the isolated E2E environment, including binary image requests.
+
+
+### Interface behavior
+
+The original Pacifico wordmark is preserved. The header wraps actions when text grows and reserves its rendered height. Search and filters precede compact featured notices. Notices without a photo display their description and location within the story view. The recovery count describes recovered notices.
+
+All maps distinguish tile-provider failures from notice-loading failures and offer a local retry. Moderators can draw redaction blocks on the preview or enter precise pixel coordinates before approving a photo.
